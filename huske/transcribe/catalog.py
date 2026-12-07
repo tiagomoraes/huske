@@ -483,6 +483,8 @@ def local_models(models_root: Path | None) -> list[ModelSpec]:
     for folder in sorted(p for p in root.iterdir() if p.is_dir()):
         if folder in listed or not (folder / "config.json").exists():
             continue
+        if folder.name.endswith(".tmp"):  # a conversion that was stopped midway
+            continue
         family = infer_family(str(folder))
         if family is None:
             continue

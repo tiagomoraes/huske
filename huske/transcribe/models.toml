@@ -90,7 +90,7 @@ summary = "Large-v3's accuracy in a third of the memory (4-bit), and a little fa
 size_mb = 974
 speed = "moderate"
 accuracy = "best"
-measured = "13x real time on an M3 Pro (full large-v3: 9x on the same 47 s sample); 9 of 10 jargon terms right in Portuguese, the same as full large-v3; peaks at 2.6 GB instead of 4.6 GB"
+measured = "13x real time on an M3 Pro (full large-v3: 9x on the same sample); 9 of 10 jargon terms right in Portuguese, like full large-v3; peaks at 2.6 GB, not 4.6 GB"
 note = "Checked on synthetic speech: if names slip on your meetings, the 8-bit or full model is the fallback."
 bits = 4
 
@@ -103,7 +103,7 @@ summary = "Large-v3 at about half the memory, with the least accuracy given up."
 size_mb = 1708
 speed = "slow"
 accuracy = "best"
-measured = "11x real time on an M3 Pro (full large-v3: 9x on the same 47 s sample); 9 of 10 jargon terms right in Portuguese; peaks at 3.4 GB instead of 4.6 GB"
+measured = "11x real time on an M3 Pro (full large-v3: 9x on the same sample); 9 of 10 jargon terms right in Portuguese; peaks at 3.4 GB, not 4.6 GB"
 bits = 8
 
 [[model]]

@@ -321,6 +321,9 @@ def test_a_quantized_local_copy_is_listed_with_its_width_and_size(tmp_path: Path
     (folder / "huske-model.json").write_text(
         json.dumps({"source": "mlx-community/whisper-large-v3-mlx", "bits": 4})
     )
+    stopped = tmp_path / "whisper-medium-q4.tmp"  # a copy stopped midway
+    stopped.mkdir()
+    (stopped / "config.json").write_text(json.dumps({"n_mels": 80, "n_text_ctx": 448}))
     [local] = catalog.local_models(tmp_path)
     assert local.bits == 4 and not local.quantizable and local.size_mb == 2
     assert "4-bit copy of mlx-community/whisper-large-v3-mlx" in local.summary
