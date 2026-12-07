@@ -387,10 +387,10 @@ class RuntimeConfig(BaseModel):
         text = value.strip()
         if not text:
             return None
-        from huske.transcribe.catalog import lookup
+        from huske.transcribe.catalog import lookup, normalize_model_ref
 
         lookup(text)  # raises ValueError with a plain explanation
-        return text
+        return normalize_model_ref(text)  # a pasted link is stored as owner/name
 
     @field_validator("language", mode="before")
     @classmethod

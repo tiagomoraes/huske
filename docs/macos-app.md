@@ -73,12 +73,16 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   --json`: each model with its summary, facts and measured speed; models that
   don't cover your language are dimmed and say so. Download with progress
   (and cancel), "Try on this Mac" (`huske models try`: speed and a sample
-  transcript), or "Use". "Another model" takes any Hugging Face repo or
-  folder — new Parakeet and Whisper models work without an app update; the
-  engine checks the repo's format before accepting it, and for a Whisper
-  fine-tune in the `transformers` layout (most language fine-tunes) it offers
-  "Convert and use" (`huske models convert`). The choice applies
-  from the next recording. See [transcription-models.md](transcription-models.md).
+  transcript), or "Use". A full-precision Whisper model also offers a
+  compact version: "Use the 4-bit build" when the catalog has one, else
+  "Make a 4-bit copy" (`huske models convert --bits 4`), which then becomes
+  the model in use. "Another model" takes any Hugging Face repo, link
+  (`https://huggingface.co/owner/name`) or folder — new Parakeet and Whisper
+  models work without an app update; the engine checks the repo's format
+  before accepting it, and for a Whisper fine-tune in the `transformers`
+  layout (most language fine-tunes) it offers "Convert and use" (`huske
+  models convert`). The choice applies from the next recording. See
+  [transcription-models.md](transcription-models.md).
 - **Language** — pick the spoken language. The line under it says what the
   engine will do with it: Whisper transcribes in that language only; Parakeet
   can't be told the language, so Huske uses it to catch stretches that slip

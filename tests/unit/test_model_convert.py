@@ -161,3 +161,65 @@ def test_weight_files_prefer_the_index_and_ignore_extras() -> None:
     ]
     with pytest.raises(convert.ConvertError):
         convert.weight_files(["pytorch_model.bin"], index=None)
+
+
+# -- quantization ---------------------------------------------------------------
+
+MLX_DIMS = {
+    "n_mels": 8, "n_audio_ctx": 6, "n_audio_state": 64, "n_audio_head": 2,
+    "n_audio_layer": 1, "n_vocab": 128, "n_text_ctx": 10, "n_text_state": 64,
+    "n_text_head": 2, "n_text_layer": 1,
+}
+
+
+def _mlx_whisper_folder(folder: Path, npz: bool = False) -> Path:
+    """A tiny random model in mlx-whisper's own layout (float16)."""
+    from mlx.utils import tree_flatten
+    from mlx_whisper import whisper
+
+    model = whisper.Whisper(whisper.ModelDimensions(**MLX_DIMS), mx.float16)
+    flat = list(tree_flatten(model.parameters()))
+    weights = {str(k): v for k, v in flat}
+    folder.mkdir(parents=True)
+    if npz:
+        mx.savez(str(folder / "weights.npz"), **weights)
+    else:
+        mx.save_safetensors(str(folder / "weights.safetensors"), weights)
+    (folder / "config.json").write_text(json.dumps({**MLX_DIMS, "model_type": "whisper"}))
+    return folder
+
+
+@pytest.mark.parametrize("bits", [4, 8])
+def test_quantized_copy_loads_in_mlx_whisper(tmp_path: Path, bits: int) -> None:
+    import mlx.nn as nn
+    from mlx_whisper.load_models import load_model
+
+    source = _mlx_whisper_folder(tmp_path / "src", npz=bits == 8)
+    out = convert.quantize_whisper(
+        source, tmp_path / f"tiny-q{bits}", bits=bits, source_repo="mlx-community/tiny"
+    )
+    config = json.loads((out / "config.json").read_text())
+    assert config["quantization"] == {"group_size": 64, "bits": bits}
+    assert config["n_text_state"] == 64 and config["model_type"] == "whisper"
+    meta = json.loads((out / "huske-model.json").read_text())
+    assert meta["source"] == "mlx-community/tiny" and meta["bits"] == bits
+    assert not (tmp_path / f"tiny-q{bits}.tmp").exists()
+
+    model = load_model(str(out), dtype=mx.float16)
+    assert isinstance(model.decoder.token_embedding, nn.QuantizedEmbedding)
+    assert isinstance(model.decoder.blocks[0].mlp1, nn.QuantizedLinear)
+    mel = mx.zeros((1, 12, MLX_DIMS["n_mels"]), dtype=mx.float16)
+    logits = model(mel, mx.array([[1, 2, 3]]))
+    assert logits.shape == (1, 3, MLX_DIMS["n_vocab"])
+
+
+def test_quantize_refuses_what_it_cannot_shrink(tmp_path: Path) -> None:
+    source = _mlx_whisper_folder(tmp_path / "src")
+    out = convert.quantize_whisper(source, tmp_path / "q4", bits=4, source_repo="x/y")
+    with pytest.raises(convert.ConvertError, match="already 4-bit"):
+        convert.quantize_whisper(out, tmp_path / "q4-again", bits=4, source_repo="x/y")
+    with pytest.raises(convert.ConvertError, match="--bits"):
+        convert.quantize_whisper(source, tmp_path / "q3", bits=3, source_repo="x/y")
+    hf = _write_source(tmp_path / "hf", _hf_state())
+    with pytest.raises(convert.ConvertError, match="isn't an mlx-whisper model"):
+        convert.quantize_whisper(hf, tmp_path / "q4-hf", bits=4, source_repo="x/y")

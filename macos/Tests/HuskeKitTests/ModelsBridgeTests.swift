@@ -481,6 +481,49 @@ final class ModelsBridgeTests: XCTestCase {
         XCTAssertNil(ModelsBridge.parseConvertedPath(#"{"event": "progress", "bytes": 1, "total": 2}"#))
         XCTAssertNil(ModelsBridge.parseConvertedPath("not json"))
     }
+
+    // MARK: compact builds
+
+    func testCompactFieldsDecodeAndDefaultForOlderEngines() throws {
+        let large = try Self.model(Self.turbo.replacingOccurrences(
+            of: #""runtime_available": true}"#,
+            with: #""runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-large-v3-turbo-q4"}"#))
+        XCTAssertTrue(large.quantizable)
+        XCTAssertNil(large.bits)
+        XCTAssertEqual(large.compactID, "whisper-large-v3-turbo-q4")
+        let q4 = try Self.model(Self.turbo.replacingOccurrences(
+            of: #""runtime_available": true}"#,
+            with: #""runtime_available": true, "bits": 4, "quantizable": false, "compact_id": null}"#))
+        XCTAssertEqual(q4.bits, 4)
+        XCTAssertFalse(q4.quantizable)
+        XCTAssertNil(q4.compactID)
+        XCTAssertEqual(
+            ModelWords.rowFactParts(q4),
+            ["Locks the language you choose", "100 languages", "1.6 GB", "4-bit", "Fast",
+             "Very good accuracy"])
+        // An engine from before compact copies says nothing: nothing is offered.
+        let older = try Self.model(Self.turbo)
+        XCTAssertFalse(older.quantizable)
+        XCTAssertNil(older.bits)
+        XCTAssertNil(older.compactID)
+    }
+
+    func testConvertStageComesFromProgressLines() {
+        XCTAssertEqual(
+            ModelsBridge.parseStage(
+                #"{"event": "progress", "id": "whisper-medium", "bytes": 0, "total": null, "stage": "quantize"}"#),
+            "quantize")
+        XCTAssertEqual(
+            ModelsBridge.parseStage(#"{"event": "progress", "bytes": 5, "total": 10, "stage": "download"}"#),
+            "download")
+        XCTAssertNil(ModelsBridge.parseStage(#"{"event": "progress", "bytes": 5, "total": 10}"#))
+        XCTAssertNil(ModelsBridge.parseStage(#"{"event": "done", "path": "/x", "stage": "quantize"}"#))
+        XCTAssertNil(ModelsBridge.parseStage("not json"))
+        // The quantize line is still a progress event for the download parser.
+        XCTAssertEqual(
+            ModelsBridge.parseDownloadLine(#"{"event": "progress", "bytes": 0, "total": null, "stage": "quantize"}"#),
+            .progress(bytes: 0, total: nil))
+    }
 }
 
 private final class EventLog: @unchecked Sendable {

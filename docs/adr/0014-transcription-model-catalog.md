@@ -152,3 +152,30 @@ try them on real audio.
 Parakeet fine-tunes, such as the PT-BR "TAGARELA" builds, ship as `.nemo` or
 ONNX files. Converting those needs NVIDIA's tools and PyTorch, so they are out
 of scope for now.
+
+## Addendum — links, compact copies (2026-12-07)
+
+- **Links.** Wherever a model goes (`models use|info|try|download|convert`,
+  `asr_model`, the app's "Another model"), a pasted Hugging Face link works:
+  `catalog.normalize_model_ref` turns `https://huggingface.co/owner/name`
+  (with `/tree/…`, `/blob/…`, `hf.co`, no scheme) into `owner/name`, which is
+  what the config stores. Links to other sites, datasets and Spaces are
+  refused in plain words.
+- **Family of an opaque repo.** Names are tried first (the repo's, then the
+  owner's: `distil-whisper/distil-large-v3`). When they say nothing,
+  `lookup` stays offline and raises `UnknownFamilyError`; `lookup_online`
+  (used by the `huske models` commands only) fetches the repo's
+  `config.json`, which lands in the Hugging Face cache, so later offline
+  lookups — config load, session start — read it from there.
+- **Download only what the runtime reads.** Some repos ship two builds
+  (`whisper-large-v3-mlx-4bit` has `weights.npz` and an mlx-audio
+  `model.safetensors`); downloads and the Whisper engine's loader fetch only
+  the family's files and reuse the cache without a network round trip.
+- **Compact builds.** The catalog adds `whisper-large-v3-q4` and `-q8` (the
+  published `-mlx-4bit`/`-mlx-8bit` builds) with `bits`, and full-precision
+  entries name their 4-bit build in `compact`. `huske models convert <model>
+  --bits 4|8` quantizes any Whisper model locally (linear and embedding
+  layers, groups of 64) into `models_root/<name>-q4`, with `quantization` in
+  `config.json` as mlx-whisper expects. Parakeet is excluded: parakeet-mlx
+  loads full-precision weights only, and mlx-community publishes no quantized
+  Parakeet.
