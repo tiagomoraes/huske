@@ -443,18 +443,37 @@ def local_snapshot(repo: str, family: str) -> str:
     """
     if _is_path(repo) or Path(repo).is_dir():
         return str(Path(repo).expanduser())
+    cached = cached_snapshot(repo, family)
+    if cached is not None:
+        return str(cached)
     from huggingface_hub import snapshot_download
 
-    patterns = download_patterns(family)
+    return str(snapshot_download(repo, allow_patterns=download_patterns(family)))
+
+
+def cached_snapshot(repo: str, family: str) -> Path | None:
+    """The cached folder with everything ``family``'s runtime reads, else ``None``.
+
+    No network. Asks only for the runtime's files: downloads fetch just those,
+    and huggingface_hub 1.x refuses a cached snapshot with *any* repo file
+    missing (``IncompleteSnapshotError``) when no pattern narrows the check.
+    """
     try:
-        folder = Path(snapshot_download(repo, allow_patterns=patterns, local_files_only=True))
-        names = {p.name for p in folder.iterdir()}
-        needed = _LAYOUTS.get(family, ())
-        if all(names & set(group) for group in needed):
-            return str(folder)
+        from huggingface_hub import snapshot_download
+
+        folder = Path(
+            snapshot_download(
+                repo, allow_patterns=download_patterns(family), local_files_only=True
+            )
+        )
+        names = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
     except Exception:
-        pass
-    return str(snapshot_download(repo, allow_patterns=patterns))
+        return None
+    needed = _LAYOUTS.get(family)
+    if needed is None:
+        has_weights = any(n.endswith((".safetensors", ".npz")) for n in names)
+        return folder if "config.json" in names and has_weights else None
+    return folder if all(names & set(group) for group in needed) else None
 
 
 DEFAULT_MODELS_ROOT = Path.home() / "huske" / "models"
@@ -558,15 +577,7 @@ def is_downloaded(spec: ModelSpec) -> bool:
     path = Path(spec.repo).expanduser()
     if spec.repo.startswith(("/", "~", ".")):
         return path.is_dir()
-    try:
-        from huggingface_hub import snapshot_download
-
-        folder = Path(snapshot_download(spec.repo, local_files_only=True))
-    except Exception:
-        return False
-    names = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
-    has_weights = any(n.endswith((".safetensors", ".npz")) for n in names)
-    return "config.json" in names and has_weights
+    return cached_snapshot(spec.repo, spec.family) is not None
 
 
 #: Files each family's runtime needs to load a model (any one of each group).

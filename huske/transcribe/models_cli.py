@@ -738,10 +738,8 @@ def _quantize(
         local: Path | None = None
         if spec.repo.startswith(("/", "~", ".")):
             local = Path(spec.repo).expanduser()
-        elif is_downloaded(spec):
-            from huggingface_hub import snapshot_download
-
-            local = Path(snapshot_download(spec.repo, local_files_only=True))
+        else:
+            local = catalog.cached_snapshot(spec.repo, spec.family)
         if local is not None:  # a folder, or already in the cache: no network
             if _is_transformers_layout({p.name for p in local.iterdir()}):
                 local = convert_hf_whisper(local, work / "converted", source_repo=spec.repo)

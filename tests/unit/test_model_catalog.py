@@ -358,3 +358,27 @@ def test_local_snapshot_prefers_the_cache(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert catalog.local_snapshot("acme/whisper-x", "whisper") == str(tmp_path)
     assert len(calls) == 1  # served from the cache, no network
     assert catalog.local_snapshot(str(tmp_path), "whisper") == str(tmp_path)
+
+
+def test_a_model_downloaded_with_patterns_counts_as_downloaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """huggingface_hub 1.x refuses an unfiltered local lookup when *any* repo
+    file is missing — and downloads fetch only the runtime's files, so
+    `whisper-large-v3-mlx-4bit` (which also ships a model.safetensors for
+    another runtime) read as "not downloaded" right after downloading it."""
+    import huggingface_hub
+
+    (tmp_path / "config.json").write_text("{}")
+    (tmp_path / "weights.npz").write_text("")
+
+    def fake_snapshot(repo: str, **kwargs: object) -> str:
+        if kwargs.get("local_files_only") and not kwargs.get("allow_patterns"):
+            raise RuntimeError("IncompleteSnapshotError: model.safetensors is missing")
+        return str(tmp_path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_snapshot)
+    spec = catalog.by_id("whisper-large-v3-q4")
+    assert catalog.is_downloaded(spec) is True
+    assert catalog.cached_snapshot(spec.repo, "whisper") == tmp_path
+    assert catalog.cached_snapshot(spec.repo, "parakeet") is None  # no model.safetensors
