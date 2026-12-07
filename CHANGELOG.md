@@ -20,6 +20,15 @@ This project uses semantic versioning after the first public release.
 
 ### Fixed
 
+- **A Bluetooth mic dropping mid-meeting no longer doubles the capture.**
+  When AirPods disconnected, two parts of the engine reacted at once: the
+  capture fell back to separate streams while the microphone check rebuilt the
+  combined mic + system device. Both kept running, so the mic was recorded
+  twice into the same file and the system audio stream nobody read overflowed
+  for minutes, writing ~100 warnings a second to the log. These changes now
+  happen one at a time, and the overflow warning is reported once, with a
+  count, instead of from the audio thread on every callback.
+
 - **The engine no longer burns CPU checking its own memory.** It ran `ps` 8
   times a second to read its processes' memory: about 3% of a core for as long
   as it recorded. It now asks the kernel directly, once a second (~3 µs). The
