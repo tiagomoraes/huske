@@ -254,6 +254,7 @@ const MODELS = [
   { id: "whisper-large-v3-turbo", size: "1.6 GB", speed: "24×", lang: "Locked to the one you choose" },
   { id: "whisper-large-v3-turbo-q4", size: "0.5 GB", speed: "20×", lang: "Locked, in a third of the memory" },
   { id: "whisper-large-v3", size: "3.1 GB", speed: "8×", lang: "Locked; the most accurate" },
+  { id: "whisper-large-v3-q4", size: "1.0 GB", speed: "13×", lang: "Locked; large-v3 at a third the size" },
   { id: "parakeet-tdt_ctc-110m", size: "0.5 GB", speed: "81×", lang: "English only" },
 ];
 
@@ -353,9 +354,10 @@ const Quality = () => (
             Huske.app shows the same list, with download progress.
           </p>
           <p className="fine">
-            Any compatible Hugging Face model works the day it’s released, and{" "}
+            Any compatible Hugging Face model works the day it’s released: paste its link.{" "}
             <code>huske models convert</code> brings in Whisper fine-tunes published for
-            transformers, without PyTorch.
+            transformers, without PyTorch, and <code>--bits 4</code> makes a compact copy of any
+            Whisper model.
           </p>
         </div>
         <div className="artifact">
@@ -773,7 +775,19 @@ const Privacy = () => (
 
 const RELEASES = [
   {
-    ver: "0.15.3", date: "2026-11-26", tag: "latest",
+    ver: "0.16.0", date: "2026-12-07", tag: "latest",
+    items: [
+      { kind: "added", text: <><strong>Whisper large-v3 in 4-bit and 8-bit.</strong> <code>whisper-large-v3-q4</code> got as many Portuguese jargon terms right as the full model, at about half the peak memory, and runs faster. Huske.app offers it next to the full model.</> },
+      { kind: "added", text: <><strong>A 4-bit copy of any Whisper model.</strong> <code>huske models convert --bits 4</code> makes one from a listed model, a Hugging Face repo or a fine-tune. In Huske.app it’s “Make a 4-bit copy”.</> },
+      { kind: "added", text: <><strong>Paste a Hugging Face link.</strong> Wherever a model goes, in the terminal or in Huske.app, a <code>huggingface.co</code> link works as well as <code>owner/name</code>.</> },
+      { kind: "changed", text: <><strong>Silence isn’t transcribed anymore.</strong> Each channel’s quiet stretches are cut before the model runs, and the timestamps stay true. On a mostly silent channel that’s 2–4× less work, and Whisper stops inventing lines on quiet audio. <code>asr_skip_silence = false</code> turns it off.</> },
+      { kind: "changed", text: <><strong>Smaller model downloads.</strong> Huske fetches only the files the engine reads, and a downloaded model reloads without going online.</> },
+      { kind: "fixed", text: <><strong>A Bluetooth mic dropping mid-meeting no longer doubles the recording.</strong> The mic was written twice and the log filled with warnings. Capture now changes devices one step at a time.</> },
+      { kind: "fixed", text: <><strong>Lighter on the CPU.</strong> The engine read its own memory by running <code>ps</code> 8 times a second, about 3% of a core all day. It now asks the kernel, once a second.</> },
+    ],
+  },
+  {
+    ver: "0.15.3", date: "2026-11-26",
     items: [
       { kind: "added", text: <><strong>Huske for iPhone is on the App Store, free.</strong> <a href={IOS_APP_STORE_URL}>Get it from the App Store</a>, or from the banner Safari on iPhone shows at the top of this site.</> },
       { kind: "fixed", text: <><strong>Settings save again when the config has a key from another version.</strong> A key this version doesn’t know, such as <code>diarize</code>, blocked every save, Cloud sync included. It’s now left alone.</> },

@@ -6,6 +6,8 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-07
+
 ### Added
 
 - **Whisper large-v3 in 4-bit and 8-bit.** `whisper-large-v3-q4` keeps
