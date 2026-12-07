@@ -49,6 +49,13 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
     public var inUse: Bool
     /// The engine has the runtime this family needs.
     public var runtimeAvailable: Bool
+    /// Quantized weight width (4, 8); nil for full precision or unknown.
+    public var bits: Int?
+    /// `huske models convert --bits` can make a compact copy (Whisper at
+    /// full precision). False from older engines.
+    public var quantizable: Bool
+    /// The catalog id of this model's published 4-bit build, if listed.
+    public var compactID: String?
 
     public init(
         id: String, name: String = "", family: String = "", familyLabel: String = "",
@@ -57,7 +64,8 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
         dictionary: String = "none", sizeMB: Int? = nil, speed: String? = nil,
         accuracy: String? = nil, measured: String? = nil, isDefault: Bool = false,
         recommended: Bool = false, inCatalog: Bool = true, downloaded: Bool = false,
-        inUse: Bool = false, runtimeAvailable: Bool = true
+        inUse: Bool = false, runtimeAvailable: Bool = true, bits: Int? = nil,
+        quantizable: Bool = false, compactID: String? = nil
     ) {
         self.id = id
         self.name = name.isEmpty ? id : name
@@ -81,6 +89,9 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
         self.downloaded = downloaded
         self.inUse = inUse
         self.runtimeAvailable = runtimeAvailable
+        self.bits = bits
+        self.quantizable = quantizable
+        self.compactID = compactID
     }
 
     /// Transcribes `code` (a config `language` value). An empty code means
@@ -257,6 +268,19 @@ public enum ModelsBridge {
             repo: string(obj["repo"]))
     }
 
+    /// The step a `models convert --json` progress line is on: `download`
+    /// (bytes arriving) or `quantize` (making the compact copy). Nil for
+    /// other lines and for older engines, whose lines carry no stage.
+    public static func parseStage(_ line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("{"),
+              let data = trimmed.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              string(obj["event"]) == "progress"
+        else { return nil }
+        return string(obj["stage"])
+    }
+
     /// The folder a finished `models convert --json` stream wrote, if any.
     public static func parseConvertedPath(_ line: String) -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -363,12 +387,38 @@ public enum ModelsBridge {
         binary: URL, repo: String,
         onEvent: @escaping @Sendable (ModelDownloadEvent) -> Void
     ) async throws -> String {
+        try await runConvert(
+            binary: binary, arguments: ["models", "convert", repo, "--json"],
+            onEvent: onEvent, onStage: { _ in })
+    }
+
+    /// Make a compact `bits`-wide copy of a Whisper model (`huske models
+    /// convert --bits`): downloads the original if it isn't on this Mac, then
+    /// quantizes. `onStage` hears `download` / `quantize`. Returns the copy's
+    /// folder, or throws `ModelsBridgeError.failed` with the engine's words.
+    public static func quantize(
+        binary: URL, id: String, bits: Int = 4,
+        onEvent: @escaping @Sendable (ModelDownloadEvent) -> Void,
+        onStage: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws -> String {
+        try await runConvert(
+            binary: binary,
+            arguments: ["models", "convert", id, "--bits", String(bits), "--json"],
+            onEvent: onEvent, onStage: onStage)
+    }
+
+    private static func runConvert(
+        binary: URL, arguments: [String],
+        onEvent: @escaping @Sendable (ModelDownloadEvent) -> Void,
+        onStage: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
         let last = LastEvent()
         let path = LastPath()
         let result = try await CLIRunner.streamLines(
-            binary: binary, arguments: ["models", "convert", repo, "--json"]
+            binary: binary, arguments: arguments
         ) { line in
             if let found = parseConvertedPath(line) { path.set(found) }
+            if let stage = parseStage(line) { onStage(stage) }
             guard let event = parseDownloadLine(line) else { return }
             last.set(event)
             onEvent(event)
@@ -444,7 +494,10 @@ public enum ModelsBridge {
             inCatalog: bool(obj["in_catalog"]) ?? true,
             downloaded: bool(obj["downloaded"]) ?? false,
             inUse: bool(obj["in_use"]) ?? false,
-            runtimeAvailable: bool(obj["runtime_available"]) ?? true)
+            runtimeAvailable: bool(obj["runtime_available"]) ?? true,
+            bits: int(obj["bits"]),
+            quantizable: bool(obj["quantizable"]) ?? false,
+            compactID: string(obj["compact_id"]).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     private static func string(_ value: Any?) -> String? {
@@ -581,6 +634,7 @@ public enum ModelWords {
         }
         parts += languagesPhrase(model, names: names).components(separatedBy: " · ")
         if let mb = model.sizeMB { parts.append(size(mb: mb)) }
+        if let bits = model.bits { parts.append("\(bits)-bit") }
         if let rating = speedAndAccuracy(model) {
             parts += rating.components(separatedBy: " · ")
         }

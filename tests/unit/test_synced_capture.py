@@ -315,3 +315,102 @@ def test_reclaim_falls_back_to_separate_streams(
         assert len(fakes["tap"].instances) == 1
     finally:
         coord.stop()
+
+
+# -- topology races (session 2026-11-24: AirPods dropped mid-meeting) ----------
+
+
+def test_reclaim_during_fallback_does_not_start_a_second_topology(
+    tmp_path: Any, fakes: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mixer's fallback and the mic doctor's reclaim must not interleave.
+
+    Before the topology lock, a reclaim that ran while the fallback was opening
+    separate streams rebuilt the aggregate too: both ran, the mic was fed twice
+    and the orphaned system tap overflowed for minutes.
+    """
+    monkeypatch.setattr(coord_mod, "_SYNCED_STALL_SECONDS", 0.1)
+    monkeypatch.setattr("sounddevice._terminate", lambda: None)
+    monkeypatch.setattr("sounddevice._initialize", lambda: None)
+    monkeypatch.setattr(
+        coord_mod, "resolve_input_device_with_fallback", lambda name: _resolution(7, "Mic 7")
+    )
+    opening = threading.Event()
+    release = threading.Event()
+
+    class SlowMic(fakes["mic"]):  # type: ignore[misc, valid-type]
+        def start(self) -> None:
+            opening.set()
+            assert release.wait(5.0)
+            super().start()
+
+    monkeypatch.setattr("sounddevice.InputStream", SlowMic)
+    fakes["state"]["deliver"] = False  # the aggregate stalls -> mixer falls back
+    coord = CaptureCoordinator(cfg=_cfg(tmp_path), mic_device_index=1, sink=_RecordingSink())
+    coord.start()
+    try:
+        assert opening.wait(2.0), "fallback never started opening separate streams"
+        # The mic doctor fires while the fallback is mid-way: it must back off.
+        assert coord.reclaim_mic("Mic 7") is None
+        release.set()
+        assert _wait_for(lambda: coord.system_active and coord.mic_active)
+        assert not coord.synced
+        assert len(FakeSynced.instances) == 1  # no second aggregate
+        assert len(fakes["tap"].instances) == 1
+    finally:
+        release.set()
+        coord.stop()
+
+
+def test_fallback_waits_for_reclaim_and_skips_a_healthy_aggregate(
+    tmp_path: Any, fakes: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sounddevice._terminate", lambda: None)
+    in_reclaim = threading.Event()
+    release = threading.Event()
+
+    def slow_initialize() -> None:
+        in_reclaim.set()
+        assert release.wait(5.0)
+
+    monkeypatch.setattr("sounddevice._initialize", slow_initialize)
+    monkeypatch.setattr(
+        coord_mod, "resolve_input_device_with_fallback", lambda name: _resolution(7, "Mic 7")
+    )
+    events: list[tuple[str, str]] = []
+    coord = CaptureCoordinator(
+        cfg=_cfg(tmp_path),
+        mic_device_index=1,
+        sink=_RecordingSink(),
+        on_event=lambda s, m: events.append((s, m)),
+    )
+    coord.start()
+    try:
+        reclaim = threading.Thread(target=coord.reclaim_mic, args=("Mic 7",))
+        reclaim.start()
+        assert in_reclaim.wait(2.0)
+        # A stall verdict reached while the reclaim holds the topology.
+        fallback = threading.Thread(
+            target=coord._fall_back_from_synced, args=("stopped delivering audio",)
+        )
+        fallback.start()
+        time.sleep(0.1)
+        assert fallback.is_alive()  # queued behind the reclaim, not racing it
+        release.set()
+        reclaim.join(2.0)
+        fallback.join(2.0)
+        assert coord.synced and coord.mic_device_index == 7
+        assert fakes["mic"].instances == [] and fakes["tap"].instances == []
+        assert not any("separate streams" in m for _, m in events)
+    finally:
+        release.set()
+        coord.stop()
+
+
+def test_no_fallback_after_stop(tmp_path: Any, fakes: dict[str, Any]) -> None:
+    coord = CaptureCoordinator(cfg=_cfg(tmp_path), mic_device_index=1, sink=_RecordingSink())
+    coord.start()
+    coord.stop()
+    coord._fall_back_from_synced("stopped delivering audio")
+    assert fakes["mic"].instances == [] and fakes["tap"].instances == []
+    assert coord.reclaim_mic("Mic 7") is None

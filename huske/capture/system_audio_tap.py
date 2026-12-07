@@ -172,6 +172,7 @@ class CoreAudioTapStream:
         self._cb_obj: object | None = None
         self._ca: ctypes.CDLL | None = None
 
+        self._dropped = 0
         self._queue: deque[tuple[npt.NDArray[np.float32], datetime]] = deque(
             maxlen=max_queued_blocks
         )
@@ -234,10 +235,10 @@ class CoreAudioTapStream:
                         continue
                 with self._cond:
                     if len(self._queue) == self._queue.maxlen:
+                        # Count it; the consumer reports it (see drain). No
+                        # logging from Core Audio's real-time thread.
                         self._queue.popleft()
-                        self._on_event(
-                            "warn", "system-audio buffer overflow — dropping frames"
-                        )
+                        self._dropped += 1
                     self._queue.append((mono, now))
                     self._last_callback_at = now
                     self._cond.notify()
@@ -351,7 +352,12 @@ class CoreAudioTapStream:
         with self._cond:
             out = list(self._queue)
             self._queue.clear()
-            return out
+            dropped, self._dropped = self._dropped, 0
+        if dropped:
+            self._on_event(
+                "warn", f"system-audio buffer overflow — dropped {dropped} block(s)"
+            )
+        return out
 
     @staticmethod
     def _destroy_tap(tap_id: int) -> None:

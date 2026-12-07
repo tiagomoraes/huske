@@ -82,6 +82,11 @@ echo_cancel = true
 # the clean system line are never removed.
 echo_dedup = "drop"
 
+# Transcribe only the voiced stretches of each source: silence is cut out
+# (with padding) before the model runs and timestamps are mapped back. Less
+# work per chunk and fewer hallucinations on quiet audio. false = whole files.
+asr_skip_silence = true
+
 # Whisper model size when asr_engine = "whisper":
 # tiny | base | small | medium | large-v3-turbo | large-v3
 # For a pinned language (e.g. pt) prefer large-v3-turbo over large-v3.

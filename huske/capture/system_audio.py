@@ -158,6 +158,7 @@ class SystemAudioStream:
 
         self._stream: object | None = None
         self._output: object | None = None
+        self._dropped = 0
         self._queue: deque[tuple[npt.NDArray[np.float32], datetime]] = deque(
             maxlen=max_queued_blocks
         )
@@ -175,7 +176,7 @@ class SystemAudioStream:
                 # Backpressure: drop oldest. Only happens if the consumer has stalled
                 # for more than ~max_queued_blocks * block_duration seconds.
                 self._queue.popleft()
-                self._on_event("warn", "system-audio buffer overflow — dropping frames")
+                self._dropped += 1  # reported by drain_available, not this thread
             self._queue.append((mono, when))
             self._last_callback_at = when
             self._cond.notify()
@@ -286,4 +287,9 @@ class SystemAudioStream:
         with self._cond:
             out = list(self._queue)
             self._queue.clear()
-            return out
+            dropped, self._dropped = self._dropped, 0
+        if dropped:
+            self._on_event(
+                "warn", f"system-audio buffer overflow — dropped {dropped} block(s)"
+            )
+        return out
