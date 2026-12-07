@@ -50,6 +50,22 @@ final class ModelsStore {
     private(set) var conversionError: String?
     @ObservationIgnored private var conversionTask: Task<Void, Never>?
 
+    /// A compact (4-bit) copy being made, one at a time: it loads the whole
+    /// model to quantize it.
+    struct Compaction: Equatable {
+        /// The model the copy is made from.
+        var id: String
+        var download = Download()
+        /// `download` while the original arrives, `quantize` while the copy
+        /// is written.
+        var stage = "download"
+    }
+
+    private(set) var compaction: Compaction?
+    /// Why making a copy failed, by model id.
+    private(set) var compactErrors: [String: String] = [:]
+    @ObservationIgnored private var compactTask: Task<Void, Never>?
+
     /// What is typed in the "Another model" field.
     var customDraft = ""
     var pickerVisible = false
@@ -156,6 +172,53 @@ final class ModelsStore {
         conversionTask?.cancel()
     }
 
+    // MARK: compact copy
+
+    /// Make a 4-bit copy of a Whisper model (`huske models convert --bits 4`),
+    /// then choose it. The engine reuses the original if it is on this Mac,
+    /// else downloads it to a temporary folder first.
+    func makeCompact(_ id: String, binary: URL?, config: ConfigStore) {
+        guard let binary, compactTask == nil else { return }
+        compaction = Compaction(id: id)
+        compactErrors[id] = nil
+        compactTask = Task {
+            do {
+                let folder = try await ModelsBridge.quantize(
+                    binary: binary, id: id, bits: 4,
+                    onEvent: { event in
+                        guard case .progress(let bytes, let total) = event else { return }
+                        Task { @MainActor in
+                            guard self.compaction?.id == id else { return }
+                            self.compaction?.download = Download(bytes: bytes, total: total)
+                        }
+                    },
+                    onStage: { stage in
+                        Task { @MainActor in
+                            guard self.compaction?.id == id else { return }
+                            self.compaction?.stage = stage
+                        }
+                    })
+                self.compaction = nil
+                self.compactTask = nil
+                // Choosing it refreshes the list, which then shows the copy.
+                if !(await self.use(folder, binary: binary, config: config)) {
+                    await self.refresh(binary: binary)
+                }
+                return
+            } catch is CancellationError {
+                // Stopped on request.
+            } catch {
+                self.compactErrors[id] = AppModel.describe(error)
+            }
+            self.compaction = nil
+            self.compactTask = nil
+        }
+    }
+
+    func cancelCompact() {
+        compactTask?.cancel()
+    }
+
     // MARK: download
 
     func download(_ id: String, binary: URL?) {
@@ -227,12 +290,14 @@ final class ModelsStore {
         downloads: [String: Download] = [:],
         tries: [String: ModelTryResult] = [:],
         customDraft: String? = nil,
-        customError: String? = nil
+        customError: String? = nil,
+        compaction: Compaction? = nil
     ) {
         if let catalog { self.catalog = catalog }
         self.downloads.merge(downloads) { $1 }
         self.tries.merge(tries) { $1 }
         if let customDraft { self.customDraft = customDraft }
         if let customError { self.customError = customError }
+        if let compaction { self.compaction = compaction }
     }
 }
