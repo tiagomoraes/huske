@@ -8,14 +8,17 @@ helpers:
 - cap that cache and the evaluation memory guideline
 - empty the cache after each job
 - serialize the two Metal clients (ASR wins)
-- report RSS for the control snapshot
+- report each process's memory for the control snapshot
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
+import sys
 import threading
+from functools import cache
 from typing import Any, Protocol
 
 DEFAULT_CACHE_LIMIT_MB = 512
@@ -83,14 +86,76 @@ def mlx_memory_mb() -> dict[str, float]:
         return {"active_mb": 0.0, "cache_mb": 0.0, "peak_mb": 0.0}
 
 
-def rss_bytes_by_pid(pids: list[int]) -> dict[int, int]:
-    """Current RSS in bytes for each live pid (best-effort, one ``ps``)."""
-    wanted = [int(p) for p in pids if int(p) > 0]
-    if not wanted:
-        return {}
+class _RusageInfoV2(ctypes.Structure):
+    """``struct rusage_info_v2`` from ``<sys/resource.h>``."""
+
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [
+        (name, ctypes.c_uint64)
+        for name in (
+            "ri_user_time",
+            "ri_system_time",
+            "ri_pkg_idle_wkups",
+            "ri_interrupt_wkups",
+            "ri_pageins",
+            "ri_wired_size",
+            "ri_resident_size",
+            "ri_phys_footprint",
+            "ri_proc_start_abstime",
+            "ri_proc_exit_abstime",
+            "ri_child_user_time",
+            "ri_child_system_time",
+            "ri_child_pkg_idle_wkups",
+            "ri_child_interrupt_wkups",
+            "ri_child_pageins",
+            "ri_child_elapsed_abstime",
+            "ri_diskio_bytesread",
+            "ri_diskio_byteswritten",
+        )
+    ]
+
+
+_RUSAGE_INFO_V2 = 2
+
+
+@cache
+def _libproc() -> Any:
+    """``libproc`` on macOS, else ``None``."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        lib = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        lib.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+        lib.proc_pid_rusage.restype = ctypes.c_int
+        return lib
+    except (OSError, AttributeError):
+        return None
+
+
+def _footprint_darwin(lib: Any, pid: int) -> int | None:
+    info = _RusageInfoV2()
+    if lib.proc_pid_rusage(pid, _RUSAGE_INFO_V2, ctypes.byref(info)) != 0:
+        return None  # gone, or not ours to read
+    # The physical footprint is what Activity Monitor's "Memory" column shows;
+    # unlike RSS it counts the Metal buffers an MLX child holds.
+    return int(info.ri_phys_footprint or info.ri_resident_size)
+
+
+def _rss_linux(pid: int) -> int | None:
+    try:
+        with open(f"/proc/{pid}/status", encoding="ascii") as handle:
+            for line in handle:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _rss_ps(pids: list[int]) -> dict[int, int]:
+    """Last resort: one ``ps`` for every pid. Costs a fork+exec (~4 ms CPU)."""
     try:
         out = subprocess.check_output(
-            ["ps", "-o", "pid=,rss=", "-p", ",".join(str(p) for p in wanted)],
+            ["ps", "-o", "pid=,rss=", "-p", ",".join(str(p) for p in pids)],
             text=True,
             timeout=0.5,
         )
@@ -106,6 +171,31 @@ def rss_bytes_by_pid(pids: list[int]) -> dict[int, int]:
         except ValueError:
             continue
     return found
+
+
+def rss_bytes_by_pid(pids: list[int]) -> dict[int, int]:
+    """Current memory in bytes for each live pid (best-effort).
+
+    On macOS this is the physical footprint, read straight from the kernel
+    with ``proc_pid_rusage`` — under a microsecond per pid. The main loop calls
+    it every tick, and the ``ps`` it used to spawn cost ~4 ms of CPU each time
+    (~3% of a core, all day, at 8 Hz). Linux reads ``/proc``; ``ps`` is only
+    the fallback where neither exists.
+    """
+    wanted = [int(p) for p in pids if int(p) > 0]
+    if not wanted:
+        return {}
+    lib = _libproc()
+    if lib is not None:
+        found: dict[int, int] = {}
+        for pid in wanted:
+            size = _footprint_darwin(lib, pid)
+            if size is not None:
+                found[pid] = size
+        return found
+    if sys.platform.startswith("linux"):
+        return {pid: size for pid in wanted if (size := _rss_linux(pid)) is not None}
+    return _rss_ps(wanted)
 
 
 def rss_mb(pid: int | None = None) -> float:

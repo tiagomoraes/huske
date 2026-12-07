@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -90,3 +91,37 @@ def test_gated_distiller_releases_on_error() -> None:
 
 def test_rss_mb_of_self_is_nonnegative() -> None:
     assert rss_mb() >= 0.0
+
+
+def test_memory_of_a_child_process_is_read_without_spawning_ps(monkeypatch) -> None:
+    import subprocess
+    import sys
+
+    from huske import mlx_runtime
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        if sys.platform == "darwin" or sys.platform.startswith("linux"):
+
+            def _no_ps(*args: object, **kwargs: object) -> str:
+                raise AssertionError("ps must not be spawned")
+
+            monkeypatch.setattr(mlx_runtime.subprocess, "check_output", _no_ps)
+        found = mlx_runtime.rss_bytes_by_pid([os.getpid(), child.pid])
+        assert found[os.getpid()] > 1024 * 1024
+        assert found[child.pid] > 0
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_memory_of_a_dead_pid_is_left_out() -> None:
+    import subprocess
+    import sys
+
+    from huske.mlx_runtime import rss_bytes_by_pid
+
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    assert child.pid not in rss_bytes_by_pid([child.pid])
+    assert rss_bytes_by_pid([0, -5]) == {}
