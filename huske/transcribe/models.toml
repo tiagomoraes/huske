@@ -18,12 +18,16 @@
 #   accuracy    basic | good | very good | best
 #   measured    how fast it ran on a reference Mac (synthetic speech, warm model)
 #   note        anything people must know before choosing it
+#   bits        4 or 8 for a quantized build (omit for full precision)
+#   compact     on a full-precision entry: the id of its published 4-bit build
 #   default     the model used when nothing is configured (exactly one)
 #   recommended suggested for its use case
 #
 # Measured 2026-11-22 on an M3 Pro, macOS 27.2, synthetic speech: 52 s of
 # Portuguese meeting talk dense with English jargon (and 35 s of English for
 # English-only models), counting how many of 10 jargon terms came out right.
+# The large-v3 4-/8-bit entries were measured 2026-12-07 the same way on a new
+# 47 s sample, side by side with full large-v3 (which scored 9 of 10 on both).
 
 [[model]]
 id = "parakeet-tdt-0.6b-v3"
@@ -51,6 +55,7 @@ speed = "fast"
 accuracy = "very good"
 measured = "24x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese, 10 in English"
 recommended = true
+compact = "whisper-large-v3-turbo-q4"
 
 [[model]]
 id = "whisper-large-v3-turbo-q4"
@@ -62,6 +67,7 @@ size_mb = 464
 speed = "fast"
 accuracy = "very good"
 measured = "20x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese"
+bits = 4
 
 [[model]]
 id = "whisper-large-v3"
@@ -73,6 +79,32 @@ size_mb = 3084
 speed = "slow"
 accuracy = "best"
 measured = "8x real time on an M3 Pro; 9 of 10 jargon terms right in Portuguese"
+compact = "whisper-large-v3-q4"
+
+[[model]]
+id = "whisper-large-v3-q4"
+family = "whisper"
+repo = "mlx-community/whisper-large-v3-mlx-4bit"
+name = "Whisper large-v3, compact"
+summary = "Large-v3's accuracy in a third of the memory (4-bit), and a little faster."
+size_mb = 974
+speed = "moderate"
+accuracy = "best"
+measured = "13x real time on an M3 Pro (full large-v3: 9x on the same 47 s sample); 9 of 10 jargon terms right in Portuguese, the same as full large-v3; peaks at 2.6 GB instead of 4.6 GB"
+note = "Checked on synthetic speech: if names slip on your meetings, the 8-bit or full model is the fallback."
+bits = 4
+
+[[model]]
+id = "whisper-large-v3-q8"
+family = "whisper"
+repo = "mlx-community/whisper-large-v3-mlx-8bit"
+name = "Whisper large-v3, 8-bit"
+summary = "Large-v3 at about half the memory, with the least accuracy given up."
+size_mb = 1708
+speed = "slow"
+accuracy = "best"
+measured = "11x real time on an M3 Pro (full large-v3: 9x on the same 47 s sample); 9 of 10 jargon terms right in Portuguese; peaks at 3.4 GB instead of 4.6 GB"
+bits = 8
 
 [[model]]
 id = "whisper-medium"
@@ -94,6 +126,7 @@ size_mb = 481
 speed = "fast"
 accuracy = "good"
 measured = "34x real time on an M3 Pro; 3 of 10 jargon terms right in Portuguese"
+compact = "whisper-small-q4"
 
 [[model]]
 id = "whisper-small-q4"
@@ -105,6 +138,7 @@ size_mb = 197
 speed = "fastest"
 accuracy = "good"
 measured = "46x real time on an M3 Pro; 3 of 10 jargon terms right in Portuguese"
+bits = 4
 
 [[model]]
 id = "whisper-base"

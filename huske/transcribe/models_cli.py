@@ -26,7 +26,7 @@ from huske.transcribe import catalog
 from huske.transcribe.catalog import (
     ModelSpec,
     is_downloaded,
-    lookup,
+    lookup_online,
     resolve_model,
     with_models_root,
 )
@@ -67,8 +67,10 @@ def _load(config_path: Path | None) -> RuntimeConfig:
 
 
 def _find(value: str, cfg: RuntimeConfig) -> ModelSpec:
-    """``lookup`` plus the converted-folder location from the config."""
-    return with_models_root(lookup(value), cfg.models_root)
+    """``lookup_online`` (ids, repos, links, folders) plus the converted-folder
+    location from the config. Reads a repo's config.json from Hugging Face only
+    when its name doesn't say which engine runs it."""
+    return catalog.with_cached_bits(with_models_root(lookup_online(value), cfg.models_root))
 
 
 def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str, Any]:
@@ -95,6 +97,11 @@ def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str
         "in_catalog": spec.in_catalog,
         "needs_conversion": spec.needs_conversion,
         "local_path": spec.local_path,
+        # Quantized width (4, 8) or null; `quantizable`: `models convert --bits` applies.
+        "bits": spec.bits,
+        "quantizable": spec.quantizable,
+        # The catalog's published 4-bit build of this model (prefer it to a local copy).
+        "compact_id": spec.compact,
         "downloaded": is_downloaded(spec),
         "in_use": current is not None and current.repo == spec.repo,
         "runtime_available": bool(family and family.available()),
@@ -129,6 +136,8 @@ def run_list(*, json_output: bool, config_path: Path | None) -> int:
             _err(str(exc), json_output)
             return 2
     root = cfg.models_root if current is not None else None
+    if current is not None:
+        current = catalog.with_cached_bits(current)
     models = [with_models_root(m, root) for m in catalog.models()]
     models += [m for m in catalog.local_models(root) if current is None or m.repo != current.repo]
     if current is not None and not current.in_catalog:
@@ -166,7 +175,7 @@ def run_list(*, json_output: bool, config_path: Path | None) -> int:
     if current is not None:
         print(f"\n● in use: {current.name} — {current.summary or current.repo}", flush=True)
     print(
-        "\nhuske models use <model>   choose one (or a Hugging Face repo / local folder)\n"
+        "\nhuske models use <model>   choose one (or a Hugging Face repo, link or folder)\n"
         "huske models info <model>  details · huske models try <model>  speed on this Mac",
         flush=True,
     )
@@ -222,12 +231,12 @@ def _pick_interactively() -> ModelSpec | None:
         flags = " (default)" if m.default else ""
         print(f"{i:>3}. {m.name}{flags} — {m.summary}", flush=True)
         print(f"     {_languages_text(m)} · {_size_text(m.size_mb)} · {m.speed}", flush=True)
-    answer = input(f"\nChoose a model [1-{len(models)}], or paste a repo: ").strip()
+    answer = input(f"\nChoose a model [1-{len(models)}], or paste a repo or link: ").strip()
     if not answer:
         return None
     if answer.isdigit() and 1 <= int(answer) <= len(models):
         return models[int(answer) - 1]
-    return lookup(answer)
+    return lookup_online(answer)
 
 
 def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -> int:
@@ -298,12 +307,19 @@ def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -
 # -- download ------------------------------------------------------------------
 
 
-def _repo_total_bytes(repo: str) -> int | None:
+def _repo_total_bytes(repo: str, patterns: list[str] | None = None) -> int | None:
+    """Bytes a download of ``repo`` (limited to ``patterns``) will fetch."""
     try:
+        from fnmatch import fnmatch
+
         from huggingface_hub import HfApi
 
         info = HfApi().model_info(repo, files_metadata=True)
-        return sum(int(s.size or 0) for s in info.siblings or [])
+        return sum(
+            int(s.size or 0)
+            for s in info.siblings or []
+            if patterns is None or any(fnmatch(s.rfilename, p) for p in patterns)
+        )
     except Exception:
         return None
 
@@ -334,7 +350,10 @@ def download(
         return fetch_and_convert(spec.repo, target, on_progress=on_progress)
     if spec.repo.startswith(("/", "~", ".")):
         return Path(spec.repo).expanduser()
-    total = _repo_total_bytes(spec.repo) or (spec.size_mb * 1_000_000 if spec.size_mb else None)
+    patterns = catalog.download_patterns(spec.family)
+    total = _repo_total_bytes(spec.repo, patterns) or (
+        spec.size_mb * 1_000_000 if spec.size_mb else None
+    )
     blobs = _blobs_dir(spec.repo)
     start = _dir_bytes(blobs)
     done = threading.Event()
@@ -347,7 +366,9 @@ def download(
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        path = Path(snapshot_download(spec.repo))
+        # Only the files the family's runtime reads: some repos also ship a
+        # build for another runtime that would double the download.
+        path = Path(snapshot_download(spec.repo, allow_patterns=patterns))
     finally:
         done.set()
         watcher.join(timeout=1.0)
@@ -541,22 +562,95 @@ def run_try(
 # -- convert -------------------------------------------------------------------
 
 
+_TRANSFORMERS_WEIGHTS = {"model.safetensors", "model.safetensors.index.json"}
+_MLX_WHISPER_WEIGHTS = {"weights.npz", "weights.safetensors"}
+
+
+def _is_transformers_layout(names: set[str]) -> bool:
+    """A transformers Whisper checkpoint (``huske models convert`` makes it MLX)."""
+    return bool(names & _TRANSFORMERS_WEIGHTS) and not names & _MLX_WHISPER_WEIGHTS
+
+
+def _source_names(spec: ModelSpec) -> set[str]:
+    """File names in ``spec``'s folder or repo (one listing request for a repo)."""
+    if spec.repo.startswith(("/", "~", ".")):
+        folder = Path(spec.repo).expanduser()
+        return {p.name for p in folder.iterdir()} if folder.is_dir() else set()
+    from huggingface_hub import HfApi
+
+    return {f.rsplit("/", 1)[-1] for f in HfApi().list_repo_files(spec.repo)}
+
+
+def compact_name(spec: ModelSpec, bits: int) -> str:
+    """Folder name for a ``bits``-wide copy: ``whisper-large-v3-q4``."""
+    if spec.in_catalog:
+        base = spec.id
+    else:
+        base = spec.repo.rstrip("/").rsplit("/", 1)[-1].removesuffix("-mlx")
+    return f"{base}-q{bits}"
+
+
+def _download_into(
+    repo: str,
+    folder: Path,
+    patterns: list[str] | None,
+    report: Callable[[int, int | None], None],
+) -> Path:
+    """Fetch ``repo`` (limited to ``patterns``) into ``folder``, reporting bytes."""
+    from huggingface_hub import snapshot_download
+
+    total = _repo_total_bytes(repo, patterns)
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(0.5):
+            got = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+            report(got, total)
+
+    folder.mkdir(parents=True, exist_ok=True)
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        snapshot_download(repo, local_dir=folder, allow_patterns=patterns)
+    finally:
+        done.set()
+        watcher.join(timeout=1.0)
+    if total:
+        report(total, total)
+    return folder
+
+
 def run_convert(
-    repo: str, *, name: str | None, json_output: bool, config_path: Path | None
+    repo: str,
+    *,
+    name: str | None,
+    json_output: bool,
+    config_path: Path | None,
+    bits: int | None = None,
 ) -> int:
-    """Convert a transformers Whisper fine-tune into ``models_root``."""
-    from huske.transcribe.convert import ConvertError, fetch_and_convert
+    """Convert a transformers Whisper fine-tune into ``models_root``, or with
+    ``bits`` write a quantized copy of any Whisper model there."""
+    from huske.transcribe.convert import (
+        QUANT_BITS,
+        ConvertError,
+        convert_hf_whisper,
+        fetch_and_convert,
+    )
 
     try:
         cfg = _load(config_path)
+        ref = catalog.normalize_model_ref(repo)
     except ValueError as exc:
-        _err(str(exc), json_output, event="error")
+        _err(str(exc), json_output, event="error", id=repo)
         return 2
-    folder_name = name or repo.rstrip("/").rsplit("/", 1)[-1]
-    if not re.fullmatch(r"[\w.-]+", folder_name):
+    if bits is not None and bits not in QUANT_BITS:
+        _err(f"--bits must be one of {', '.join(map(str, QUANT_BITS))}", json_output,
+             event="error", id=repo)
+        return 2
+    if name is not None and not re.fullmatch(r"[\w.-]+", name):
         _err("--name may only use letters, digits, '.', '_' and '-'", json_output, event="error")
         return 2
-    target = Path(cfg.models_root).expanduser() / folder_name
+    root = Path(cfg.models_root).expanduser()
     if json_output:
         try:
             import importlib
@@ -565,22 +659,94 @@ def run_convert(
         except Exception:
             pass
 
-    def report(done_bytes: int, total: int | None) -> None:
+    def report(done_bytes: int, total: int | None, stage: str = "download") -> None:
         if json_output:
-            _out({"event": "progress", "id": repo, "bytes": done_bytes, "total": total})
-        else:
+            _out({"event": "progress", "id": repo, "bytes": done_bytes, "total": total,
+                  "stage": stage})
+        elif stage == "download":
             pct = f"{100 * done_bytes / total:5.1f}%" if total else ""
-            print(f"\r  {repo}: {done_bytes / 1e6:,.0f} MB {pct}", end="", flush=True)
+            print(f"\r  {ref}: {done_bytes / 1e6:,.0f} MB {pct}", end="", flush=True)
+        else:
+            print(f"\n  making the {bits}-bit copy…", end="", flush=True)
 
     try:
-        out = fetch_and_convert(repo, target, on_progress=report)
-    except (ConvertError, OSError) as exc:
+        if bits is None:
+            target = root / (name or ref.rstrip("/").rsplit("/", 1)[-1])
+            folder = Path(ref).expanduser()
+            if ref.startswith(("/", "~", ".")) and folder.is_dir():
+                out = convert_hf_whisper(folder, target, source_repo=str(folder))
+            else:
+                out = fetch_and_convert(ref, target, on_progress=report)
+        else:
+            out = _quantize(ref, cfg, root, name=name, bits=bits, report=report)
+    except (ConvertError, OSError, ValueError) as exc:
         if not json_output:
             print(flush=True)
         _err(str(exc), json_output, event="error", id=repo)
         return 1
     if json_output:
-        _out({"event": "done", "id": repo, "path": str(out), "error": None})
+        _out({"event": "done", "id": repo, "path": str(out), "bits": bits, "error": None})
     else:
-        print(f"\nConverted to {out}\nUse it: huske models use {out}", flush=True)
+        what = "Converted" if bits is None else f"Made a {bits}-bit copy"
+        print(f"\n{what}: {out}\nUse it: huske models use {out}", flush=True)
     return 0
+
+
+def _quantize(
+    ref: str,
+    cfg: RuntimeConfig,
+    root: Path,
+    *,
+    name: str | None,
+    bits: int,
+    report: Callable[..., None],
+) -> Path:
+    """A ``bits``-wide copy of the Whisper model ``ref`` under ``root``.
+
+    The full-precision source comes from the Hugging Face cache when it is
+    already there; otherwise it is downloaded (or downloaded and converted, for
+    a transformers fine-tune) into a temporary folder that is deleted after.
+    """
+    from huske.transcribe.convert import (
+        ConvertError,
+        convert_hf_whisper,
+        fetch_and_convert,
+        quantize_whisper,
+    )
+
+    spec = _find(ref, cfg)
+    if spec.family != "whisper":
+        raise ConvertError(
+            f"only Whisper models can be made {bits}-bit: {spec.name} runs on "
+            f"{FAMILIES[spec.family].label if spec.family in FAMILIES else spec.family}, "
+            "which loads full-precision weights only"
+        )
+    if spec.bits:
+        raise ConvertError(f"{spec.name} is already {spec.bits}-bit")
+    target = root / (name or compact_name(spec, bits))
+
+    def quantize(source: Path) -> Path:
+        report(0, None, "quantize")
+        return quantize_whisper(source, target, bits=bits, source_repo=spec.repo)
+
+    with tempfile.TemporaryDirectory(prefix="huske-quantize-") as tmp:
+        work = Path(tmp)
+        if spec.needs_conversion:
+            if is_downloaded(spec) and spec.local_path:
+                return quantize(Path(spec.local_path))
+            return quantize(fetch_and_convert(spec.repo, work / "converted", on_progress=report))
+        local: Path | None = None
+        if spec.repo.startswith(("/", "~", ".")):
+            local = Path(spec.repo).expanduser()
+        elif is_downloaded(spec):
+            from huggingface_hub import snapshot_download
+
+            local = Path(snapshot_download(spec.repo, local_files_only=True))
+        if local is not None:  # a folder, or already in the cache: no network
+            if _is_transformers_layout({p.name for p in local.iterdir()}):
+                local = convert_hf_whisper(local, work / "converted", source_repo=spec.repo)
+            return quantize(local)
+        if _is_transformers_layout(_source_names(spec)):
+            return quantize(fetch_and_convert(spec.repo, work / "converted", on_progress=report))
+        patterns = catalog.download_patterns("whisper")
+        return quantize(_download_into(spec.repo, work / "source", patterns, report))

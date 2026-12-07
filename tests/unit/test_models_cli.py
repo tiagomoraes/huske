@@ -25,6 +25,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(models_cli, "is_downloaded", lambda spec: spec.id == "whisper-tiny")
     # No network: an ad-hoc repo "lists" a loadable layout unless a test says otherwise.
     monkeypatch.setattr(catalog, "layout_problem", lambda spec, files=None: None)
+    # ...and a repo whose name says nothing has a config.json of no known family.
+    monkeypatch.setattr(catalog, "probe_family", lambda repo: None)
     config = tmp_path / "config.toml"
     config.write_text('language = "pt"\n', encoding="utf-8")
     return {"runner": CliRunner(), "config": config}
@@ -99,7 +101,7 @@ def test_use_rejects_unknown_models_and_needs_a_name_without_a_terminal(
     env: dict[str, Any],
 ) -> None:
     code, payload = _run(env, "models", "use", "someone/mystery-asr", "--json")
-    assert code == 2 and "which engine" in payload["error"]
+    assert code == 2 and "engine" in payload["error"]
     code, payload = _run(env, "models", "use", "--json")
     assert code == 2
 
@@ -219,3 +221,110 @@ def test_use_of_a_transformers_whisper_says_it_needs_conversion(
     code, payload = _run(env, "models", "use", "someone/whisper-large-v3-pt", "--json")
     assert code == 2
     assert payload["code"] == "needs_conversion" and payload["repo"] == "someone/whisper-large-v3-pt"
+
+
+def test_use_takes_a_pasted_link(env: dict[str, Any]) -> None:
+    link = "https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/main"
+    code, payload = _run(env, "models", "use", link, "--json")
+    assert code == 0 and payload["written"]["asr_model"] == "whisper-large-v3-turbo"
+    code, payload = _run(env, "models", "use", "https://huggingface.co/someone/whisper-x", "--json")
+    assert code == 0 and payload["written"]["asr_model"] == "someone/whisper-x"
+    assert load_config(config_path=env["config"]).asr_model == "someone/whisper-x"
+    code, payload = _run(env, "models", "use", "https://example.com/someone/whisper-x", "--json")
+    assert code == 2 and "Hugging Face" in payload["error"]
+
+
+def test_use_asks_hugging_face_when_the_name_says_nothing(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import huggingface_hub
+
+    config = tmp_path / "hf-config.json"
+    config.write_text(json.dumps({"n_mels": 128, "n_text_ctx": 448}))
+    cached: dict[str, str] = {}
+
+    def fake_download(repo: str, filename: str) -> str:
+        cached[repo] = str(config)  # hf_hub_download leaves it in the cache
+        return str(config)
+
+    monkeypatch.undo()  # this test wants the real probe and cache lookup
+    monkeypatch.setattr("huske.update_check.notify_if_outdated", lambda: None)
+    monkeypatch.setattr(models_cli, "is_downloaded", lambda spec: False)
+    monkeypatch.setattr(catalog, "layout_problem", lambda spec, files=None: None)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache", lambda repo, f: cached.get(repo))
+    code, payload = _run(env, "models", "use", "acme/asr-v9", "--json")
+    assert code == 0, payload
+    assert payload["model"]["family"] == "whisper"
+    assert payload["written"]["asr_model"] == "acme/asr-v9"
+    # Later offline lookups (config load, session start) recognise it from the cache.
+    assert load_config(config_path=env["config"]).asr_model == "acme/asr-v9"
+
+
+def _quantize_env(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> dict[str, Any]:
+    import huggingface_hub
+
+    from huske.config import update_user_config
+    from huske.transcribe import convert
+
+    update_user_config({"models_root": str(tmp_path / "models")}, config_path=env["config"])
+    cache = tmp_path / "hf-cache"
+    cache.mkdir()
+    (cache / "config.json").write_text(json.dumps({"n_mels": 80, "n_text_ctx": 448}))
+    (cache / "weights.npz").write_text("")
+    seen: dict[str, Any] = {}
+
+    def fake_quantize(source: Path, out: Path, *, bits: int, source_repo: str) -> Path:
+        seen.update(source=source, out=out, bits=bits, source_repo=source_repo)
+        return out
+
+    monkeypatch.setattr(convert, "quantize_whisper", fake_quantize)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda repo, **kw: str(cache))
+    seen["cache"] = cache
+    return seen
+
+
+def test_convert_bits_makes_a_compact_copy_of_a_cached_model(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen = _quantize_env(env, monkeypatch, tmp_path)
+    result = env["runner"].invoke(
+        app,
+        ["models", "convert", "whisper-tiny", "--bits", "4", "--json", "--config",
+         str(env["config"])],
+    )
+    lines = [json.loads(line) for line in result.stdout.strip().splitlines()]
+    assert result.exit_code == 0, result.stdout
+    assert seen["source"] == seen["cache"] and seen["bits"] == 4
+    assert seen["out"] == tmp_path / "models" / "whisper-tiny-q4"
+    assert seen["source_repo"] == "mlx-community/whisper-tiny-mlx"
+    assert lines[-2]["stage"] == "quantize"
+    assert lines[-1]["event"] == "done" and lines[-1]["bits"] == 4
+    assert lines[-1]["path"].endswith("whisper-tiny-q4")
+
+
+def test_convert_bits_refuses_parakeet_and_quantized_models(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _quantize_env(env, monkeypatch, tmp_path)
+    code, payload = _run(env, "models", "convert", "parakeet-tdt-0.6b-v3", "--bits", "4", "--json")
+    assert code == 1 and "only Whisper models" in payload["error"]
+    code, payload = _run(
+        env, "models", "convert", "whisper-large-v3-turbo-q4", "--bits", "4", "--json"
+    )
+    assert code == 1 and "already 4-bit" in payload["error"]
+    code, payload = _run(env, "models", "convert", "whisper-tiny", "--bits", "3", "--json")
+    assert code == 2 and "--bits" in payload["error"]
+
+
+def test_payload_says_what_can_be_made_compact(env: dict[str, Any]) -> None:
+    code, payload = _run(env, "models", "--json")
+    assert code == 0
+    rows = {m["id"]: m for m in payload["models"]}
+    assert rows["whisper-large-v3"]["quantizable"] is True
+    assert rows["whisper-large-v3"]["compact_id"] == "whisper-large-v3-q4"
+    assert rows["whisper-large-v3-q4"]["bits"] == 4
+    assert rows["whisper-large-v3-q4"]["quantizable"] is False
+    assert rows["parakeet-tdt-0.6b-v3"]["quantizable"] is False

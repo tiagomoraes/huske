@@ -187,3 +187,171 @@ def test_layout_problem_suggests_converting_a_transformers_whisper() -> None:
     spec = ModelSpec(id="x", family="whisper", repo="someone/whisper-large-v3-pt", name="x")
     message = catalog.layout_problem(spec, ["config.json", "model.safetensors", "tokenizer.json"])
     assert message is not None and "huske models convert someone/whisper-large-v3-pt" in message
+
+
+# -- Hugging Face links, family inference, quantized builds ---------------------
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://huggingface.co/mlx-community/whisper-large-v3-turbo",
+        "https://huggingface.co/mlx-community/whisper-large-v3-turbo/",
+        "http://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/main",
+        "https://huggingface.co/mlx-community/whisper-large-v3-turbo/blob/main/config.json",
+        "https://huggingface.co/mlx-community/whisper-large-v3-turbo/resolve/main/weights.npz",
+        "https://www.huggingface.co/mlx-community/whisper-large-v3-turbo?library=mlx#files",
+        "huggingface.co/mlx-community/whisper-large-v3-turbo",
+        "hf.co/mlx-community/whisper-large-v3-turbo",
+        "  HTTPS://HuggingFace.co/mlx-community/whisper-large-v3-turbo  ",
+    ],
+)
+def test_a_pasted_link_names_the_repo(link: str) -> None:
+    assert catalog.normalize_model_ref(link) == "mlx-community/whisper-large-v3-turbo"
+    assert catalog.lookup(link).id == "whisper-large-v3-turbo"
+
+
+@pytest.mark.parametrize(
+    "value", ["whisper-large-v3-turbo", "someone/whisper-x", "~/huske/models/x", "./x", "/tmp/x"]
+)
+def test_ids_repos_and_folders_are_left_alone(value: str) -> None:
+    assert catalog.normalize_model_ref(value) == value
+
+
+@pytest.mark.parametrize(
+    ("link", "match"),
+    [
+        ("https://github.com/someone/whisper-x", "only Hugging Face links"),
+        ("ftp://huggingface.co/someone/whisper-x", "isn't a web link"),
+        ("https://huggingface.co/datasets/someone/speech", "dataset"),
+        ("https://huggingface.co/spaces/someone/demo", "Space"),
+        ("https://huggingface.co/someone", "doesn't point at a model"),
+    ],
+)
+def test_links_that_are_not_models_are_refused(link: str, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        catalog.normalize_model_ref(link)
+
+
+def test_an_ad_hoc_link_is_stored_as_owner_and_name() -> None:
+    cfg = RuntimeConfig(asr_model="https://huggingface.co/someone/whisper-large-v4/tree/main")
+    assert cfg.asr_model == "someone/whisper-large-v4"
+    spec = resolve_model(cfg)
+    assert spec.id == "someone/whisper-large-v4" and spec.family == "whisper"
+
+
+def test_the_owner_names_the_family_when_the_repo_name_does_not() -> None:
+    assert catalog.infer_family("distil-whisper/distil-large-v3") == "whisper"
+    assert catalog.lookup("distil-whisper/distil-large-v3").family == "whisper"
+
+
+def test_a_cached_config_names_the_family(monkeypatch: pytest.MonkeyPatch) -> None:
+    nemo = {"target": "nemo.collections.asr.models.EncDecRNNTBPEModel"}
+    monkeypatch.setattr(
+        catalog, "_cached_config", lambda repo: nemo if repo == "acme/asr-v9" else None
+    )
+    assert catalog.lookup("acme/asr-v9").family == "parakeet"
+    with pytest.raises(catalog.UnknownFamilyError) as info:
+        catalog.lookup("acme/other-asr")
+    assert info.value.repo == "acme/other-asr"
+
+
+@pytest.mark.parametrize(
+    ("config", "family"),
+    [
+        ({"n_mels": 128, "n_text_ctx": 448}, "whisper"),
+        ({"model_type": "whisper", "num_mel_bins": 128}, "whisper"),
+        ({"target": "nemo.collections.asr.models.EncDecRNNTBPEModel"}, "parakeet"),
+        ({"model_type": "wav2vec2"}, None),
+        ("not a dict", None),
+    ],
+)
+def test_family_from_config(config: object, family: str | None) -> None:
+    assert catalog.family_from_config(config) == family
+
+
+def test_lookup_online_reads_the_config_from_hugging_face(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import huggingface_hub
+
+    config = tmp_path / "config.json"
+    fetched: list[str] = []
+
+    def fake_download(repo: str, filename: str) -> str:
+        fetched.append(f"{repo}/{filename}")
+        return str(config)
+
+    monkeypatch.setattr(catalog, "_cached_config", lambda repo: None)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    config.write_text(json.dumps({"n_mels": 80, "n_text_ctx": 448}))
+    spec = catalog.lookup_online("https://huggingface.co/acme/asr-v9")
+    assert spec.family == "whisper" and spec.repo == "acme/asr-v9" and not spec.in_catalog
+    assert fetched == ["acme/asr-v9/config.json"]
+    config.write_text(json.dumps({"model_type": "wav2vec2"}))
+    with pytest.raises(ValueError, match="isn't a model any Huske engine runs"):
+        catalog.lookup_online("acme/asr-v10")
+    # Names that say the family never touch the network.
+    assert catalog.lookup_online("acme/whisper-x").family == "whisper"
+    assert len(fetched) == 2
+
+
+def test_quantized_entries_know_their_width_and_their_compact_build() -> None:
+    for full in catalog.models():
+        if full.compact is None:
+            continue
+        compact = catalog.by_id(full.compact)
+        assert compact.family == full.family and compact.bits == 4, full.id
+        assert full.bits is None and full.quantizable
+        assert not compact.quantizable
+    assert catalog.by_id("whisper-large-v3").compact == "whisper-large-v3-q4"
+    assert catalog.by_id("whisper-large-v3-q8").bits == 8
+    assert not catalog.by_id("parakeet-tdt-0.6b-v3").quantizable  # parakeet-mlx: full precision
+
+
+def test_a_quantized_local_copy_is_listed_with_its_width_and_size(tmp_path: Path) -> None:
+    folder = tmp_path / "whisper-large-v3-q4"
+    folder.mkdir()
+    (folder / "config.json").write_text(
+        json.dumps(
+            {"n_mels": 128, "n_text_ctx": 448, "quantization": {"group_size": 64, "bits": 4}}
+        )
+    )
+    (folder / "weights.safetensors").write_bytes(b"\0" * 2_000_000)
+    (folder / "huske-model.json").write_text(
+        json.dumps({"source": "mlx-community/whisper-large-v3-mlx", "bits": 4})
+    )
+    [local] = catalog.local_models(tmp_path)
+    assert local.bits == 4 and not local.quantizable and local.size_mb == 2
+    assert "4-bit copy of mlx-community/whisper-large-v3-mlx" in local.summary
+    assert catalog.lookup(str(folder)).bits == 4
+
+
+def test_downloads_fetch_only_what_the_runtime_reads() -> None:
+    assert catalog.download_patterns("whisper") == [
+        "config.json", "weights.npz", "weights.safetensors"
+    ]
+    assert catalog.download_patterns("parakeet") == ["config.json", "model.safetensors"]
+    assert catalog.download_patterns("nope") is None
+
+
+def test_local_snapshot_prefers_the_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import huggingface_hub
+
+    calls: list[dict[str, object]] = []
+    (tmp_path / "config.json").write_text("{}")
+
+    def fake_snapshot(repo: str, **kwargs: object) -> str:
+        calls.append(kwargs)
+        return str(tmp_path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_snapshot)
+    # Cached but incomplete (no weights): goes to the network, still filtered.
+    assert catalog.local_snapshot("acme/whisper-x", "whisper") == str(tmp_path)
+    assert [c.get("local_files_only") for c in calls] == [True, None]
+    assert calls[1]["allow_patterns"] == catalog.download_patterns("whisper")
+    calls.clear()
+    (tmp_path / "weights.npz").write_text("")
+    assert catalog.local_snapshot("acme/whisper-x", "whisper") == str(tmp_path)
+    assert len(calls) == 1  # served from the cache, no network
+    assert catalog.local_snapshot(str(tmp_path), "whisper") == str(tmp_path)

@@ -205,6 +205,7 @@ class WhisperEngine(TranscriptionEngine):
             repo = mlx_whisper_repo(model_size or "base")
         self._model_size = model_size
         self._repo = repo
+        self._resolved: str | None = None
         self._fp16 = fp16
         self._language = language
         self._vocabulary: Vocabulary | None = None
@@ -226,7 +227,7 @@ class WhisperEngine(TranscriptionEngine):
         gate = _EnergyGate(audio, TARGET_SAMPLE_RATE)
 
         kwargs: dict[str, Any] = {
-            "path_or_hf_repo": self._repo,
+            "path_or_hf_repo": self._model_path(),
             "fp16": self._fp16,
             "verbose": None,
             "condition_on_previous_text": False,
@@ -257,6 +258,24 @@ class WhisperEngine(TranscriptionEngine):
             segments.append(Segment(start=start, end=max(end, start), text=text))
         segments.sort(key=lambda s: s.start)
         return segments
+
+    def _model_path(self) -> str:
+        """The local folder mlx-whisper loads: the cached snapshot when present
+        (no network on a reload), else a download of only the files it reads.
+
+        mlx-whisper would ``snapshot_download`` the whole repo, and some repos
+        (``whisper-large-v3-mlx-4bit``) also carry a build for another runtime
+        that doubles the download. Falls back to the repo id on any error so
+        mlx-whisper's own loader still gets its chance.
+        """
+        if self._resolved is None:
+            try:
+                from huske.transcribe.catalog import local_snapshot
+
+                self._resolved = local_snapshot(self._repo, "whisper")
+            except Exception:
+                return self._repo
+        return self._resolved
 
     def _prompt_tokens(self, prompt: str) -> list[int]:
         try:

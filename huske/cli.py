@@ -74,7 +74,7 @@ def run(
         None,
         "--asr-model",
         help="Transcription model for this session: an id from `huske models`, a "
-        "Hugging Face repo, or a local folder (overrides the config).",
+        "Hugging Face repo or link, or a local folder (overrides the config).",
     ),
     parakeet_model: str | None = typer.Option(
         None,
@@ -611,7 +611,9 @@ def models_list(
 
 @models_app.command("info")
 def models_info(
-    model: str = typer.Argument(..., help="Model id, Hugging Face repo, or local folder."),
+    model: str = typer.Argument(
+        ..., help="Model id, Hugging Face repo or link, or local folder."
+    ),
     json_output: bool = typer.Option(False, "--json"),
     config_path: Path | None = typer.Option(None, "--config"),
 ) -> None:
@@ -624,7 +626,8 @@ def models_info(
 @models_app.command("use")
 def models_use(
     model: str | None = typer.Argument(
-        None, help="Model id, Hugging Face repo, or local folder. Omit to pick from a list."
+        None,
+        help="Model id, Hugging Face repo or link, or local folder. Omit to pick from a list.",
     ),
     json_output: bool = typer.Option(False, "--json"),
     config_path: Path | None = typer.Option(None, "--config"),
@@ -652,7 +655,14 @@ def models_download(
 @models_app.command("convert")
 def models_convert(
     repo: str = typer.Argument(
-        ..., help="A Whisper fine-tune on Hugging Face in the transformers layout."
+        ...,
+        help="A Whisper fine-tune in the transformers layout (repo, link or folder); "
+        "with --bits, any Whisper model (id, repo, link or folder).",
+    ),
+    bits: int | None = typer.Option(
+        None,
+        "--bits",
+        help="Write a quantized copy instead: 4 (about a third of the memory) or 8.",
     ),
     name: str | None = typer.Option(None, "--name", help="Folder name under models_root."),
     json_output: bool = typer.Option(
@@ -660,11 +670,14 @@ def models_convert(
     ),
     config_path: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Convert a Hugging Face Whisper fine-tune (e.g. a Portuguese one) to run in Huske."""
+    """Convert a Hugging Face Whisper fine-tune (e.g. a Portuguese one) to run in
+    Huske, or make a compact 4-/8-bit copy of a Whisper model with --bits."""
     from huske.transcribe.models_cli import run_convert
 
     raise typer.Exit(
-        run_convert(repo, name=name, json_output=json_output, config_path=config_path)
+        run_convert(
+            repo, name=name, bits=bits, json_output=json_output, config_path=config_path
+        )
     )
 
 
