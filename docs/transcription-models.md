@@ -23,7 +23,15 @@ huske models download whisper-large-v3-turbo   # fetch now instead of on first u
 huske models try whisper-large-v3-turbo        # speed on this Mac, on a synthetic sample
 huske models try whisper-large-v3-turbo --audio ~/Desktop/sample.m4a
 huske models convert <repo>                    # a transformers Whisper fine-tune → MLX
+huske models convert whisper-medium --bits 4   # a compact 4-bit copy of any Whisper model
 ```
+
+Anywhere a model goes, a Hugging Face link works too —
+`huske models use https://huggingface.co/mlx-community/whisper-large-v3-turbo`
+is the same as `huske models use mlx-community/whisper-large-v3-turbo`. A
+`/tree/main` or `/blob/…` tail, `hf.co/…` and a missing `https://` are all
+fine; the link is stored as `owner/name`, and Huske always uses the repo's
+main branch.
 
 In Huske.app: Configuration → Transcription → **Model** → Change…
 
@@ -42,8 +50,15 @@ dense with English jargon, counting 10 jargon terms:
 | `whisper-large-v3-turbo` | 1.6 GB | 24× | 7/10 | the language must be locked (mixed-language meetings) |
 | `whisper-large-v3-turbo-q4` | 0.5 GB | 20× | 7/10 | same, with a third of the memory |
 | `whisper-large-v3` | 3.1 GB | 8× | 9/10 | accuracy matters more than time |
+| `whisper-large-v3-q4` | 1.0 GB | 13×¹ | 9/10¹ | large-v3's accuracy in a third of the memory |
+| `whisper-large-v3-q8` | 1.7 GB | 11×¹ | 9/10¹ | the same, giving up the least |
 | `whisper-small` / `-q4` | 0.5 / 0.2 GB | 34× / 46× | 3/10 | light machines, simple speech |
 | `parakeet-tdt_ctc-110m` | 0.5 GB | 81× (English) | 6/10 (English) | English only, as light as it gets |
+
+¹ Measured 2026-12-07 on a new 47 s sample of the same kind, next to full
+large-v3, which ran at 9× and also got 9/10 there. Transcribing 67 s of speech,
+large-v3 peaked at 4.6 GB of memory; the 4-bit build at 2.6 GB, and it was
+faster (5.5 s against 7.7 s).
 
 `huske models` shows the full list, including `whisper-medium`, `-base`,
 `-tiny` and the English-only `parakeet-tdt-0.6b-v2`. All of these run far
@@ -60,11 +75,47 @@ huske models try someone/parakeet-tdt-0.6b-v4     # does it load, how fast, how 
 huske models use someone/parakeet-tdt-0.6b-v4
 ```
 
-Huske picks the family from the repo name (`parakeet…`, `…whisper…`) or, for
-a folder, from its `config.json`. If it can't tell, it says so. Whisper models
-must be in mlx-whisper's layout (`config.json` + `weights.npz` or
-`weights.safetensors`); builds made for other runtimes (`model.safetensors` +
-`*.tiktoken`, as in `whisper-…-4bit`) won't load — prefer the `-q4` builds.
+Or paste its link: `huske models use https://huggingface.co/someone/parakeet-tdt-0.6b-v4`.
+
+Huske picks the family from the repo name (`parakeet…`, `…whisper…`), then
+from the owner (`distil-whisper/…`), or, for a folder, from its
+`config.json`. When the names say nothing, `huske models use` reads the
+repo's `config.json` from Hugging Face (one small download, kept in the
+Hugging Face cache so later sessions need no network). If it is neither
+Whisper nor Parakeet, it says so. Whisper models must be in mlx-whisper's
+layout (`config.json` + `weights.npz` or `weights.safetensors`); builds made
+for other runtimes (`model.safetensors` + `*.tiktoken`, as in
+`whisper-…-4bit` without `-mlx`) won't load — prefer the `-q4` and `-mlx-4bit`
+builds. Downloads fetch only the files the engine reads, so a repo that also
+carries a build for another runtime doesn't cost twice the disk.
+
+### Compact (4-bit and 8-bit) copies
+
+Quantized weights take much less memory — a 4-bit Whisper is about a third
+of the float16 one — and usually run a little faster. The catalog has the
+published 4-bit builds of large-v3, turbo and small (`…-q4`) and an 8-bit
+large-v3. For any other Whisper model — `whisper-medium`, a model from
+Hugging Face, a converted fine-tune — Huske makes the copy on your Mac:
+
+```bash
+huske models convert whisper-medium --bits 4            # → ~/huske/models/whisper-medium-q4
+huske models convert ~/huske/models/distil-whisper-large-v3-ptbr --bits 4
+huske models convert https://huggingface.co/someone/whisper-x --bits 8
+huske models use ~/huske/models/whisper-medium-q4
+```
+
+It reads the float16 weights from the Hugging Face cache when they are there
+(otherwise it downloads them to a temporary folder and deletes them after),
+quantizes the linear and embedding layers in groups of 64, and writes
+`weights.safetensors` with a `quantization` entry in `config.json`, the layout
+mlx-whisper loads. It takes seconds: large-v3 → 878 MB in about 5 s on an M3
+Pro, transcribing like the published 4-bit build. In Huske.app, a Whisper
+model's row offers **Make a 4-bit copy** (or **Use the 4-bit build** when the
+catalog has one).
+
+Parakeet can't be made compact: parakeet-mlx only loads full-precision
+weights. Quantization can cost accuracy on hard audio; compare on a real
+recording with `huske models try … --audio` before switching.
 
 ### Fine-tunes for one language (Brazilian Portuguese, …)
 
