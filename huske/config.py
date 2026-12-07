@@ -189,6 +189,16 @@ class RuntimeConfig(BaseModel):
     # system run (full or partial) is dropped (default), tagged (`· echo`), or
     # kept. One-way, so the local voice and the clean system line are never lost.
     echo_dedup: EchoDedup = "drop"
+    # Feed the transcription model only the voiced stretches of each source.
+    # A chunk opens on speech in *either* channel, so a per-source WAV can be
+    # mostly silence (the system channel while nobody remote talks, the
+    # echo-cancelled mic while you listen); the models still pay for every
+    # second of it and Whisper can hallucinate on it. The silence is cut out
+    # with generous padding before transcription and the timestamps mapped
+    # back, so transcripts keep their real times; a silent source is skipped.
+    # Measured on a 63%-silent channel: 2.3x (Parakeet) to 4.6x (Whisper turbo)
+    # less work. Set false to transcribe every source whole, as before.
+    asr_skip_silence: bool = True
 
     # When true, the transcription worker drops the whisper model from memory
     # after `whisper_idle_unload_seconds` of inactivity, letting the OS reclaim

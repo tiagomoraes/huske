@@ -136,6 +136,13 @@ the same filenames.
 > partial fragment — that duplicates a near-simultaneous system run. In
 > `annotate` mode a surviving mic echo is tagged `mic · echo` (see Body). The
 > dedup is one-way: the local voice and the clean system line are never removed.
+>
+> **Silence is not transcribed (v0.16+).** With `asr_skip_silence` (default on)
+> each source's silent stretches are cut out, with padding, before the model
+> runs, and the model's timestamps are mapped back onto the source's own
+> timeline — so every `[HH:MM:SS · source]` stamp and `segments` time still
+> refers to the recording, exactly as if the whole file had been transcribed.
+> A source with no speech produces no lines.
 
 ### Body
 

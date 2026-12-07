@@ -6,6 +6,25 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Changed
+
+- **Silence is no longer transcribed.** A chunk opens on speech in either
+  channel, so one source can still be mostly silence: the system channel while
+  nobody remote talks, the mic while you listen. Each source's silent
+  stretches are now cut out, with padding, before the model runs, and the
+  timestamps are mapped back, so transcripts keep their real times. A silent
+  source isn't transcribed at all. On a 63%-silent channel this was 2.3x less
+  work for Parakeet and 2–4.6x for Whisper, and it removes the phrases Whisper
+  invents on quiet audio ("Se inscreva no canal…"). `asr_skip_silence = false`
+  transcribes whole files as before.
+
+### Fixed
+
+- **The engine no longer burns CPU checking its own memory.** It ran `ps` 8
+  times a second to read its processes' memory: about 3% of a core for as long
+  as it recorded. It now asks the kernel directly, once a second (~3 µs). The
+  figure is now the one Activity Monitor shows.
+
 ## 0.15.3 - 2026-11-26
 
 ### Added
