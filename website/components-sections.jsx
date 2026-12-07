@@ -773,7 +773,19 @@ const Privacy = () => (
 
 const RELEASES = [
   {
-    ver: "0.15.3", date: "2026-11-26", tag: "latest",
+    ver: "0.16.0", date: "2026-12-07", tag: "latest",
+    items: [
+      { kind: "added", text: <><strong>Whisper large-v3 in 4-bit and 8-bit.</strong> <code>whisper-large-v3-q4</code> keeps large-v3's accuracy (9 of 10 jargon terms in Portuguese, like the full model) at 2.6 GB peak memory instead of 4.6 GB, and runs a little faster. <code>whisper-large-v3-q8</code> gives up even less. Huske.app offers "Use the 4-bit build" on the full-precision rows that have one.</> },
+      { kind: "added", text: <><strong>A 4-bit copy of any Whisper model.</strong> <code>huske models convert <model> --bits 4</code> (or 8) writes a compact copy of a catalog model, a Hugging Face repo or a fine-tune into <code>models_root</code>, ready for <code>huske models use</code>. Huske.app offers "Make a 4-bit copy" on Whisper models without a published one. Parakeet can't be quantized (parakeet-mlx loads full-precision weights only).</> },
+      { kind: "added", text: <><strong>Paste a Hugging Face link to use a model.</strong> <code>huske models use</code>, <code>info</code>, <code>try</code>, <code>download</code> and <code>convert</code>, the <code>asr_model</code> setting and Huske.app's custom model field accept <code>https://huggingface.co/owner/name</code> (with <code>/tree/main</code>, <code>hf.co/…</code> and so on) as well as <code>owner/name</code>. A repo whose name doesn't say "whisper" or "parakeet" is recognised by its owner (<code>distil-whisper/…</code>) or, failing that, by its <code>config.json</code>.</> },
+      { kind: "changed", text: <><strong>Silence is no longer transcribed.</strong> A chunk opens on speech in either channel, so one source can still be mostly silence: the system channel while nobody remote talks, the mic while you listen. Each source's silent stretches are now cut out, with padding, before the model runs, and the timestamps are mapped back, so transcripts keep their real times. A silent source isn't transcribed at all. On a 63%-silent channel this was 2.3x less work for Parakeet and 2–4.6x for Whisper, and it removes the phrases Whisper invents on quiet audio ("Se inscreva no canal…"). <code>asr_skip_silence = false</code> transcribes whole files as before.</> },
+      { kind: "changed", text: <><strong>Model downloads fetch only what the engine reads.</strong> Some repos also ship weights for another runtime (<code>whisper-large-v3-mlx-4bit</code> carries an extra 973 MB file); those are skipped, and a cached model reloads without a network check.</> },
+      { kind: "fixed", text: <><strong>A Bluetooth mic dropping mid-meeting no longer doubles the capture.</strong> When AirPods disconnected, two parts of the engine reacted at once: the capture fell back to separate streams while the microphone check rebuilt the combined mic + system device. Both kept running, so the mic was recorded twice into the same file and the system audio stream nobody read overflowed for minutes, writing ~100 warnings a second to the log. These changes now happen one at a time, and the overflow warning is reported once, with a count, instead of from the audio thread on every callback.</> },
+      { kind: "fixed", text: <><strong>The engine no longer burns CPU checking its own memory.</strong> It ran <code>ps</code> 8 times a second to read its processes' memory: about 3% of a core for as long as it recorded. It now asks the kernel directly, once a second (~3 µs). The figure is now the one Activity Monitor shows.</> },
+    ],
+  },
+  {
+    ver: "0.15.3", date: "2026-11-26",
     items: [
       { kind: "added", text: <><strong>Huske for iPhone is on the App Store, free.</strong> <a href={IOS_APP_STORE_URL}>Get it from the App Store</a>, or from the banner Safari on iPhone shows at the top of this site.</> },
       { kind: "fixed", text: <><strong>Settings save again when the config has a key from another version.</strong> A key this version doesn’t know, such as <code>diarize</code>, blocked every save, Cloud sync included. It’s now left alone.</> },
