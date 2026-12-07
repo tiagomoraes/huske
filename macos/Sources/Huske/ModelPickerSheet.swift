@@ -162,6 +162,7 @@ private struct ModelRow: View {
                 description(names: names)
                     .opacity(dim ? Self.dimmed : 1)
                 tryArea
+                compactArea
                 problems
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -277,6 +278,73 @@ private struct ModelRow: View {
         }
     }
 
+    // MARK: compact copy
+
+    /// Progress of a 4-bit copy of this model, or why it failed.
+    @ViewBuilder
+    private var compactArea: some View {
+        let store = model.models
+        if let job = store.compaction, job.id == item.id {
+            HStack(spacing: 8) {
+                let downloading = job.stage == "download" && job.download.fraction != nil
+                StateRing(kind: .progress(downloading ? job.download.fraction : nil), size: 10)
+                if downloading, let fraction = job.download.fraction {
+                    Text("Downloading the original")
+                        .font(.brandSans(12))
+                        .foregroundStyle(Theme.fgMuted)
+                    Text("\(Int((fraction * 100).rounded(.down))) %")
+                        .font(.brandMono(11.5))
+                        .foregroundStyle(Theme.fg)
+                } else {
+                    Text(item.downloaded || job.stage == "quantize"
+                         ? "Writing the 4-bit copy…" : "Downloading the original…")
+                        .font(.brandSans(12))
+                        .foregroundStyle(Theme.fgMuted)
+                }
+                Button("Stop") { store.cancelCompact() }
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+            }
+            .padding(.top, 6)
+        } else if let error = store.compactErrors[item.id] {
+            FieldNote("Couldn't make the copy: \(error)", color: Theme.err)
+                .padding(.top, 2)
+        }
+    }
+
+    /// A full-precision Whisper model offers its compact version: the
+    /// catalog's published 4-bit build when there is one, else a copy made
+    /// on this Mac.
+    @ViewBuilder
+    private var compactButton: some View {
+        let store = model.models
+        let busy = store.choosing != nil || model.config.pendingWrites > 0
+        if item.quantizable, item.runtimeAvailable, store.compaction?.id != item.id {
+            if let compactID = item.compactID, let compact = store.catalog?.model(id: compactID) {
+                if !compact.inUse {
+                    Button("Use the 4-bit build") {
+                        Task {
+                            await store.use(compactID, binary: model.binaryURL, config: model.config)
+                        }
+                    }
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .disabled(busy)
+                    .help(
+                        "Switch to \(compact.name): about a third of the memory"
+                            + (compact.sizeMB.map { ", \(ModelWords.size(mb: $0)) to download." } ?? "."))
+                }
+            } else {
+                Button("Make a 4-bit copy") {
+                    store.makeCompact(item.id, binary: model.binaryURL, config: model.config)
+                }
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                .disabled(busy || store.compaction != nil)
+                .help(
+                    (item.downloaded ? "Writes" : "Downloads the original, then writes")
+                        + " a 4-bit copy on this Mac — about a third of the memory — and uses it.")
+            }
+        }
+    }
+
     // MARK: errors
     // The engine's `notes` after a choice (first-use download, running
     // session) are not repeated here: the row's Download action and the
@@ -356,6 +424,7 @@ private struct ModelRow: View {
                 .help("Fetch it now instead of on first use.")
             }
             tryButton
+            compactButton
         }
     }
 }
@@ -401,7 +470,7 @@ private struct AnotherModelSection: View {
             Text("Another model")
                 .font(.brandSans(13.5, .medium))
                 .foregroundStyle(Theme.fg)
-            Text("A Hugging Face repo (owner/name), or a folder on this Mac.")
+            Text("A Hugging Face repo (owner/name) or its link, or a folder on this Mac.")
                 .font(.brandSans(12.5))
                 .foregroundStyle(Theme.fg)
             HStack(spacing: 8) {

@@ -235,6 +235,32 @@ def _mark_echoes(
     )
 
 
+def _transcribe_source(
+    engine: Any, audio: Any, source: str, skip_silence: bool
+) -> list[Any]:
+    """Transcribe one source, feeding the engine only its voiced stretches.
+
+    With ``skip_silence`` the silent parts are cut out first (see
+    ``speech_crop``) and the segments mapped back onto the source's timeline; a
+    source with no speech at all is not transcribed (nor is the model loaded
+    for it). Without, or when there is little to cut, the whole source goes in.
+    """
+    plan = None
+    if skip_silence:
+        from huske.transcribe.engines.base import TARGET_SAMPLE_RATE
+        from huske.transcribe.speech_crop import plan_speech_crop
+
+        plan = plan_speech_crop(audio, TARGET_SAMPLE_RATE)
+    if plan is not None and not plan.spans:
+        return []
+    segments = list(engine.transcribe(plan.compact(audio) if plan is not None else audio))
+    for seg in segments:
+        if plan is not None:
+            seg.start, seg.end = plan.to_source(seg.start, seg.end)
+        seg.source = source
+    return segments
+
+
 def _job_id_echo(job_data: dict[str, Any]) -> dict[str, str]:
     """``{"job_id": …}`` when the job carried one, else ``{}``.
 
@@ -295,6 +321,7 @@ def asr_job_fields(cfg: Any) -> dict[str, Any]:
         "language": cfg.language,
         **Vocabulary.from_runtime_config(cfg).to_job(),
         "parakeet_word_boost": cfg.parakeet_word_boost,
+        "skip_silence": bool(getattr(cfg, "asr_skip_silence", True)),
     }
 
 
@@ -451,10 +478,9 @@ def _worker_main(
             # mid-job throw still reaches the unload path next iteration.
             model_resident = True
             merged: list[Segment] = []
+            skip_silence = bool(job_data.get("skip_silence", True))
             for source in sources:
-                for seg in engine.transcribe(arrays[source]):
-                    seg.source = source
-                    merged.append(seg)
+                merged.extend(_transcribe_source(engine, arrays[source], source, skip_silence))
 
             # Stable sort: ties (same start) preserve source order.
             merged.sort(key=lambda s: (s.start, s.source))

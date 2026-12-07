@@ -43,6 +43,8 @@ from huske.sync.worker import SyncStatus
 from huske.transcribe.worker import TranscriptionWorker, chunk_to_job
 
 _HEARTBEAT_TIMEOUT_SECONDS = 5.0
+# How often the engine re-reads its processes' memory for the snapshot.
+_RSS_REFRESH_SECONDS = 1.0
 
 # Mic doctor: how long the mic stream may go without delivering audio (in
 # awake/monotonic time, so sleep doesn't count) before we recycle it, and the
@@ -447,7 +449,15 @@ def run_session(
             if isinstance(key, str) and inbox is not None:
                 inbox.mark_submitted(key)
 
+    # Memory figures are for display: once a second is plenty, the main loop
+    # ticks at 8 Hz.
+    rss_refreshed_at = [float("-inf")]
+
     def _refresh_rss() -> None:
+        now = time.monotonic()
+        if now - rss_refreshed_at[0] < _RSS_REFRESH_SECONDS:
+            return
+        rss_refreshed_at[0] = now
         parent_pid = os.getpid()
         pids = [parent_pid]
         asr_pid = worker.pid

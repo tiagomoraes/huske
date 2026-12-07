@@ -185,6 +185,14 @@ class CaptureCoordinator:
         self._synced_started_at: float | None = None
         self._synced_resamplers: tuple[object, object] | None = None
         self._synced_lock = threading.Lock()
+        # Serializes every change to which streams are open: start, stop, the
+        # mixer thread's synced -> separate fallback, a mic switch from the app,
+        # and the main loop's mic doctor (reclaim). Without it a fallback and a
+        # reclaim racing after a Bluetooth mic dropped left the aggregate *and*
+        # separate streams running: the mic was fed twice and the orphaned
+        # system tap overflowed for minutes. Re-entrant because a mic switch on
+        # the aggregate rebuilds it through the same helpers.
+        self._topology_lock = threading.RLock()
         self._stop = threading.Event()
         self._paused = threading.Event()
         self._pause_lock = threading.Lock()
@@ -270,6 +278,10 @@ class CaptureCoordinator:
     # ----------------------------------------------------------------- startup
 
     def start(self) -> None:
+        with self._topology_lock:
+            self._start_locked()
+
+    def _start_locked(self) -> None:
         if self._want_synced() and self._start_synced(self._mic_device_index):
             self._mixer_thread = threading.Thread(
                 target=self._mixer_loop, name="huske-mixer", daemon=True
@@ -360,7 +372,18 @@ class CaptureCoordinator:
         return age > _SYNCED_STALL_SECONDS
 
     def _fall_back_from_synced(self, reason: str) -> None:
-        """Abandon the aggregate and continue on independent streams."""
+        """Abandon the aggregate and continue on independent streams.
+
+        Runs on the mixer thread. Waits for any other topology change (a mic
+        reclaim may be rebuilding the aggregate right now), then re-checks:
+        only a stream that is *still* stalled is abandoned.
+        """
+        with self._topology_lock:
+            if self._stop.is_set() or self._synced is None or not self._synced_stalled():
+                return
+            self._fall_back_from_synced_locked(reason)
+
+    def _fall_back_from_synced_locked(self, reason: str) -> None:
         self._on_event("warn", f"synced capture {reason}; switching to separate streams")
         with self._pause_lock:
             was_paused = self._paused.is_set()
@@ -526,6 +549,12 @@ class CaptureCoordinator:
         revert to the old one; if that also fails we leave the coordinator
         in mic-off mode and surface a warning.
         """
+        with self._topology_lock:
+            if self._stop.is_set():
+                return False
+            return self._swap_mic_device_locked(new_device_index)
+
+    def _swap_mic_device_locked(self, new_device_index: int) -> bool:
         if self._synced is not None:
             return self._swap_synced_mic(new_device_index)
         if new_device_index == self._mic_device_index and self._mic_stream is not None:
@@ -654,8 +683,21 @@ class CaptureCoordinator:
         Returns the post-refresh :class:`DeviceResolution` (``fallback_used``
         tells the caller whether the requested device was claimed), or
         ``None`` when no mic could be opened at all — capture continues
-        system-audio-only and the caller may retry later.
+        system-audio-only and the caller may retry later. Also ``None``, without
+        touching anything, while another topology change is in flight (the
+        mixer falling back from the aggregate, a mic switch): the caller's next
+        attempt sees the result of that change.
         """
+        if not self._topology_lock.acquire(blocking=False):
+            return None
+        try:
+            if self._stop.is_set():
+                return None
+            return self._reclaim_mic_locked(requested_name)
+        finally:
+            self._topology_lock.release()
+
+    def _reclaim_mic_locked(self, requested_name: str | None) -> DeviceResolution | None:
         old_stream = self._mic_stream
         with self._pause_lock:
             was_paused = self._paused.is_set()
@@ -764,20 +806,23 @@ class CaptureCoordinator:
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()
-        self._stop_synced()
-        if self._mic_stream is not None:
-            try:
-                self._mic_stream.stop()
-                self._mic_stream.close()
-            except Exception:
-                pass
-            self._mic_stream = None
-        if self._system_stream is not None:
-            try:
-                self._system_stream.stop(timeout=timeout)
-            except Exception:
-                pass
-            self._system_stream = None
+        # Wait out a fallback or reclaim in flight so nothing it opens leaks,
+        # but join the mixer only after releasing: it may be queued on the lock.
+        with self._topology_lock:
+            self._stop_synced()
+            if self._mic_stream is not None:
+                try:
+                    self._mic_stream.stop()
+                    self._mic_stream.close()
+                except Exception:
+                    pass
+                self._mic_stream = None
+            if self._system_stream is not None:
+                try:
+                    self._system_stream.stop(timeout=timeout)
+                except Exception:
+                    pass
+                self._system_stream = None
         if self._mixer_thread is not None:
             self._mixer_thread.join(timeout=timeout)
             self._mixer_thread = None

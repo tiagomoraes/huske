@@ -274,10 +274,12 @@ const TranscriptionDoc = () => (
       { cmd: "huske models try whisper-large-v3-turbo", note: "speed on this Mac, on a sample" },
       { cmd: "huske models use whisper-large-v3-turbo" },
       { cmd: "huske models convert <repo>", note: "a transformers Whisper fine-tune" },
+      { cmd: "huske models convert whisper-large-v3 --bits 4", note: "a compact 4-bit copy" },
     ]}/>
     <p>
       The choice is stored as <code>asr_model</code> and applies from the next recording. It also
-      takes any compatible Hugging Face repo or a local folder. Parakeet, the default, works out the
+      takes any compatible Hugging Face repo, as <code>owner/name</code> or its link, or a local
+      folder. Parakeet, the default, works out the
       language from the audio (25 European languages); Whisper is locked to the language you choose.
       See <a href={`${GH}/blob/main/docs/transcription-models.md`} target="_blank" rel="noopener">transcription models</a> for
       measured speed and accuracy.
@@ -374,7 +376,7 @@ const AutostartDoc = () => (
 // ---- Configuration ----------------------------------------------------------
 
 const COMMON_CONFIG = [
-  { key: "asr_model", def: "unset", desc: "The transcription model: an id from huske models, a Hugging Face repo, or a local folder. Unset means Parakeet v3. Wins over the older asr_engine, parakeet_model and model keys.", flag: "--asr-model" },
+  { key: "asr_model", def: "unset", desc: "The transcription model: an id from huske models, a Hugging Face repo or its link, or a local folder. Unset means Parakeet v3. Wins over the older asr_engine, parakeet_model and model keys.", flag: "--asr-model" },
   { key: "language", def: "unset", desc: "The spoken language, e.g. pt. Whisper transcribes in it only; Parakeet uses it to catch stretches that slip into English.", flag: "--language" },
   { key: "vocabulary", def: "[]", desc: "Names, products and jargon in your spelling, most important first.", flag: "" },
   { key: "vocabulary_replacements", def: "{}", desc: "What the engine wrote = what it should have written. Whole words, any case, every transcript.", flag: "" },
@@ -388,6 +390,7 @@ const COMMON_CONFIG = [
   { key: "echo_canceller", def: "auto", desc: "auto (WebRTC AEC3, with the coherence suppressor as fallback), webrtc, or coherence (the older suppressor).", flag: "" },
   { key: "capture_sync", def: "true", desc: "Record mic and system audio from one Core Audio device, on one clock. Falls back to separate streams.", flag: "" },
   { key: "echo_dedup", def: "drop", desc: "Remove a leftover mic line that repeats a system line: drop, annotate, or off.", flag: "--echo-dedup" },
+  { key: "asr_skip_silence", def: "true", desc: "Cut each channel’s silent stretches before transcribing; timestamps stay true. false transcribes whole files.", flag: "" },
   { key: "system_audio_backend", def: "auto", desc: "System audio: auto, tap, sck, or off (microphone only).", flag: "--system-audio-backend" },
   { key: "input_device", def: "system default", desc: "Microphone name, matched by substring.", flag: "--input-device" },
   { key: "output_root", def: "~/huske/transcripts", desc: "Where Markdown transcripts are written.", flag: "--output-root" },

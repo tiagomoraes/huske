@@ -16,6 +16,12 @@ tensor mlx-whisper expects is present, and deletes the download. The folder
 then works like any model: ``huske models use ~/huske/models/<name>``. Catalog
 entries with ``source_format = "transformers"`` are converted the same way on
 ``huske models download``.
+
+``huske models convert <model> --bits 4`` (or 8) also writes a quantized copy
+of any Whisper model — a catalog id, an MLX repo or link, a local folder, or a
+fine-tune converted on the way — as ``<name>-q4`` under ``models_root``
+(:func:`quantize_whisper`). Parakeet can't be quantized: parakeet-mlx only
+loads full-precision weights.
 """
 
 from __future__ import annotations
@@ -245,3 +251,106 @@ def fetch_and_convert(
         if on_progress is not None and total:
             on_progress(total, total)
         return convert_hf_whisper(folder, out, source_repo=repo, license=license_)
+
+
+# -- quantization --------------------------------------------------------------
+
+#: Widths ``huske models convert --bits`` offers. 4-bit is about a third of
+#: float16 on disk and in memory; 8-bit about half, and closer to lossless.
+QUANT_BITS = (4, 8)
+QUANT_GROUP_SIZE = 64
+
+
+def quantize_whisper(
+    source: Path,
+    out: Path,
+    *,
+    bits: int,
+    source_repo: str,
+    group_size: int = QUANT_GROUP_SIZE,
+    license: str | None = None,
+) -> Path:
+    """Write a ``bits``-wide quantized copy of the mlx-whisper model in ``source``.
+
+    Uses mlx-whisper's own loader, so whatever it reads (``weights.npz`` or
+    ``weights.safetensors``, float16 or float32) is accepted. The copy records
+    ``quantization`` in ``config.json`` exactly as mlx-whisper expects (it pops
+    the key and calls ``nn.quantize`` before loading), so it loads like the
+    published ``-q4`` builds. Linear and embedding layers are quantized; the
+    convolutions and norms stay float16.
+    """
+    if bits not in QUANT_BITS:
+        raise ConvertError(f"--bits must be one of {', '.join(map(str, QUANT_BITS))}")
+    try:
+        config = json.loads((source / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ConvertError(f"can't read config.json: {exc}") from exc
+    if not isinstance(config, dict) or not ("n_mels" in config or "n_text_ctx" in config):
+        raise ConvertError("this isn't an mlx-whisper model (its config.json has no n_mels)")
+    existing = config.get("quantization")
+    if isinstance(existing, dict) and existing.get("bits"):
+        raise ConvertError(f"this model is already {existing['bits']}-bit")
+
+    import importlib
+
+    import mlx.core as mx
+    from mlx.utils import tree_flatten
+    from mlx_whisper.load_models import load_model
+
+    # mlx.nn's stubs don't declare its layers; use it untyped.
+    nn: Any = importlib.import_module("mlx.nn")
+
+    try:
+        model = load_model(str(source), dtype=mx.float16)
+    except Exception as exc:
+        raise ConvertError(f"mlx-whisper can't load it: {exc}") from exc
+
+    def quantizable(_path: str, module: Any) -> bool:
+        if not isinstance(module, (nn.Linear, nn.Embedding)):
+            return False
+        return int(module.weight.shape[-1]) % group_size == 0
+
+    nn.quantize(model, group_size=group_size, bits=bits, class_predicate=quantizable)
+    flat: list[Any] = list(tree_flatten(model.parameters()))
+    weights: dict[str, Any] = {str(k): v for k, v in flat}
+    mx.eval(list(weights.values()))
+
+    dims = {k: v for k, v in config.items() if k not in ("quantization", "model_type")}
+    tmp = out.with_name(out.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    try:
+        mx.save_safetensors(str(tmp / "weights.safetensors"), weights)
+        (tmp / "config.json").write_text(
+            json.dumps(
+                {
+                    **dims,
+                    "quantization": {"group_size": group_size, "bits": bits},
+                    "model_type": "whisper",
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        (tmp / "huske-model.json").write_text(
+            json.dumps(
+                {
+                    "source": source_repo,
+                    "family": "whisper",
+                    "bits": bits,
+                    "group_size": group_size,
+                    "license": license,
+                    "converted_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "huske_version": __version__,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        if out.exists():
+            shutil.rmtree(out)
+        os.replace(tmp, out)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return out

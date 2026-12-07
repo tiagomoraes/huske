@@ -6,6 +6,60 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-07
+
+### Added
+
+- **Whisper large-v3 in 4-bit and 8-bit.** `whisper-large-v3-q4` keeps
+  large-v3's accuracy (9 of 10 jargon terms in Portuguese, like the full
+  model) at 2.6 GB peak memory instead of 4.6 GB, and runs a little faster.
+  `whisper-large-v3-q8` gives up even less. Huske.app offers "Use the 4-bit
+  build" on the full-precision rows that have one.
+- **A 4-bit copy of any Whisper model.** `huske models convert <model> --bits 4`
+  (or 8) writes a compact copy of a catalog model, a Hugging Face repo or a
+  fine-tune into `models_root`, ready for `huske models use`. Huske.app offers
+  "Make a 4-bit copy" on Whisper models without a published one. Parakeet
+  can't be quantized (parakeet-mlx loads full-precision weights only).
+- **Paste a Hugging Face link to use a model.** `huske models use`, `info`,
+  `try`, `download` and `convert`, the `asr_model` setting and Huske.app's
+  custom model field accept `https://huggingface.co/owner/name` (with
+  `/tree/main`, `hf.co/…` and so on) as well as `owner/name`. A repo whose
+  name doesn't say "whisper" or "parakeet" is recognised by its owner
+  (`distil-whisper/…`) or, failing that, by its `config.json`.
+
+### Changed
+
+- **Silence is no longer transcribed.** A chunk opens on speech in either
+  channel, so one source can still be mostly silence: the system channel while
+  nobody remote talks, the mic while you listen. Each source's silent
+  stretches are now cut out, with padding, before the model runs, and the
+  timestamps are mapped back, so transcripts keep their real times. A silent
+  source isn't transcribed at all. On a 63%-silent channel this was 2.3x less
+  work for Parakeet and 2–4.6x for Whisper, and it removes the phrases Whisper
+  invents on quiet audio ("Se inscreva no canal…"). `asr_skip_silence = false`
+  transcribes whole files as before.
+
+- **Model downloads fetch only what the engine reads.** Some repos also ship
+  weights for another runtime (`whisper-large-v3-mlx-4bit` carries an extra
+  973 MB file); those are skipped, and a cached model reloads without a
+  network check.
+
+### Fixed
+
+- **A Bluetooth mic dropping mid-meeting no longer doubles the capture.**
+  When AirPods disconnected, two parts of the engine reacted at once: the
+  capture fell back to separate streams while the microphone check rebuilt the
+  combined mic + system device. Both kept running, so the mic was recorded
+  twice into the same file and the system audio stream nobody read overflowed
+  for minutes, writing ~100 warnings a second to the log. These changes now
+  happen one at a time, and the overflow warning is reported once, with a
+  count, instead of from the audio thread on every callback.
+
+- **The engine no longer burns CPU checking its own memory.** It ran `ps` 8
+  times a second to read its processes' memory: about 3% of a core for as long
+  as it recorded. It now asks the kernel directly, once a second (~3 µs). The
+  figure is now the one Activity Monitor shows.
+
 ## 0.15.3 - 2026-11-26
 
 ### Added
