@@ -6,6 +6,25 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Added
+
+- **Whisper large-v3 in 4-bit and 8-bit.** `whisper-large-v3-q4` keeps
+  large-v3's accuracy (9 of 10 jargon terms in Portuguese, like the full
+  model) at 2.6 GB peak memory instead of 4.6 GB, and runs a little faster.
+  `whisper-large-v3-q8` gives up even less. Huske.app offers "Use the 4-bit
+  build" on the full-precision rows that have one.
+- **A 4-bit copy of any Whisper model.** `huske models convert <model> --bits 4`
+  (or 8) writes a compact copy of a catalog model, a Hugging Face repo or a
+  fine-tune into `models_root`, ready for `huske models use`. Huske.app offers
+  "Make a 4-bit copy" on Whisper models without a published one. Parakeet
+  can't be quantized (parakeet-mlx loads full-precision weights only).
+- **Paste a Hugging Face link to use a model.** `huske models use`, `info`,
+  `try`, `download` and `convert`, the `asr_model` setting and Huske.app's
+  custom model field accept `https://huggingface.co/owner/name` (with
+  `/tree/main`, `hf.co/…` and so on) as well as `owner/name`. A repo whose
+  name doesn't say "whisper" or "parakeet" is recognised by its owner
+  (`distil-whisper/…`) or, failing that, by its `config.json`.
+
 ### Changed
 
 - **Silence is no longer transcribed.** A chunk opens on speech in either
@@ -17,6 +36,11 @@ This project uses semantic versioning after the first public release.
   work for Parakeet and 2–4.6x for Whisper, and it removes the phrases Whisper
   invents on quiet audio ("Se inscreva no canal…"). `asr_skip_silence = false`
   transcribes whole files as before.
+
+- **Model downloads fetch only what the engine reads.** Some repos also ship
+  weights for another runtime (`whisper-large-v3-mlx-4bit` carries an extra
+  973 MB file); those are skipped, and a cached model reloads without a
+  network check.
 
 ### Fixed
 
