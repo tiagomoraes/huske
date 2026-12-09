@@ -162,7 +162,7 @@ struct IdleView: View {
                     Circle()
                         .fill(Theme.fgOnRed)
                         .frame(width: 9, height: 9)
-                    Text("Start Recording")
+                    Text("Start recording")
                 }
             }
             .buttonStyle(StopButtonStyle(size: .large))
@@ -175,10 +175,11 @@ struct IdleView: View {
                     .foregroundStyle(Theme.fgFaint)
                     .padding(.bottom, 10)
             }
+            // A rare repair, not a second call to action beside Start.
             Button("Recover orphaned audio from a previous crash…") {
                 model.runRecover()
             }
-            .buttonStyle(LinkButtonStyle())
+            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
 
             Spacer()
             Text("The first chunk takes ~30 s while the speech model warms up.")
@@ -254,7 +255,7 @@ struct FailedView: View {
                     model.runDoctor()
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                Button("Try Again") {
+                Button("Try again") {
                     model.session.dismissFailure()
                     model.startRecording()
                 }
@@ -287,6 +288,8 @@ struct ActiveSessionView: View {
                 ChunkCard(snapshot: snapshot)
                 ExtrasCard(snapshot: snapshot)
             }
+            // Side by side, one height: the shorter card no longer stops early.
+            .fixedSize(horizontal: false, vertical: true)
             EventFeed()
             Spacer(minLength: 0)
         }
@@ -591,7 +594,7 @@ struct ChunkCard: View {
     let snapshot: ControlSnapshot
 
     var body: some View {
-        Card {
+        Card(fillsHeight: true) {
             VStack(alignment: .leading, spacing: 10) {
                 SectionLabel("Current chunk")
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -666,44 +669,31 @@ struct ExtrasCard: View {
     let snapshot: ControlSnapshot
 
     var body: some View {
-        Card {
+        Card(fillsHeight: true) {
             VStack(alignment: .leading, spacing: 11) {
                 SectionLabel("Extras")
                 Toggle(isOn: Binding(
                     get: { snapshot.screenshotsEnabled },
                     set: { _ in model.session.toggleScreenshots() }
                 )) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Periodic screenshots")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fg)
-                        if snapshot.screenshotsEnabled {
-                            Text("\(snapshot.screenshotsCount) captured")
-                                .font(.brandMono(10))
-                                .foregroundStyle(Theme.fgMuted)
-                        }
-                    }
+                    SettingLabel(
+                        title: "Periodic screenshots",
+                        subtitle: snapshot.screenshotsEnabled
+                            ? "\(snapshot.screenshotsCount) captured" : nil)
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(.trailingSwitch)
 
                 Toggle(isOn: Binding(
                     get: { snapshot.distillEnabled },
                     set: { _ in model.session.toggleDistill() }
                 )) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Transcript cleanup")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fg)
-                        Text(distillSubtitle)
-                            .font(.brandSans(10.5))
-                            .foregroundStyle(
-                                snapshot.warnings["distill"] != nil ? Theme.warn : Theme.fgMuted)
-                            .lineLimit(3)
-                    }
+                    SettingLabel(
+                        title: "Transcript cleanup",
+                        subtitle: distillSubtitle,
+                        subtitleColor: snapshot.warnings["distill"] != nil ? Theme.warn : Theme.fgMuted)
+                        .lineLimit(3)
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(.trailingSwitch)
                 .help(
                     "Clean up each finished transcript with a language model. "
                         + "Choose where it runs in Configuration.")

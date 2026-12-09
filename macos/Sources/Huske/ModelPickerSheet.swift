@@ -292,8 +292,9 @@ private struct ModelRow: View {
                     Text("Downloading the original")
                         .font(.brandSans(12))
                         .foregroundStyle(Theme.fgMuted)
-                    Text("\(Int((fraction * 100).rounded(.down))) %")
-                        .font(.brandMono(11.5))
+                    Text("\(Int((fraction * 100).rounded(.down)))%")
+                        .font(.brandSans(12))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.fg)
                 } else {
                     Text(item.downloaded || job.stage == "quantize"
@@ -404,8 +405,9 @@ private struct ModelRow: View {
                 HStack(spacing: 6) {
                     StateRing(kind: .progress(download.fraction), size: 11)
                     if let fraction = download.fraction {
-                        Text("\(Int((fraction * 100).rounded(.down))) %")
-                            .font(.brandMono(11.5))
+                        Text("\(Int((fraction * 100).rounded(.down)))%")
+                            .font(.brandSans(12))
+                            .monospacedDigit()
                             .foregroundStyle(Theme.fg)
                     } else {
                         Text("Downloading")
@@ -452,7 +454,7 @@ private struct TrySampleView: View {
 
     private var speed: Text {
         ModelWords.tryPieces(result).reduce(Text("")) { line, piece in
-            line + Text(piece.text).font(piece.number ? .brandMono(11.5) : .brandSans(11.5))
+            line + Text(piece.text).font(.brandSans(11.5, piece.number ? .medium : .regular))
         }
         .foregroundColor(Theme.fgMuted)
     }
@@ -542,8 +544,9 @@ private struct ConvertRow: View {
             HStack(spacing: 8) {
                 if let progress = store.conversion {
                     StateRing(kind: .progress(progress.fraction), size: 10)
-                    Text(progress.fraction.map { "\(Int(($0 * 100).rounded())) %" } ?? "Starting")
-                        .font(.brandMono(11.5))
+                    Text(progress.fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "Starting")
+                        .font(.brandSans(12))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.fg)
                     Button("Cancel") { store.cancelConversion() }
                         .buttonStyle(.plain)

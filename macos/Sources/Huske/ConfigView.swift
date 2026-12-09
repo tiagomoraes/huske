@@ -77,6 +77,11 @@ struct ConfigView: View {
         }
     }
 
+    /// The label column every row in the pane shares.
+    static let labelWidth: CGFloat = 160
+    /// Explanations wrap at a reading width, not at the card's edge.
+    static let proseWidth: CGFloat = 440
+
     /// The engine speaks `huske llm` (provider choice, keys, consent) and
     /// knows the dictionary keys that came with it.
     private var hasCleanupCLI: Bool { model.capabilities?.llmCLI == true }
@@ -329,6 +334,7 @@ struct ConfigView: View {
                             .foregroundStyle(Theme.fgMuted)
                             .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: Self.proseWidth, alignment: .leading)
                     } else if !current.inCatalog {
                         Text(current.repo)
                             .font(.brandMono(11))
@@ -339,7 +345,7 @@ struct ConfigView: View {
                         HStack(spacing: 6) {
                             StateRing(kind: .progress(download.fraction), size: 10)
                             Text(
-                                download.fraction.map { "Downloading · \(Int(($0 * 100).rounded(.down))) %" }
+                                download.fraction.map { "Downloading · \(Int(($0 * 100).rounded(.down)))%" }
                                     ?? "Downloading")
                                 .font(.brandSans(11.5))
                                 .foregroundStyle(Theme.fg)
@@ -350,6 +356,7 @@ struct ConfigView: View {
                             .font(.brandSans(11.5))
                             .foregroundStyle(Theme.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: Self.proseWidth, alignment: .leading)
                             .padding(.top, 2)
                     }
                 } else if let error = store.loadError {
@@ -367,7 +374,7 @@ struct ConfigView: View {
                     }
                 }
             }
-            .frame(maxWidth: 400, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -394,8 +401,7 @@ struct ConfigView: View {
                         ("medium", "medium"),
                         ("large-v3-turbo", "large-v3-turbo — recommended"),
                         ("large-v3", "large-v3 — heaviest"),
-                    ],
-                    width: 240)
+                    ])
             }
         } else {
             CuratedPicker(
@@ -461,15 +467,22 @@ struct ConfigView: View {
                         )
                     ) {
                         Text("System default").tag("")
-                        if let report = model.devicesReport {
+                        let names = model.devicesReport?.devices.map(\.name) ?? []
+                        let configured = config.string("input_device")
+                        if !names.isEmpty || !configured.isEmpty {
                             Divider()
-                            ForEach(report.devices) { device in
-                                Text(device.name).tag(device.name)
-                            }
+                        }
+                        ForEach(names, id: \.self) { name in
+                            Text(name).tag(name)
+                        }
+                        // Saved but not plugged in (or not listed yet): show it by
+                        // name rather than an empty pop-up.
+                        if !configured.isEmpty, !names.contains(configured) {
+                            Text(configured).tag(configured)
                         }
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 320)
+                    .fixedSize()
                 }
                 LabeledRow("System audio", explicit: config.isExplicit("system_audio_backend")) {
                     Picker("", selection: config.stringBinding("system_audio_backend", default: "auto")) {
@@ -479,7 +492,7 @@ struct ConfigView: View {
                         Text("Off — microphone only").tag("off")
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 340)
+                    .fixedSize()
                 }
                 SettingToggle(
                     isOn: config.boolBinding("echo_cancel", default: true),
@@ -496,7 +509,7 @@ struct ConfigView: View {
                         Text("Off").tag("off")
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 240)
+                    .fixedSize()
                 }
             }
         }
@@ -527,7 +540,7 @@ struct ConfigView: View {
                             Text("WAV — uncompressed").tag("wav")
                         }
                         .labelsHidden()
-                        .frame(maxWidth: 220)
+                        .fixedSize()
                     }
                 }
             }
@@ -552,8 +565,7 @@ struct ConfigView: View {
                         options: [
                             ("mlx", "Built-in model (Qwen, downloads once)"),
                             ("ollama", "Ollama"),
-                        ],
-                        width: 400)
+                        ])
                 }
                 if backend == "ollama" {
                     CuratedPicker(
@@ -591,9 +603,10 @@ struct ConfigView: View {
                             "distill_model", default: "mlx-community/Qwen3.5-0.8B-4bit"),
                         customPrompt: "Hugging Face repo"
                     ) { config.set("distill_model", to: .string($0)) }
-                    Text("Downloads automatically on first use and runs entirely on this Mac — nothing to install.")
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgFaint)
+                    LabeledRow("", explicit: false) {
+                        FieldNote(
+                            "Downloads automatically on first use and runs entirely on this Mac — nothing to install.")
+                    }
                 }
                 FieldNote(
                     "Update the engine to clean up with Apple Intelligence, a local server, "
@@ -659,7 +672,7 @@ struct CuratedPicker: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     picker
-                        .frame(maxWidth: 400)
+                        .fixedSize()
                     if let accessory { accessory }
                 }
                 if showCustomField {
@@ -671,7 +684,7 @@ struct CuratedPicker: View {
                 }
                 if let note {
                     FieldNote(note)
-                        .frame(maxWidth: 400, alignment: .leading)
+                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
                 }
             }
         }
@@ -713,7 +726,6 @@ struct CuratedPicker: View {
 struct OptionPicker: View {
     let selection: Binding<String>
     let options: [(String, String)]
-    var width: CGFloat = 340
 
     @Environment(\.screenRendering) private var rendering
 
@@ -722,7 +734,7 @@ struct OptionPicker: View {
             MenuStandIn(
                 title: options.first { $0.0 == selection.wrappedValue }?.1 ?? selection.wrappedValue
             )
-            .frame(maxWidth: width)
+            .fixedSize()
         } else {
             Picker("", selection: selection) {
                 ForEach(options, id: \.0) { option in
@@ -730,7 +742,7 @@ struct OptionPicker: View {
                 }
             }
             .labelsHidden()
-            .frame(maxWidth: width)
+            .fixedSize()
         }
     }
 }
@@ -742,31 +754,33 @@ struct SettingToggle: View {
     let title: String
     let subtitle: String
 
-    @Environment(\.screenRendering) private var rendering
+    var body: some View {
+        Toggle(isOn: isOn) {
+            SettingLabel(title: title, subtitle: subtitle)
+        }
+        .toggleStyle(.trailingSwitch)
+    }
+}
+
+/// A setting's name and its one plain line of explanation.
+struct SettingLabel: View {
+    let title: String
+    var subtitle: String?
+    var subtitleColor: Color = Theme.fgMuted
 
     var body: some View {
-        if rendering {
-            HStack(alignment: .center, spacing: 10) {
-                label
-                SwitchStandIn(isOn: isOn.wrappedValue)
-            }
-        } else {
-            Toggle(isOn: isOn) { label }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-        }
-    }
-
-    private var label: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.brandSans(12.5))
                 .foregroundStyle(Theme.fg)
-            // Subtitles are authored literals and may carry Markdown code spans.
-            Text(.init(subtitle))
-                .font(.brandSans(11))
-                .foregroundStyle(Theme.fgMuted)
-                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle, !subtitle.isEmpty {
+                // Subtitles are authored literals and may carry Markdown code spans.
+                Text(.init(subtitle))
+                    .font(.brandSans(11.5))
+                    .foregroundStyle(subtitleColor)
+                    .lineSpacing(1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -865,9 +879,9 @@ struct LabeledRow<Content: View>: View {
                         .help("Set explicitly in the config file")
                 }
             }
-            .frame(width: 160, alignment: .leading)
+            .frame(width: ConfigView.labelWidth, alignment: .leading)
             content
-            Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -943,11 +957,31 @@ struct CommittingTextEditor: View {
     var placeholder: String = ""
     var font: Font = .brandSans(12.5)
     var minHeight: CGFloat = 60
+    /// Grows a line at a time up to here, then scrolls.
+    var maxHeight: CGFloat = 200
     let onCommit: (String) -> Void
 
     @State private var draft = ""
     @FocusState private var focused: Bool
     @Environment(\.screenRendering) private var rendering
+
+    /// One line of 12.5 pt Plex with the editor's 3 pt line spacing.
+    private static let lineHeight: CGFloat = 19.5
+    private static let verticalInset: CGFloat = 12
+
+    /// Tall enough for what's typed (or the placeholder), within the bounds.
+    private var height: CGFloat {
+        let text = rendering ? value : draft
+        let lines = max(text.components(separatedBy: "\n").count,
+                        text.isEmpty ? placeholder.components(separatedBy: "\n").count : 1)
+        let natural = CGFloat(lines) * Self.lineHeight + Self.verticalInset + 4
+        return min(max(natural, minHeight), maxHeight)
+    }
+
+    private var overflows: Bool {
+        CGFloat(draft.components(separatedBy: "\n").count) * Self.lineHeight + Self.verticalInset + 4
+            > maxHeight
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -964,6 +998,9 @@ struct CommittingTextEditor: View {
                     .foregroundStyle(Theme.fg)
                     .lineSpacing(3)
                     .scrollContentBackground(.hidden)
+                    // A scroller in a box that fits its text is noise; with
+                    // "show scroll bars: always" it drew an empty track.
+                    .scrollIndicators(overflows ? .automatic : .never)
                     .focused($focused)
                     .padding(.horizontal, 3)
                     .padding(.vertical, 6)
@@ -978,7 +1015,9 @@ struct CommittingTextEditor: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: height, alignment: .topLeading)
+        .animation(Theme.easeFast, value: height)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                 .fill(Theme.bgSunken.opacity(0.5))
@@ -1031,7 +1070,7 @@ struct CommittingSlider: View {
             Text(label)
                 .font(.brandSans(12.5))
                 .foregroundStyle(Theme.fg)
-                .frame(width: 160, alignment: .leading)
+                .frame(width: ConfigView.labelWidth, alignment: .leading)
             Slider(
                 value: $draft,
                 in: range,
@@ -1042,11 +1081,12 @@ struct CommittingSlider: View {
                     }
                 }
             )
-            .frame(maxWidth: 260)
+            .controlSize(.small)
             Text(format(draft))
-                .font(.brandMono(11))
+                .font(.brandSans(12))
                 .foregroundStyle(Theme.fgMuted)
-                .frame(width: 56, alignment: .trailing)
+                .monospacedDigit()
+                .frame(width: 52, alignment: .trailing)
         }
         .onAppear { draft = value }
         .onChange(of: value) { _, newValue in
@@ -1065,7 +1105,7 @@ struct PathRow: View {
             Text(label)
                 .font(.brandSans(12.5))
                 .foregroundStyle(Theme.fg)
-                .frame(width: 160, alignment: .leading)
+                .frame(width: ConfigView.labelWidth, alignment: .leading)
             Text(path.isEmpty ? "—" : path)
                 .font(.brandMono(11))
                 .foregroundStyle(Theme.fgMuted)

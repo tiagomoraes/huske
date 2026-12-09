@@ -61,6 +61,8 @@ const IconChip = () => <I><rect x="4" y="4" width="8" height="8" rx="1.2"/><path
 const IconGlobe = () => <I><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.8 1.8 10.2 0 12M8 2c-1.8 1.8-1.8 10.2 0 12"/></I>;
 const PauseGlyph = () => <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1" width="2.4" height="8" rx=".6" fill="currentColor"/><rect x="6.1" y="1" width="2.4" height="8" rx=".6" fill="currentColor"/></svg>;
 const StopGlyph = () => <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.6" fill="var(--rec-on)"/></svg>;
+const MicGlyph = () => <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/></svg>;
+const SpeakerGlyph = () => <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>;
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = React.useState(() => {
@@ -94,8 +96,9 @@ const Dock = () => {
   return (
     <div className="dock" aria-hidden="true">
       <div className="dock-state"><span className="rec-dot"/>Recording<span className="t">{fmtClock(1521 + t)}</span></div>
-      <div className="dock-meter"><span>mic</span><span className="track"><span className="fill" style={{ transform: `scaleX(${mic})` }}/></span></div>
-      <div className="dock-meter"><span>sys</span><span className="track"><span className="fill" style={{ transform: `scaleX(${sys})` }}/></span></div>
+      <div className="dock-meter"><MicGlyph/><span className="track"><span className="fill" style={{ transform: `scaleX(${mic})` }}/></span></div>
+      <div className="dock-meter"><SpeakerGlyph/><span className="track"><span className="fill" style={{ transform: `scaleX(${sys})` }}/></span></div>
+      <div className="dock-line">Chunk 3 · 1 to transcribe</div>
       <div className="dock-btns"><span><PauseGlyph/>Pause</span><span><StopGlyph/>Stop</span></div>
     </div>
   );

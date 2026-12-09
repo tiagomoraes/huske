@@ -14,7 +14,7 @@ struct DoctorView: View {
                     if model.doctorRunning {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("listening to the mic for a second…")
+                            Text("Listening to the mic for a second…")
                                 .font(.brandSans(11.5))
                                 .foregroundStyle(Theme.fgMuted)
                         }
@@ -22,7 +22,7 @@ struct DoctorView: View {
                         Button {
                             model.runDoctor()
                         } label: {
-                            Label(model.doctorReport == nil ? "Run Checks" : "Run Again",
+                            Label(model.doctorReport == nil ? "Run checks" : "Run again",
                                   systemImage: "stethoscope")
                         }
                         .buttonStyle(PrimaryButtonStyle())
@@ -80,19 +80,20 @@ struct DoctorView: View {
                 HStack {
                     SectionLabel("Checks")
                     Spacer()
-                    Text(report.ok ? "all passed" : "issues found")
-                        .font(.brandMono(11, .medium))
-                        .foregroundStyle(report.ok ? Theme.ok : Theme.err)
+                    let failed = report.checks.filter { !$0.ok }.count
+                    StatusPill(
+                        text: report.ok
+                            ? "All passed"
+                            : (failed == 1 ? "1 issue" : "\(failed) issues"),
+                        color: report.ok ? Theme.ok : Theme.err,
+                        compact: true)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 6)
                 ForEach(Array(report.checks.enumerated()), id: \.offset) { index, check in
                     if index > 0 {
-                        Rectangle()
-                            .fill(Theme.divider)
-                            .frame(height: 1)
-                            .padding(.leading, 44)
+                        RowDivider(leading: 44)
                     }
                     CheckRow(check: check)
                 }
@@ -114,13 +115,31 @@ struct DoctorView: View {
                             .font(.brandSans(12.5))
                             .foregroundStyle(Theme.fg)
                         Spacer()
-                        Text("\(device.channels)ch · \(Int(device.sampleRate)) Hz")
-                            .font(.brandMono(11))
-                            .foregroundStyle(Theme.fgFaint)
+                        Text(Self.deviceFormat(channels: device.channels, sampleRate: device.sampleRate))
+                            .font(.brandSans(12))
+                            .foregroundStyle(Theme.fgMuted)
                     }
                 }
             }
         }
+    }
+}
+
+extension DoctorView {
+    /// "Mono · 48 kHz" — the words a person would use, not "1ch · 48000 Hz"
+    /// (which also picked up the locale's thousands separator).
+    static func deviceFormat(channels: Int, sampleRate: Double) -> String {
+        let layout: String
+        switch channels {
+        case 1: layout = "Mono"
+        case 2: layout = "Stereo"
+        default: layout = "\(channels) channels"
+        }
+        let khz = sampleRate / 1000
+        let rate = khz == khz.rounded()
+            ? "\(Int(khz)) kHz"
+            : String(format: "%.1f kHz", locale: Locale(identifier: "en_US_POSIX"), khz)
+        return "\(layout) · \(rate)"
     }
 }
 
@@ -135,8 +154,8 @@ struct CheckRow: View {
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(check.name)
-                        .font(.brandMono(12, .medium))
+                    Text(Self.displayName(check.name))
+                        .font(.brandSans(12.5, .medium))
                         .foregroundStyle(Theme.fg)
                     Text(check.detail)
                         .font(.brandSans(12.5))
@@ -154,5 +173,12 @@ struct CheckRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 7)
+    }
+
+    /// Check names arrive as the engine's words ("mic sample"); sentence-case
+    /// plain words, but leave package names ("parakeet-mlx") as they are.
+    static func displayName(_ name: String) -> String {
+        guard !name.contains(where: { $0 == "-" || $0 == "_" || $0 == "." }) else { return name }
+        return StatusPill.sentenceCase(name)
     }
 }

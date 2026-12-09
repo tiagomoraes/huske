@@ -4,7 +4,11 @@
 //
 // Caveat: ImageRenderer skips AppKit-backed controls (toggles, pickers,
 // progress views render as placeholders) — everything custom-drawn is
-// faithful.
+// faithful. Add `--live` to host each screen in a real window instead and
+// capture it with `screencapture`: the real pop-up buttons, switches and text
+// views, laid out by AppKit — what the app actually looks like. It needs the
+// window server (and Screen Recording permission for the calling terminal).
+// `--only <text>` keeps the screens whose name contains it.
 
 import AppKit
 import HuskeKit
@@ -137,10 +141,26 @@ enum ScreenRenderer {
         pairedModel.phoneSync._previewInject(invite: invite, paired: phoneFixtureDevices()[0])
         sized.append(("pair-sheet-paired", AnyView(PairPhoneSheet().environment(pairedModel)), CGSize(width: 430, height: 525)))
 
+        let args = CommandLine.arguments
+        let live = args.contains("--live")
+        let only = args.firstIndex(of: "--only").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        if live {
+            NSApplication.shared.setActivationPolicy(.accessory)
+        }
         for (name, view, size) in sized {
+            if let only, !name.contains(only) { continue }
             for dark in [false, true] {
                 NSApplication.shared.appearance = NSAppearance(
                     named: dark ? .darkAqua : .aqua)
+                if live {
+                    let url = outDir.appendingPathComponent("\(name)\(dark ? "-dark" : "").png")
+                    if captureLive(view, size: size, dark: dark, to: url) {
+                        print("wrote \(url.path)")
+                    } else {
+                        FileHandle.standardError.write(Data("live capture failed: \(name)\n".utf8))
+                    }
+                    continue
+                }
                 let framed = view
                     .tint(Theme.amber)
                     .environment(\.screenRendering, true)
@@ -163,6 +183,36 @@ enum ScreenRenderer {
             }
         }
         NSApplication.shared.appearance = nil
+    }
+
+    /// One screen in a real borderless window, captured by the window server.
+    private static func captureLive(_ view: AnyView, size: CGSize, dark: Bool, to url: URL) -> Bool {
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = NSHostingView(
+            rootView: view
+                .tint(Theme.amber)
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .frame(width: size.width, height: size.height)
+                .background(Theme.bg))
+        window.setFrame(NSRect(origin: NSPoint(x: 40, y: 40), size: size), display: true)
+        window.orderFrontRegardless()
+        // Let SwiftUI lay out, AppKit draw, and any first-appearance task run.
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        let capture = Process()
+        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
+        defer { window.orderOut(nil) }
+        do {
+            try capture.run()
+            capture.waitUntilExit()
+        } catch {
+            return false
+        }
+        return capture.terminationStatus == 0
     }
 
     // MARK: model fixtures
