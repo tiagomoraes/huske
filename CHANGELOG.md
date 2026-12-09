@@ -6,6 +6,8 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.16.1 - 2026-12-09
+
 ### Fixed
 
 - **Huske.app lines up again.** Every switch sits on its row's trailing edge
