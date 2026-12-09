@@ -70,7 +70,17 @@ of any screen.
 - **Buttons**: primary = amber fill + ink text (hover amber-700); secondary =
   1px border + fg (hover border-soft wash); destructive = rec-red fill +
   paper text (Stop only); ghost links in amber.
-- **Cards**: bg-elev, radius 10, 1px border, 16px padding.
+- **Cards**: bg-elev, radius 10, 1px border, 16px padding. Cards side by
+  side share one height (`Card(fillsHeight:)` in a vertically fixed HStack).
+- **Settings rows** (Configuration, and every on/off elsewhere): a 160 pt
+  label column, then the value column. A switch sits on the row's trailing
+  edge (`.toggleStyle(.trailingSwitch)` / `SettingToggle`), never wherever its
+  subtitle ends; so do row buttons like Change… and Choose…. Pop-up menus keep
+  their own width, flush with the value column. Explanations wrap at a
+  440 pt reading width. Text editors grow with their lines and show no
+  scroller until they overflow.
+- **List dividers**: `RowDivider` — inset to the text on the left and to the
+  card's padding on the right; a hairline never touches a card's edge.
 
 ## Quiet instrument (the app language, 2026-11)
 
@@ -99,7 +109,9 @@ something.
    what people said** (transcripts, excerpts) — a transcript reads like a
    document, with its timecodes in the margin. Plex Mono *only for time*
    (the running timer, timecodes, durations), never for names, labels or
-   headings. Section labels are sentence case.
+   headings — not for check names, meter labels or "chunk 003" either.
+   Section labels and in-window buttons are sentence case ("Run again",
+   "Start recording"); the menu bar keeps macOS title case.
 5. **The recorder is hardware.** One round REC control: a hairline ring with a
    red disc that becomes a rounded square while recording. The elapsed time is
    the largest thing on screen, in light tabular numerals. The level is a

@@ -6,6 +6,35 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Fixed
+
+- **Huske.app lines up again.** Every switch sits on its row's trailing edge
+  instead of wherever its explanation ended (Configuration, Record's Extras,
+  Cloud sync, iPhone). Pop-up menus keep their own width, flush with the value
+  column, instead of floating mid-row; "Change…" and the sliders' readouts
+  share that edge; explanations wrap at a reading width.
+- **Dictionary words box.** It grows with your list and no longer draws an
+  empty scroll bar (with "Show scroll bars: Always"); the corrections note sits
+  with the corrections.
+- **Microphone menu.** A saved microphone that isn't plugged in shows by name
+  instead of an empty menu.
+- **Sidebar transport.** Idle, it is a status line and Start recording, with
+  no empty gap; recording, the meters carry a microphone and speaker glyph and
+  the chunk line reads "Chunk 3 · 1 to transcribe".
+- **Doctor.** Check names and the summary in plain sentence-case words, input
+  devices as "Mono · 48 kHz", and row hairlines that stop at the card's
+  padding (the iPhone lists too, which also lost a stray gap under every row).
+- **Record.** "Current chunk" and "Extras" share one height; the crash
+  recovery link is a quiet link, not a second amber call to action.
+- Buttons inside the window use sentence case ("Run again", "Start
+  recording"); download progress reads "42%".
+
+### Developer
+
+- `Huske --render-screens <dir> --live [--only <name>]` captures each screen
+  from a real window, so AppKit controls (pop-ups, switches, text views) are
+  reviewed as they ship rather than as placeholders.
+
 ## 0.16.0 - 2026-12-07
 
 ### Added

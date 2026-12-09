@@ -55,7 +55,7 @@ struct TranscriptCleanupCard: View {
                         ) {
                             Task { await cleanup.refreshStatus(binary: model.binaryURL) }
                         }
-                        .frame(maxWidth: 400, alignment: .leading)
+                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
                     }
                 }
                 // Setup order: where the server is, the key that opens it,
@@ -77,7 +77,8 @@ struct TranscriptCleanupCard: View {
                     CommittingTextEditor(
                         value: config.string("distill_instructions"),
                         placeholder: "Optional — for example: Remove filler words.",
-                        minHeight: 52
+                        minHeight: 52,
+                        maxHeight: 160
                     ) { text in
                         if text.isEmpty {
                             config.unset("distill_instructions")
@@ -85,11 +86,11 @@ struct TranscriptCleanupCard: View {
                             config.set("distill_instructions", to: .string(text))
                         }
                     }
-                    .frame(maxWidth: 400)
+                    .frame(maxWidth: ConfigView.proseWidth)
                 }
                 LabeledRow("", explicit: false) {
                     tryIt(status)
-                        .frame(maxWidth: 400, alignment: .leading)
+                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
                 }
             }
         }
@@ -133,7 +134,7 @@ struct TranscriptCleanupCard: View {
         let all = Self.onThisMac + Self.offThisMac
         if rendering {
             MenuStandIn(title: all.first { $0.0 == backend }?.1 ?? backend)
-                .frame(maxWidth: 400)
+                .fixedSize()
         } else {
             Picker(
                 "",
@@ -150,7 +151,7 @@ struct TranscriptCleanupCard: View {
                 }
             }
             .labelsHidden()
-            .frame(maxWidth: 400)
+            .fixedSize()
         }
     }
 
@@ -352,7 +353,7 @@ struct TranscriptCleanupCard: View {
                     FieldNote(CleanupWords.sentence(error), color: Theme.err)
                 }
             }
-            .frame(maxWidth: 400, alignment: .leading)
+            .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
         }
     }
 

@@ -18,6 +18,7 @@ Development:
 ```bash
 HUSKE_APP_DEMO=1 swift run Huske                    # scripted fake session
 swift run Huske --render-screens /tmp/screens      # offscreen UI renders
+swift run Huske --render-screens /tmp/screens --live  # real windows (needs an unlocked screen)
 HUSKE_INTEROP_PYTHON=../.venv/bin/python swift test --filter PythonInterop
 
 # Phone sync: narrated end-to-end demo (Bonjour + TLS-PSK + resume); add

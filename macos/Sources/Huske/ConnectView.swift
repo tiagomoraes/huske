@@ -430,8 +430,7 @@ struct ConnectView: View {
                     ? "Starts with the next recording session. Until then, use Sync now."
                     : "Pulls first, then commits and pushes after every finalized transcript.")
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
+        .toggleStyle(.trailingSwitch)
 
         HStack {
             Spacer()

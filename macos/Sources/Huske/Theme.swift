@@ -96,12 +96,17 @@ extension Text {
 
 struct Card<Content: View>: View {
     var padding: CGFloat = 16
+    /// Stretch to the row's height — for cards side by side in an HStack
+    /// that is `fixedSize(vertical:)`, so their bottoms line up.
+    var fillsHeight = false
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(
+                maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil,
+                alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
                     .fill(Theme.bgElevated)
@@ -422,6 +427,56 @@ struct LinkButtonStyle: ButtonStyle {
                 .pointingCursor(hovering: $hovering)
                 .animation(Theme.easeFast, value: hovering)
         }
+    }
+}
+
+/// Every on/off setting: the words on the left, the switch pinned to the
+/// row's trailing edge. AppKit's own `.switch` style hugs its label, so each
+/// switch in a card used to land wherever its subtitle happened to end.
+struct TrailingSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        @Environment(\.screenRendering) private var rendering
+
+        var body: some View {
+            HStack(alignment: .center, spacing: 16) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // The switch below carries the label for VoiceOver.
+                    .accessibilityHidden(true)
+                if rendering {
+                    SwitchStandIn(isOn: configuration.isOn)
+                } else {
+                    Toggle(isOn: configuration.$isOn) { configuration.label }
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+}
+
+extension ToggleStyle where Self == TrailingSwitchStyle {
+    static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
+}
+
+/// A hairline between rows in a list card: inset to the text on the left
+/// and to the card's padding on the right, never touching the card's edge.
+struct RowDivider: View {
+    var leading: CGFloat = 16
+    var trailing: CGFloat = 16
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.divider)
+            .frame(height: 1)
+            .padding(.leading, leading)
+            .padding(.trailing, trailing)
     }
 }
 

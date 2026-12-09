@@ -1,7 +1,8 @@
 // The persistent transport. Recording state and the controls that change it
 // are chrome, not content: they live in the sidebar, so every pane has them at
-// the same coordinates, and the box keeps one height in every state so
-// starting or stopping a session never reflows the rail beneath it.
+// the same coordinates. The box sits on the rail's floor and is as tall as its
+// state needs — idle is a status and a button, live adds the meters — so it
+// grows upward into the rail's empty middle and nothing beneath it moves.
 //
 // The pulsing dot only proves the app believes it is recording. The two live
 // meters — the same `MeterBar` the Record console uses — prove audio is
@@ -29,17 +30,15 @@ struct TransportDock: View {
     @State private var stopArmed = false
     @State private var disarmTask: Task<Void, Never>?
 
-    /// Content height, identical in every state — see the file comment. The
-    /// live state is the tallest: pill + two meters + chunk line + controls.
-    private static let contentHeight: CGFloat = 117
     private static let armedSeconds: UInt64 = 3
+    /// Between the words above and the buttons below, in every state.
+    private static let controlsGap: CGFloat = 12
 
     var body: some View {
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .frame(height: Self.contentHeight, alignment: .top)
         }
         .animation(Theme.ease, value: status)
         .onChange(of: status) { _, new in
@@ -106,7 +105,7 @@ struct TransportDock: View {
             if let snapshot = model.session.snapshot {
                 liveContent(snapshot)
             } else {
-                pendingContent("connecting to the session…")
+                pendingContent("Connecting to the session…")
             }
         }
     }
@@ -120,14 +119,13 @@ struct TransportDock: View {
         VStack(alignment: .leading, spacing: 0) {
             StatusPill(text: statusWord, color: statusColor, compact: true)
             detailLine(idleSubtitle)
-            Spacer(minLength: 0)
             Button {
                 model.startRecording()
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "record.circle")
                         .font(.system(size: 11, weight: .semibold))
-                    Text("Start Recording")
+                    Text("Start recording")
                     Spacer(minLength: 0)
                     Text("⌘R")
                         .font(.brandMono(11))
@@ -136,6 +134,7 @@ struct TransportDock: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(StopButtonStyle(size: .small))
+            .padding(.top, Self.controlsGap)
             .disabled(!model.engineReady)
             .help(
                 model.engineReady
@@ -147,10 +146,10 @@ struct TransportDock: View {
     /// The input that *would* be captured — more use than restating "idle",
     /// which the pill already says, and short enough not to truncate at 164pt.
     private var idleSubtitle: String {
-        if model.engineUnusable { return "engine can't run" }
-        if model.engineOutdated { return "engine needs an upgrade" }
+        if model.engineUnusable { return "The engine can't run" }
+        if model.engineOutdated { return "The engine needs an upgrade" }
         let device = model.config.string("input_device")
-        return device.isEmpty ? "system default input" : device
+        return device.isEmpty ? "System default microphone" : device
     }
 
     /// Why the transport is inert — the dock is chrome on every pane, so it is
@@ -162,12 +161,13 @@ struct TransportDock: View {
     }
 
     private func detailLine(_ text: String) -> some View {
-        Text(text)
-            .font(.brandMono(11))
+        Text(StatusPill.sentenceCase(text))
+            .font(.brandSans(11.5))
             .foregroundStyle(Theme.fgMuted)
             .lineLimit(2)
             .truncationMode(.tail)
-            .padding(.top, 10)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 6)
     }
 
     private func liveContent(_ snapshot: ControlSnapshot) -> some View {
@@ -191,14 +191,11 @@ struct TransportDock: View {
             meters(snapshot)
                 .padding(.top, 10)
 
-            Text(
-                "chunk \(String(format: "%03d", snapshot.currentChunkSeq)) · queue \(snapshot.queueDepth)"
-            )
-            .font(.brandMono(11))
-            .foregroundStyle(Theme.fgMuted)
-            .padding(.top, 8)
-
-            Spacer(minLength: 0)
+            Text(Self.chunkLine(snapshot))
+                .font(.brandSans(11.5))
+                .foregroundStyle(Theme.fgMuted)
+                .monospacedDigit()
+                .padding(.top, 8)
 
             HStack(spacing: 6) {
                 Button {
@@ -215,7 +212,14 @@ struct TransportDock: View {
 
                 stopButton(snapshot)
             }
+            .padding(.top, Self.controlsGap)
         }
+    }
+
+    /// "Chunk 3 · 1 to transcribe" — the words, not the wire format.
+    static func chunkLine(_ snapshot: ControlSnapshot) -> String {
+        let chunk = "Chunk \(snapshot.currentChunkSeq)"
+        return snapshot.queueDepth > 0 ? "\(chunk) · \(snapshot.queueDepth) to transcribe" : chunk
     }
 
     /// Secondary until armed, then the system's destructive fill — DESIGN.md
@@ -269,19 +273,20 @@ struct TransportDock: View {
                 micDb: quiet ? -120 : snapshot.peakMicDb,
                 systemDb: quiet ? -120 : snapshot.peakSystemDb,
                 at: context.date)
-            VStack(spacing: 5) {
-                dockMeter("mic", levels.mic)
-                dockMeter("sys", levels.system)
+            VStack(spacing: 7) {
+                dockMeter("Microphone", symbol: "mic", levels.mic)
+                dockMeter("System audio", symbol: "speaker.wave.2", levels.system)
             }
         }
     }
 
-    private func dockMeter(_ label: String, _ meter: SmoothedMeter) -> some View {
+    private func dockMeter(_ label: String, symbol: String, _ meter: SmoothedMeter) -> some View {
         HStack(spacing: 8) {
-            Text(label)
-                .font(.brandMono(11))
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.fgMuted)
-                .frame(width: 22, alignment: .leading)
+                .frame(width: 16, alignment: .center)
+                .help(label)
             MeterBar(level: meter.level, peak: meter.peak)
                 .frame(height: 5)
         }
@@ -294,11 +299,11 @@ struct TransportDock: View {
         VStack(alignment: .leading, spacing: 0) {
             StatusPill(text: statusWord, color: statusColor, pulsing: true, compact: true)
             detailLine(statusText)
-            Spacer(minLength: 0)
             Button { model.session.cancelLaunch() } label: {
                 controlLabel("Cancel", symbol: "xmark")
             }
             .buttonStyle(SecondaryButtonStyle(size: .small))
+            .padding(.top, Self.controlsGap)
             .help("Cancel starting the session")
         }
     }
@@ -307,7 +312,6 @@ struct TransportDock: View {
         VStack(alignment: .leading, spacing: 0) {
             StatusPill(text: statusWord, color: statusColor, compact: true)
             detailLine(message)
-            Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Button { model.pane = .record } label: {
                     controlLabel("Details", symbol: "info.circle")
@@ -323,6 +327,7 @@ struct TransportDock: View {
                 .buttonStyle(SecondaryButtonStyle(size: .small))
                 .help("Try starting again")
             }
+            .padding(.top, Self.controlsGap)
         }
     }
 

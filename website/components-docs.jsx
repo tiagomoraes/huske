@@ -180,7 +180,7 @@ const FirstRunDoc = () => (
       </li>
       <li>
         <h4>Record</h4>
-        <p>In Huske.app, press <strong>Start Recording</strong> (<kbd>⌘</kbd><kbd>R</kbd>). The Record pane shows the levels, the current chunk and an activity feed; pause, screenshots, transcript cleanup and the microphone are one <kbd>⌘</kbd><kbd>K</kbd> away. From a terminal, the same engine runs headless:</p>
+        <p>In Huske.app, press <strong>Start recording</strong> (<kbd>⌘</kbd><kbd>R</kbd>). The Record pane shows the levels, the current chunk and an activity feed; pause, screenshots, transcript cleanup and the microphone are one <kbd>⌘</kbd><kbd>K</kbd> away. From a terminal, the same engine runs headless:</p>
         <Term lines={[{ cmd: "huske run" }]}/>
         <p><kbd>Ctrl</kbd>+<kbd>C</kbd> finishes the current chunk, transcribes it and exits. A menu bar item has pause and stop.</p>
       </li>

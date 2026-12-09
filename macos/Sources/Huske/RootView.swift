@@ -397,7 +397,7 @@ struct EngineSetupActions: View {
             model.refreshBinary()
             Task { await model.bootstrap() }
         } label: {
-            Label("Check Again", systemImage: "arrow.clockwise")
+            Label("Check again", systemImage: "arrow.clockwise")
         }
         .buttonStyle(SecondaryButtonStyle())
     }
@@ -433,7 +433,7 @@ struct EngineRepairActions: View {
                     model.refreshBinary()
                     Task { await model.bootstrap() }
                 } label: {
-                    Label("Check Again", systemImage: "arrow.clockwise")
+                    Label("Check again", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 Button("Locate huske…") { pickingBinary = true }
