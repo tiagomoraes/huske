@@ -775,7 +775,16 @@ const Privacy = () => (
 
 const RELEASES = [
   {
-    ver: "0.16.0", date: "2026-12-07", tag: "latest",
+    ver: "0.16.1", date: "2026-12-09", tag: "latest",
+    items: [
+      { kind: "fixed", text: <><strong>Huske.app lines up again.</strong> Every switch sits on the right edge of its row, pop-up menus sit flush with the column they belong to, and explanations wrap at a reading width.</> },
+      { kind: "fixed", text: <><strong>The dictionary box grows with your list</strong> and no longer shows an empty scroll bar.</> },
+      { kind: "fixed", text: <><strong>A saved microphone that isn’t plugged in</strong> shows by name instead of an empty menu.</> },
+      { kind: "fixed", text: <><strong>Tidier sidebar, Doctor and Record.</strong> No empty gap under the idle status, plain words instead of code-style labels, hairlines that stop short of the card’s edge, and side-by-side cards of one height.</> },
+    ],
+  },
+  {
+    ver: "0.16.0", date: "2026-12-07",
     items: [
       { kind: "added", text: <><strong>Whisper large-v3 in 4-bit and 8-bit.</strong> <code>whisper-large-v3-q4</code> got as many Portuguese jargon terms right as the full model, at about half the peak memory, and runs faster. Huske.app offers it next to the full model.</> },
       { kind: "added", text: <><strong>A 4-bit copy of any Whisper model.</strong> <code>huske models convert --bits 4</code> makes one from a listed model, a Hugging Face repo or a fine-tune. In Huske.app it’s “Make a 4-bit copy”.</> },
