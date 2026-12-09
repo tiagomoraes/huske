@@ -777,14 +777,10 @@ const RELEASES = [
   {
     ver: "0.16.1", date: "2026-12-09", tag: "latest",
     items: [
-      { kind: "fixed", text: <><strong>Huske.app lines up again.</strong> Every switch sits on its row's trailing edge instead of wherever its explanation ended (Configuration, Record's Extras, Cloud sync, iPhone). Pop-up menus keep their own width, flush with the value column, instead of floating mid-row; "Change…" and the sliders' readouts share that edge; explanations wrap at a reading width.</> },
-      { kind: "fixed", text: <><strong>Dictionary words box.</strong> It grows with your list and no longer draws an empty scroll bar (with "Show scroll bars: Always"); the corrections note sits with the corrections.</> },
-      { kind: "fixed", text: <><strong>Microphone menu.</strong> A saved microphone that isn't plugged in shows by name instead of an empty menu.</> },
-      { kind: "fixed", text: <><strong>Sidebar transport.</strong> Idle, it is a status line and Start recording, with no empty gap; recording, the meters carry a microphone and speaker glyph and the chunk line reads "Chunk 3 · 1 to transcribe".</> },
-      { kind: "fixed", text: <><strong>Doctor.</strong> Check names and the summary in plain sentence-case words, input devices as "Mono · 48 kHz", and row hairlines that stop at the card's padding (the iPhone lists too, which also lost a stray gap under every row).</> },
-      { kind: "fixed", text: <><strong>Record.</strong> "Current chunk" and "Extras" share one height; the crash recovery link is a quiet link, not a second amber call to action.</> },
-      { kind: "fixed", text: <>Buttons inside the window use sentence case ("Run again", "Start recording"); download progress reads "42%".</> },
-      { kind: "developer", text: <><code>Huske --render-screens <dir> --live [--only <name>]</code> captures each screen from a real window, so AppKit controls (pop-ups, switches, text views) are reviewed as they ship rather than as placeholders.</> },
+      { kind: "fixed", text: <><strong>Huske.app lines up again.</strong> Every switch sits on the right edge of its row, pop-up menus sit flush with the column they belong to, and explanations wrap at a reading width.</> },
+      { kind: "fixed", text: <><strong>The dictionary box grows with your list</strong> and no longer shows an empty scroll bar.</> },
+      { kind: "fixed", text: <><strong>A saved microphone that isn’t plugged in</strong> shows by name instead of an empty menu.</> },
+      { kind: "fixed", text: <><strong>Tidier sidebar, Doctor and Record.</strong> No empty gap under the idle status, plain words instead of code-style labels, hairlines that stop short of the card’s edge, and side-by-side cards of one height.</> },
     ],
   },
   {
