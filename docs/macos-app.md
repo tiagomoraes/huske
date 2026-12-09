@@ -201,6 +201,8 @@ Development conveniences:
 ```bash
 swift build && HUSKE_APP_DEMO=1 .build/debug/Huske   # scripted fake session, no engine
 .build/debug/Huske --render-screens /tmp/screens     # offscreen PNGs of key screens
+.build/debug/Huske --render-screens /tmp/screens --live --only config
+                                                     # real windows: AppKit controls as shipped
 HUSKE_INTEROP_PYTHON=../.venv/bin/python swift test --filter PythonInterop
 ```
 

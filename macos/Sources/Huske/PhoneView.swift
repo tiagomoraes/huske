@@ -83,17 +83,11 @@ struct PhoneView: View {
         return Card {
             VStack(alignment: .leading, spacing: 13) {
                 Toggle(isOn: $phone.enabled) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Receive recordings from iPhone")
-                            .font(.brandSans(12.5))
-                            .foregroundStyle(Theme.fg)
-                        Text("Huske listens on your local network, and over peer-to-peer Wi-Fi when you're away from it.")
-                            .font(.brandSans(11))
-                            .foregroundStyle(Theme.fgMuted)
-                    }
+                    SettingLabel(
+                        title: "Receive recordings from iPhone",
+                        subtitle: "Huske listens on your local network, and over peer-to-peer Wi-Fi when you're away from it.")
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(.trailingSwitch)
 
                 reachabilityRow(phone)
 
@@ -206,8 +200,9 @@ struct PhoneView: View {
                     Spacer()
                     if !devices.isEmpty {
                         Text("\(devices.count)")
-                            .font(.brandMono(11, .medium))
-                            .foregroundStyle(Theme.fgFaint)
+                            .font(.brandSans(12, .medium))
+                            .foregroundStyle(Theme.fgMuted)
+                            .monospacedDigit()
                     }
                 }
                 .padding(.horizontal, 16)
@@ -231,15 +226,17 @@ struct PhoneView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                 } else {
-                    ForEach(Array(devices.enumerated()), id: \.element.id) { index, device in
-                        if index > 0 {
-                            Rectangle().fill(Theme.divider).frame(height: 1).padding(.leading, 50)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(devices.enumerated()), id: \.element.id) { index, device in
+                            if index > 0 {
+                                RowDivider(leading: 50)
+                            }
+                            PairedDeviceRow(
+                                device: device,
+                                connected: phone.connectedDeviceIDs.contains(device.deviceID),
+                                superseded: superseded.contains(device.deviceID)
+                            ) { confirmingRemoval = device }
                         }
-                        PairedDeviceRow(
-                            device: device,
-                            connected: phone.connectedDeviceIDs.contains(device.deviceID),
-                            superseded: superseded.contains(device.deviceID)
-                        ) { confirmingRemoval = device }
                     }
                     .padding(.bottom, 6)
                 }
@@ -256,9 +253,12 @@ struct PhoneView: View {
                     SectionLabel("Recent recordings")
                     Spacer()
                     if phone.inboxProcessRunning {
-                        Text("transcribing…")
-                            .font(.brandMono(11, .medium))
-                            .foregroundStyle(Theme.info)
+                        HStack(spacing: 6) {
+                            StateRing(kind: .progress(nil), size: 10)
+                            Text("Transcribing…")
+                                .font(.brandSans(12))
+                                .foregroundStyle(Theme.fgMuted)
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -278,17 +278,19 @@ struct PhoneView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                 } else {
-                    ForEach(Array(phone.recordings.enumerated()), id: \.element.id) { index, recording in
-                        if index > 0 {
-                            Rectangle().fill(Theme.divider).frame(height: 1).padding(.leading, 50)
-                        }
-                        PhoneRecordingRow(
-                            recording: recording,
-                            canRetry: phone.engineCanTakeRecordings,
-                            retrying: phone.retrying.contains(recording.id),
-                            onRetry: { phone.retry(recording) }
-                        ) {
-                            phone.revealTranscript(recording)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(phone.recordings.enumerated()), id: \.element.id) { index, recording in
+                            if index > 0 {
+                                RowDivider(leading: 50)
+                            }
+                            PhoneRecordingRow(
+                                recording: recording,
+                                canRetry: phone.engineCanTakeRecordings,
+                                retrying: phone.retrying.contains(recording.id),
+                                onRetry: { phone.retry(recording) }
+                            ) {
+                                phone.revealTranscript(recording)
+                            }
                         }
                     }
                     .padding(.bottom, 6)

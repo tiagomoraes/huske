@@ -40,7 +40,8 @@ struct DictionaryCard: View {
                         CommittingTextEditor(
                             value: config.stringList("vocabulary").joined(separator: "\n"),
                             placeholder: "Kubernetes\nOKR\nMarta Ribeiro",
-                            minHeight: 86
+                            minHeight: 86,
+                            maxHeight: 220
                         ) { commitWords($0) }
                         FieldNote(
                             current.map(ModelWords.dictionaryNote)
@@ -49,11 +50,14 @@ struct DictionaryCard: View {
                                         + "Whisper also hears these words more readily."
                                     : "One per line, most important first."))
                     }
-                    .frame(maxWidth: 400, alignment: .leading)
+                    .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
                 }
                 LabeledRow("Corrections", explicit: config.isExplicit("vocabulary_replacements")) {
-                    corrections(table)
-                        .frame(maxWidth: 400, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 8) {
+                        corrections(table)
+                        FieldNote("Corrections apply to every transcript, and both lists guide transcript cleanup.")
+                    }
+                    .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
                 }
                 if mode == "boost" {
                     SettingToggle(
@@ -61,9 +65,6 @@ struct DictionaryCard: View {
                         title: "Listen for these words while transcribing",
                         subtitle: "Spells more of them right; transcription takes about four times longer.")
                 }
-                Text("Corrections apply to every transcript, and both lists guide transcript cleanup.")
-                    .font(.brandSans(11.5))
-                    .foregroundStyle(Theme.fgMuted)
             }
         }
         .onAppear { syncRows(from: table) }

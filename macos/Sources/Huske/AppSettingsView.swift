@@ -38,7 +38,7 @@ struct AppSettingsView: View {
                     .foregroundStyle(Theme.fgMuted)
             }
 
-            Section("huske engine") {
+            Section("Engine") {
                 LabeledContent("In use") {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(model.binaryURL?.path ?? "not found")
@@ -99,7 +99,7 @@ struct AppSettingsView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.fgMuted)
                 HStack(spacing: 8) {
-                    Button("Check Now") { model.checkForAppUpdatesNow() }
+                    Button("Check now") { model.checkForAppUpdatesNow() }
                         .controlSize(.small)
                         .disabled(model.appUpdateChecking)
                     if model.appUpdateChecking {
