@@ -6,6 +6,11 @@
 [transcript-format.md](../001-huske-recorder/contracts/transcript-format.md)
 (`meeting_*` keys)
 
+**Status**: Phases 0–3 are implemented on this branch, with tests (Swift unit
+tests, Python unit tests, and a Swift↔Python snapshot contract test in
+`PythonInteropTests`). The manual Phase 0 spike on a notarized build is still
+open, and so is "Later".
+
 ## Summary
 
 Huske.app reads the Mac's calendars through EventKit. That covers iCloud,
@@ -170,7 +175,7 @@ engine.
   - `CalendarSnapshotTests`: shape, no e-mails or links, the filter, the
     window.
 - **Python:**
-  - `tests/unit/test_calendar.py`: loader tolerance, matching (grace, ties,
+  - `tests/unit/test_meetings.py`: loader tolerance, matching (grace, ties,
     no match, zero length), frontmatter per mode;
   - the worker path through `extra_frontmatter` with a list value;
   - config validation of the new keys.

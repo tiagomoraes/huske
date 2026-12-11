@@ -33,6 +33,10 @@ _FRONTMATTER = """## Frontmatter (authoritative metadata — prefer it over the 
   come from this Mac's live capture: `origin: phone` for the Huske iPhone app,
   `origin: file` for `huske import`. Their single `mic` source is whatever that
   device's microphone heard.
+- `meeting_title`, `meeting_id`, `meeting_start`, `meeting_end` — the calendar
+  meeting this transcript overlaps, when a calendar is connected in Huske.app.
+  Every chunk of one meeting carries the same `meeting_id`. `meeting_attendees`
+  (a list of names, no e-mail addresses) is added only when the owner chose to.
 """
 
 _BODY = """## Reading the body

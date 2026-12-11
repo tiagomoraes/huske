@@ -47,6 +47,15 @@ command `huske distill`). It rewrites the canonical `.md` after snapshotting the
 server (`ollama`, `openai_compatible`), or a cloud provider. Text leaves the Mac
 only for a host named in `distill_cloud_consent`.
 
+**Meeting**:
+A calendar event a Transcript overlaps, read by Huske.app from the Mac's
+calendars (EventKit) and handed to the engine as the **calendar snapshot**
+(`calendar_snapshot_path`). The worker names it in the Transcript's
+`meeting_*` frontmatter (`calendar_metadata`: `off`, `title`, `attendees`).
+Huske.app also shows the next Meeting in the menu bar and sends a **reminder**
+before it starts. A Meeting is not a RecordingSession: one session can span
+several meetings, and one meeting several Chunks (ADR 0015).
+
 ## Publication and replication
 
 **GitPublisher**:
@@ -80,7 +89,8 @@ subprocess of the recording application.
 **Passage**:
 A retrieval-sized window built from consecutive transcript runs regardless of
 Source. It carries one time range and the set of Sources it spans. It is the
-unit returned by search and recap.
+unit returned by search and recap. Its title names the Meeting, when the
+Transcript has one, so meeting names and attendees are searchable.
 
 **Statement**:
 A local distill artifact: one polished transcript run written to a

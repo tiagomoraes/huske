@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -56,7 +56,7 @@ def _parse_time(value: Any) -> datetime | None:
         return None
     if parsed.tzinfo is None:
         # The contract says UTC; a naive value is read as UTC, not local.
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
     return parsed
 
 
@@ -111,7 +111,9 @@ def load_snapshot(path: Path | None) -> list[Meeting]:
     return meetings
 
 
-def _overlap_seconds(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> float:
+def _overlap_seconds(
+    a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime
+) -> float:
     return max(0.0, (min(a_end, b_end) - max(a_start, b_start)).total_seconds())
 
 

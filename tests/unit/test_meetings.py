@@ -151,8 +151,13 @@ def test_short_chunk_needs_half_its_length() -> None:
     m = _meeting("weekly", T0, 45)
     wide_end = T0 + timedelta(minutes=55)
     # 60 s chunk, 20 s inside: not enough. 40 s inside: enough.
-    assert match_meeting([m], wide_end - timedelta(seconds=20), wide_end + timedelta(seconds=40)) is None
-    assert match_meeting([m], wide_end - timedelta(seconds=40), wide_end + timedelta(seconds=20)) == m
+    assert (
+        match_meeting([m], wide_end - timedelta(seconds=20), wide_end + timedelta(seconds=40))
+        is None
+    )
+    assert (
+        match_meeting([m], wide_end - timedelta(seconds=40), wide_end + timedelta(seconds=20)) == m
+    )
 
 
 def test_zero_length_window_is_a_point() -> None:
@@ -164,7 +169,7 @@ def test_zero_length_window_is_a_point() -> None:
 def test_largest_real_overlap_wins_back_to_back() -> None:
     first = _meeting("first", T0, 30)
     second = _meeting("second", T0 + timedelta(minutes=30), 30)
-    # 14:20–14:35: 10 min of `first`, 5 min of `second`.
+    # 14:20-14:35: 10 min of `first`, 5 min of `second`.
     got = match_meeting([second, first], T0 + timedelta(minutes=20), T0 + timedelta(minutes=35))
     assert got == first
     got = match_meeting([first, second], T0 + timedelta(minutes=28), T0 + timedelta(minutes=40))

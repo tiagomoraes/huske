@@ -568,7 +568,7 @@ def _calendar_snapshot(path: Path) -> Path:
                 "generated_at": "2026-11-19T17:00:00Z",
                 "events": [
                     {
-                        # 14:00–14:30 -03:00, the phone recording starts at 14:03.
+                        # 14:00-14:30 -03:00, the phone recording starts at 14:03.
                         "id": "EVT:2026-11-19T17:00:00Z",
                         "title": "Weekly: produto",
                         "start": "2026-11-19T17:00:00Z",
