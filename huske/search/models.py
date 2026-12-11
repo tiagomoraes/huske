@@ -23,6 +23,9 @@ class Run:
     # Filled by parse_transcript as next_run.start (last run: doc.end_time).
     # None only in tests that construct Run directly.
     end: datetime | None = None
+    # The name a call app showed for a system line (``[ts · system · Name]``,
+    # ADR 0015); None when the line names nobody.
+    speaker: str | None = None
 
 
 @dataclass(slots=True)

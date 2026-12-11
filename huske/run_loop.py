@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from huske import __version__, logging_setup, paths
+from huske.callnames.watcher import CallWatcher
 from huske.capture.coordinator import CaptureCoordinator
 from huske.capture.devices import (
     list_input_devices,
@@ -123,6 +124,55 @@ def build_control_snapshot(
 # ---------------------------------------------------------------------------
 # huske run
 # ---------------------------------------------------------------------------
+
+
+def _my_names(cfg: RuntimeConfig) -> list[str]:
+    """The names never given to the other side: config, then the Mac's full name."""
+    names = list(cfg.my_names)
+    try:
+        import pwd
+
+        full = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except (KeyError, OSError, ImportError):
+        full = ""
+    if full and full.casefold() not in {n.casefold() for n in names}:
+        names.append(full)
+    return names
+
+
+#: The sticky warning shown while a call app holds the mic and Huske may not
+#: read its window. Words only — no names.
+_CALL_NAMES_TRUST_WARNING = (
+    "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
+    "Security → Accessibility, or turn off call names."
+)
+
+
+def _start_call_names(cfg: RuntimeConfig, state: RenderState, log: Any) -> CallWatcher | None:
+    """Start reading speaker names from call windows, when it can run here (ADR 0015)."""
+    if not cfg.call_names or sys.platform != "darwin":
+        return None
+    from huske.callnames.watcher import find_helper
+
+    helper = find_helper()
+    if helper is None:
+        log.info("call_names_unavailable", reason="no_helper")
+        return None
+
+    def on_status(status: str) -> None:
+        # The helper says "not-trusted" only while a call app holds the mic.
+        if status == "not-trusted":
+            state.set_warning("call_names", _CALL_NAMES_TRUST_WARNING)
+        else:
+            state.clear_warning("call_names")
+
+    watcher = CallWatcher(helper, my_names=_my_names(cfg), log=log, on_status=on_status)
+    try:
+        watcher.start()
+    except Exception as exc:  # pragma: no cover - thread start failure
+        log.warning("call_names_unavailable", reason=str(exc))
+        return None
+    return watcher
 
 
 def run_session(
@@ -473,8 +523,20 @@ def run_session(
             distill_rss_mb=found.get(distill_pid or -1, 0) / (1024 * 1024),
         )
 
+    # Speaker names from the call window (ADR 0015): started with capture.
+    call_watch: CallWatcher | None = None
+
     def on_finalized(chunk: AudioChunk) -> None:
         job = chunk_to_job(chunk, cfg)
+        if call_watch is not None:
+            try:
+                readings = call_watch.readings_for(chunk.start_time, chunk.end_time)
+            except Exception as exc:  # never lose a chunk over names
+                log.warning("call_names_readings_failed", error=str(exc))
+                readings = []
+            if readings:
+                job["call_readings"] = readings
+                job["my_names"] = call_watch.my_names
         with pending_lock:
             pending_chunks.add(chunk.chunk_seq)
             asr_backlog.append(job)
@@ -535,6 +597,10 @@ def run_session(
         Live `pending_chunks` / `on_result` never see these, so a colliding
         import chunk_seq cannot clear a live chunk's accounting.
         """
+        counts = result.get("call_names")
+        if isinstance(counts, dict):
+            # Counts only: logs end up in issues, and names belong to the people.
+            log.info("call_names_chunk", **{k: v for k, v in counts.items() if k != "names"})
         job_id = result.get("job_id")
         if not is_inbox_job_id(job_id):
             return False
@@ -595,6 +661,8 @@ def run_session(
         actual_sources.append("system")
     rotator.set_default_audio_sources(list(actual_sources))
     state.update(recording=True)
+    if capture.system_active:
+        call_watch = _start_call_names(cfg, state, log)
     if device_resolution.fallback_used and device_resolution.warning:
         # Sticky until the mic doctor in _main_loop reclaims the configured
         # device (it is often absent at login — e.g. Bluetooth earbuds that
@@ -726,11 +794,16 @@ def run_session(
             capture.resume()
             state.clear_warning("heartbeat")
             state.update(recording=True, paused=False)
+            if call_watch is not None:
+                call_watch.start()
             on_event("info", "recording resumed")
             return
 
         capture.pause()
         finalized = rotator.pause_current()
+        # Nothing is recorded while paused, so nothing needs a name.
+        if call_watch is not None:
+            call_watch.stop()
         state.clear_warning("heartbeat")
         state.update(recording=False, paused=True, peak_levels=(-120.0, -120.0))
         msg = "recording paused"
@@ -933,6 +1006,7 @@ def run_session(
 
         on_event("info", "stopping capture…")
         capture.stop()
+        # The last chunk's readings are taken when it is finalized just below.
         if screenshotter is not None:
             screenshotter.stop()
             _sync_screenshot_state()
@@ -1014,6 +1088,8 @@ def run_session(
     finally:
         if server is not None:
             server.stop(timeout=1.0)
+        if call_watch is not None:
+            call_watch.stop()
         if helper_proc is not None and helper_proc.poll() is None:
             try:
                 helper_proc.terminate()

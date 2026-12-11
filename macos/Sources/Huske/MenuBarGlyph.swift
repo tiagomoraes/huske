@@ -115,3 +115,34 @@ extension NSImage {
         return image
     }
 }
+
+extension NSImage {
+    /// The menu-bar mark, optionally followed by a short text ("in 4m ·
+    /// Weekly sync"). One template image, so macOS tints mark and text alike
+    /// for light, dark and highlighted menu bars.
+    static func huskeMenuBarLabel(for state: HuskeMenuBarState, text: String?) -> NSImage {
+        let glyph = huskeMenuBarGlyph(for: state)
+        guard let text, !text.isEmpty else { return glyph }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.black,
+        ]
+        let measured = (text as NSString).size(withAttributes: attributes)
+        let gap: CGFloat = 4
+        let height = max(glyph.size.height, ceil(measured.height))
+        let size = NSSize(width: glyph.size.width + gap + ceil(measured.width), height: height)
+        let image = NSImage(size: size, flipped: false) { _ in
+            glyph.draw(
+                in: NSRect(
+                    x: 0, y: (height - glyph.size.height) / 2,
+                    width: glyph.size.width, height: glyph.size.height))
+            (text as NSString).draw(
+                at: NSPoint(x: glyph.size.width + gap, y: (height - measured.height) / 2),
+                withAttributes: attributes)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}

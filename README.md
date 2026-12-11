@@ -53,6 +53,11 @@ it about your day.
   (`vocabulary_replacements`). Corrections apply to every transcript; the
   words also steer Whisper (its prompt, on every 30-s window), Parakeet (opt-in
   word boosting) and transcript cleanup.
+- **Calendar (Huske.app)** — reads the calendars already on your Mac (iCloud,
+  Google, Exchange — no sign-in). The menu bar shows your next meeting, a
+  notification a few minutes before offers **Join and record**, and each
+  transcript names the meeting it belongs to (`meeting_title`, optionally
+  `meeting_attendees`), so search finds "the weekly with Ana".
 - **Transcript cleanup (opt-in)** — a language model fixes punctuation and
   misheard words after each transcript is saved: Apple Intelligence on-device,
   the built-in model, Ollama or LM Studio, or OpenAI / Anthropic / OpenRouter
@@ -188,7 +193,7 @@ session-only — set `distill_enabled` in config to make it the default.
 For prerelease builds or exact GitHub tags, install directly from the repository:
 
 ```bash
-uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.16.1"
+uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.17.0"
 ```
 
 See [quickstart.md](specs/001-huske-recorder/quickstart.md) for the full setup.
@@ -416,6 +421,11 @@ metadata can contain private or legally sensitive information.
   the text of every transcript under that provider's terms — Huske refuses to
   send it until you allow that exact host (`huske llm allow-cloud`). Audio is
   never sent. API keys are kept in the macOS Keychain, never in the config.
+- If you connect a calendar in Huske.app, meeting titles (and, if you choose
+  "Name and attendees", attendee names — never e-mail addresses) are written
+  into transcript frontmatter, and travel wherever transcripts sync. Set
+  `calendar_metadata = "off"` to keep the reminders and menu bar agenda
+  without naming meetings in transcripts.
 - The `--screenshots` flag captures everything visible on every attached
   display every 60 s — including any password manager popovers, banking
   tabs, or private DMs that happen to be open. Leave it off unless you've

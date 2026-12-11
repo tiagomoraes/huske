@@ -64,6 +64,25 @@ pytest tests/integration/test_real_whisper.py
 `test_real_whisper.py` downloads and runs the `tiny` mlx-whisper model
 (Apple Silicon only — skipped on other platforms).
 
+### Call-names helper
+
+Speaker names from call windows (Google Meet, Microsoft Teams, Discord) come
+from `huske-callwatch`, a Swift executable in `macos/` (ADR 0015). Build it and
+point the engine at it:
+
+```bash
+cd macos && swift build --product huske-callwatch
+export HUSKE_CALLWATCH_HELPER=$(swift build --product huske-callwatch --show-bin-path)/huske-callwatch
+$HUSKE_CALLWATCH_HELPER status       # {"supported": true, "trusted": true, …}
+```
+
+Accessibility is asked of the app that started the process: from a terminal,
+the terminal needs it. The readers are tested with made-up trees
+(`swift test --filter HuskeCallNamesTests`). To capture a new tree shape from a
+live call, run `$HUSKE_CALLWATCH_HELPER dump --kind meet > /tmp/meet.json` and
+replay it with `parse --kind meet < /tmp/meet.json`. A dump holds real names:
+replace them before turning it into a test, and never commit one.
+
 ### Apple Intelligence helper
 
 Transcript cleanup on Apple Intelligence goes through `huske-apple-llm`, a

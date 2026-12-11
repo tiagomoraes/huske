@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from huske.models import FrontmatterValue
 from huske.transcribe.vocabulary import Vocabulary
 
 # Use spawn on macOS to keep PortAudio out of the child.
@@ -272,15 +273,79 @@ def _job_id_echo(job_data: dict[str, Any]) -> dict[str, str]:
     return {"job_id": job_id} if isinstance(job_id, str) else {}
 
 
-def _extra_frontmatter(raw: Any) -> dict[str, str | int | float | bool] | None:
-    """Sanitize a job's additive frontmatter: string keys, scalar values only."""
+def _extra_frontmatter(raw: Any) -> dict[str, FrontmatterValue] | None:
+    """Sanitize a job's additive frontmatter: string keys; scalar values or
+    lists of strings (``meeting_attendees``)."""
     if not isinstance(raw, dict):
         return None
-    clean: dict[str, str | int | float | bool] = {}
+    clean: dict[str, FrontmatterValue] = {}
     for key, value in raw.items():
-        if isinstance(key, str) and isinstance(value, (str, int, float, bool)):
+        if not isinstance(key, str):
+            continue
+        if isinstance(value, (str, int, float, bool)):
             clean[key] = value
+        elif isinstance(value, list) and all(isinstance(v, str) for v in value):
+            clean[key] = list(value)
     return clean or None
+
+
+def _name_call_lines(
+    job_data: dict[str, Any], seg_dicts: list[dict[str, Any]]
+) -> tuple[dict[str, FrontmatterValue] | None, dict[str, Any] | None]:
+    """Name the chunk's ``system`` lines from the call window (ADR 0015).
+
+    Returns the frontmatter keys to add and counts for the engine's log (never
+    names: the log may be pasted into an issue). Never raises: a transcript is
+    written unnamed rather than not at all.
+    """
+    raw = job_data.get("call_readings")
+    if not raw:
+        return None, None
+    try:
+        from huske.callnames.attribution import attribute_segments, readings_from_wire
+
+        readings = readings_from_wire(raw)
+        if not readings:
+            return None, None
+        names = job_data.get("my_names")
+        my_names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+        seconds = float(job_data.get("actual_duration_seconds") or 0.0)
+        found = attribute_segments(
+            seg_dicts, readings, my_names, duration_ms=seconds * 1000.0 if seconds > 0 else None
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        return None, {"error": f"{type(exc).__name__}: {exc}"}
+    front: dict[str, FrontmatterValue] = {}
+    if found.app:
+        front["call_app"] = found.app
+    if found.speakers:
+        front["speakers"] = list(found.speakers)
+    if found.participants:
+        front["participants"] = list(found.participants)
+    counts = {"app": found.app, "lines": found.lines, "named": found.named}
+    return front or None, counts
+
+
+def _job_frontmatter(
+    job_data: dict[str, Any], start_time: Any, end_time: Any
+) -> dict[str, FrontmatterValue] | None:
+    """The job's own additive keys plus the meeting the calendar names.
+
+    The meeting lookup (ADR 0016) never fails a transcript: any problem means
+    no ``meeting_*`` keys. Keys the job already set win.
+    """
+    extra = _extra_frontmatter(job_data.get("extra_frontmatter")) or {}
+    mode = job_data.get("calendar_metadata")
+    snapshot = job_data.get("calendar_snapshot_path")
+    if isinstance(mode, str) and isinstance(snapshot, str) and snapshot:
+        try:
+            from huske.meetings import meeting_frontmatter
+
+            for key, value in meeting_frontmatter(snapshot, mode, start_time, end_time).items():
+                extra.setdefault(key, value)
+        except Exception:  # pragma: no cover - defensive: never lose a transcript
+            pass
+    return extra or None
 
 
 def _job_model(job_data: dict[str, Any]) -> tuple[str, str, str]:
@@ -511,6 +576,12 @@ def _worker_main(
             start_time = _dt.fromisoformat(job_data["start_time"])
             end_time = _dt.fromisoformat(job_data["end_time"])
 
+            # Names from the call window go on system lines before rendering.
+            call_front, call_counts = _name_call_lines(job_data, seg_dicts)
+            extra = _job_frontmatter(job_data, start_time, end_time)
+            if call_front:
+                extra = {**call_front, **(extra or {})}
+
             body = body_from_source_segments(start_time, seg_dicts)
 
             transcript = build_transcript_from_segments(
@@ -527,7 +598,7 @@ def _worker_main(
                 incomplete=job_data["incomplete"],
                 text=body,
                 segments=seg_dicts or None,
-                extra_frontmatter=_extra_frontmatter(job_data.get("extra_frontmatter")),
+                extra_frontmatter=extra,
             )
 
             output_root = _Path(job_data["output_root"])
@@ -572,6 +643,7 @@ def _worker_main(
                     "error": None,
                     "rss_mb": rss_mb(),
                     **mem,
+                    **({"call_names": call_counts} if call_counts else {}),
                     **_job_id_echo(job_data),
                 }
             )
@@ -763,4 +835,13 @@ def chunk_to_job(
         "keep_audio_format": cfg.keep_audio_format,
         "whisper_idle_unload": cfg.whisper_idle_unload,
         "whisper_idle_unload_seconds": cfg.whisper_idle_unload_seconds,
+        **calendar_job_fields(cfg),
+    }
+
+
+def calendar_job_fields(cfg: Any) -> dict[str, Any]:
+    """Where the worker finds the calendar snapshot, and what to take from it."""
+    return {
+        "calendar_metadata": getattr(cfg, "calendar_metadata", "off"),
+        "calendar_snapshot_path": str(getattr(cfg, "calendar_snapshot_path", "") or ""),
     }

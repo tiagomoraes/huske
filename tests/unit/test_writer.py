@@ -222,3 +222,64 @@ def test_body_from_source_segments_empty_returns_empty_string() -> None:
         datetime(2026, 5, 7, 14, 30, 0, tzinfo=UTC), []
     )
     assert body == ""
+
+
+def test_body_names_a_system_run_and_splits_on_a_change_of_speaker() -> None:
+    chunk_start = datetime(2026, 5, 7, 14, 30, 0, tzinfo=UTC)
+    segments = [
+        {"start": 0.0, "end": 2.0, "text": "Olá.", "source": "system", "speaker": "Ana Ruiz"},
+        {"start": 2.0, "end": 4.0, "text": "Vamos começar.", "source": "system", "speaker": "Ana Ruiz"},
+        {"start": 4.0, "end": 6.0, "text": "Concordo.", "source": "system", "speaker": "Bo Park"},
+        {"start": 6.0, "end": 8.0, "text": "Alguém?", "source": "system"},
+        {"start": 6.5, "end": 7.0, "text": "Alguém", "source": "microphone", "echo": True},
+    ]
+    assert body_from_source_segments(chunk_start, segments) == (
+        "[14:30:00 · system · Ana Ruiz] Olá. Vamos começar.\n\n"
+        "[14:30:04 · system · Bo Park] Concordo.\n\n"
+        "[14:30:06 · system] Alguém?\n\n"
+        "[14:30:06 · mic · echo] Alguém"
+    )
+
+
+def test_list_frontmatter_is_written_as_a_list_and_empty_lists_are_left_out() -> None:
+    rendered = render_transcript(
+        _t(
+            extra_frontmatter={
+                "call_app": "meet",
+                "speakers": ["Ana Ruiz"],
+                "participants": ["Ana Ruiz", "Bo Park"],
+                "empty": [],
+            }
+        )
+    )
+    front = yaml.safe_load(rendered.split("---\n")[1])
+    assert front["call_app"] == "meet"
+    assert front["speakers"] == ["Ana Ruiz"]
+    assert front["participants"] == ["Ana Ruiz", "Bo Park"]
+    assert "empty" not in front
+
+
+def test_meeting_keys_render_as_yaml_with_a_list() -> None:
+    rendered = render_transcript(
+        _t(
+            extra_frontmatter={
+                "meeting_title": "Weekly: produto",
+                "meeting_id": "EVT:1",
+                "meeting_attendees": ["Ana Souza", "Bruno O'Neil"],
+                "empty_list": [],
+            }
+        )
+    )
+    fm = yaml.safe_load(rendered.split("---\n")[1])
+    assert fm["meeting_title"] == "Weekly: produto"
+    assert fm["meeting_attendees"] == ["Ana Souza", "Bruno O'Neil"]
+    assert "empty_list" not in fm
+    assert list(fm)[-3:] == ["meeting_title", "meeting_id", "meeting_attendees"]
+
+
+def test_long_meeting_titles_stay_on_one_line() -> None:
+    title = "Quarterly planning: " + "roadmap, hiring and budget review " * 6
+    rendered = render_transcript(_t(extra_frontmatter={"meeting_title": title.strip()}))
+    fm_block = rendered.split("---\n")[1]
+    (line,) = [ln for ln in fm_block.splitlines() if ln.startswith("meeting_title:")]
+    assert yaml.safe_load(line)["meeting_title"] == title.strip()

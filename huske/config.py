@@ -199,6 +199,19 @@ class RuntimeConfig(BaseModel):
     # Measured on a 63%-silent channel: 2.3x (Parakeet) to 4.6x (Whisper turbo)
     # less work. Set false to transcribe every source whole, as before.
     asr_skip_silence: bool = True
+    # Name the other side of a call (ADR 0015). While Google Meet (in a
+    # browser), Microsoft Teams or Discord holds the microphone, Huske.app's
+    # `huske-callwatch` helper reads the call window through macOS
+    # Accessibility and each `system` line is written with the person the app
+    # marked as talking — `[09:30:08 · system · Ana Ruiz]` — or with the only
+    # other person in a call of two. Anything less certain stays `system`.
+    # Needs Huske.app (it carries the helper) and the Accessibility permission;
+    # without them transcripts are written exactly as before.
+    call_names: bool = True
+    # Your own names as call apps show them ("Tiago Moraes", a Discord
+    # handle): never given to the other side. The Mac's full name is always
+    # included.
+    my_names: list[str] = Field(default_factory=list)
 
     # When true, the transcription worker drops the whisper model from memory
     # after `whisper_idle_unload_seconds` of inactivity, letting the OS reclaim
@@ -303,6 +316,22 @@ class RuntimeConfig(BaseModel):
     sync_root: Path = Field(default=Path.home() / "huske" / "sync")
     sync_push_timeout_seconds: float = Field(default=60.0, ge=5.0, le=600.0)
 
+    # --- Meetings from the calendar (ADR 0016) ------------------------------
+    # Huske.app reads the Mac's calendars (EventKit) and writes a small snapshot
+    # of meetings — titles and attendee names, never e-mails or call links —
+    # to `calendar_snapshot_path`. Each transcript whose time window overlaps a
+    # meeting gets `meeting_*` frontmatter keys:
+    #   off       : add nothing.
+    #   title     : meeting_title, meeting_id, meeting_start, meeting_end.
+    #   attendees : the above plus meeting_attendees (names only).
+    # Nothing is added until a calendar is connected in Huske.app, which is what
+    # writes the snapshot. These keys sync with the transcripts.
+    # Contract: specs/003-calendar/contracts/calendar-snapshot.md.
+    calendar_metadata: Literal["off", "title", "attendees"] = "title"
+    calendar_snapshot_path: Path = Field(
+        default=Path.home() / "huske" / "calendar" / "events.json"
+    )
+
     # --- LLM post-processing of transcripts (opt-in) -----------------------
     # See docs/adr/0005-llm-distillation.md and ADR 0013. When enabled, each
     # finished transcript is cleaned up by an LLM (ASR mishears, punctuation,
@@ -371,6 +400,7 @@ class RuntimeConfig(BaseModel):
         "inbox_root",
         "models_root",
         "sync_root",
+        "calendar_snapshot_path",
         mode="before",
     )
     @classmethod
@@ -421,6 +451,31 @@ class RuntimeConfig(BaseModel):
             out.append(text)
         if len(out) > MAX_ENTRIES:
             raise ValueError(f"vocabulary holds at most {MAX_ENTRIES} entries")
+        return out
+
+    @field_validator("my_names", mode="before")
+    @classmethod
+    def _valid_my_names(cls, value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("my_names must be a list of names")
+        out: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            if not isinstance(raw, str):
+                raise ValueError("my_names entries must be strings")
+            text = " ".join(raw.split())
+            if len(text) > 80:
+                raise ValueError("a name in my_names is at most 80 characters")
+            if not text or text.casefold() in seen:
+                continue
+            seen.add(text.casefold())
+            out.append(text)
+        if len(out) > 20:
+            raise ValueError("my_names holds at most 20 names")
         return out
 
     @field_validator("vocabulary_replacements", mode="before")

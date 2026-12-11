@@ -384,6 +384,9 @@ struct TranscriptRowView: View {
         var parts: [String] = []
         if showDay { parts.append(TranscriptsView.dayTitle(entry.url.deletingLastPathComponent().lastPathComponent)) }
         if let glance {
+            if let meeting = glance.meetingTitle {
+                parts.append(meeting)
+            }
             if glance.durationSeconds > 0 {
                 let minutes = max(1, Int((Double(glance.durationSeconds) / 60).rounded()))
                 parts.append("\(minutes) min")
@@ -604,6 +607,9 @@ struct TranscriptDetailView: View {
                     }
                 }
             }
+            if let meeting = document.meta.meetingTitle {
+                meetingLine(meeting, attendees: document.meta.meetingAttendees)
+            }
             HStack(spacing: 6) {
                 MetaChip(
                     text: Self.durationText(document.meta.durationActualSeconds),
@@ -629,6 +635,37 @@ struct TranscriptDetailView: View {
         .padding(.top, 30)
         .padding(.horizontal, 20)
         .padding(.bottom, 14)
+    }
+
+    /// The calendar meeting this transcript belongs to, and who was in it.
+    private func meetingLine(_ title: String, attendees: [String]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "calendar")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.fgFaint)
+            Text(title)
+                .font(.brandSerif(14))
+                .foregroundStyle(Theme.fg)
+                .lineLimit(1)
+            if !attendees.isEmpty {
+                Text("with " + Self.attendeeList(attendees))
+                    .font(.brandSans(12))
+                    .foregroundStyle(Theme.fgMuted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    /// "Ana, Bruno and Carla"; "Ana, Bruno and 4 others" past three.
+    static func attendeeList(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2, 3: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        default: return names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) others"
+        }
     }
 
     /// One quiet line: who cleaned this up, and the way back to what was
@@ -747,15 +784,20 @@ struct RunRow: View {
         }
     }
 
-    /// Who spoke, as a word in the margin: "you" for the microphone, "call"
-    /// for system audio. No chip.
+    /// Who spoke, as a word in the margin: "you" for the microphone, the
+    /// name the call app showed, or "remote" for other system audio. No chip.
     private var sourceBadge: some View {
         Text(label)
             .font(.brandSans(11, .medium))
             .foregroundStyle(color)
+            .lineLimit(2)
+            .multilineTextAlignment(.trailing)
+            .truncationMode(.tail)
+            .help(run.speaker ?? "")
     }
 
     private var label: String {
+        if let speaker = run.speaker { return speaker }
         switch run.source {
         case .mic: return "you"
         case .system: return "remote"

@@ -54,7 +54,30 @@ it never re-implements recording or transcription logic (see
   transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
 - **Menu bar extra** — recording state at a glance with quick actions; the
-  window can be closed while recording continues.
+  window can be closed while recording continues. With a calendar connected it
+  also lists the meeting happening now (or next) and the rest of today, each
+  with **Join and Record**, **Join** and **Record**.
+- **Calendar** (Settings → Calendar, ADR 0016) — reads the calendars already on
+  this Mac through EventKit: iCloud, Google, Exchange, anything in System
+  Settings → Internet Accounts. There is no sign-in of Huske's own. Choose
+  which calendars count and whether only meetings with a call link do. A
+  calendar shared only as an ICS link works too: subscribe to it in Calendar
+  (File → New Calendar Subscription, location **On My Mac**, auto-refresh
+  every 5 minutes) and it shows up like any other.
+  - **Reminders**, 1–10 minutes before a meeting (3 by default), are
+    notifications with at most one button, so macOS shows it directly:
+    **Join and record** (or **Record** when there is no call link). Only a
+    button that says record starts a recording. Clicking the notification
+    itself joins the call, or opens Huske when there is no link. If Huske's
+    notifications are banners, which leave the screen after a few seconds,
+    Settings suggests the **Persistent** alert style.
+  - **Menu bar countdown** ("in 4m · Weekly sync"), off by default.
+  - **Meetings in transcripts.** The app writes a small snapshot of meetings
+    (titles and attendee names, never e-mail addresses or call links) to
+    `~/huske/calendar/events.json` (mode 0600). The engine names the overlapping
+    meeting in each transcript's frontmatter (`meeting_title`, and with
+    "Name and attendees", `meeting_attendees`). The transcript list and header
+    show it. Disconnecting deletes the snapshot.
 - **Recovery** — streams `huske recover` output for orphaned chunks after a
   crash.
 
@@ -92,6 +115,16 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   and "Corrections" (heard as → write as → `vocabulary_replacements`).
   Corrections apply to every transcript. With Parakeet, a switch lets it
   listen for the words while transcribing (`parakeet_word_boost`; slower).
+- **Calls** (engines with `call_names`): "Name who's talking" in Google Meet,
+  Microsoft Teams and Discord calls (ADR 0015), the Accessibility permission
+  it needs, and "Your names", how call apps show you. While names are on and
+  macOS hasn't allowed them, the app opens a short guide once: it puts Huske in
+  the Accessibility list, opens that pane, and ticks off each step as the
+  switch flips. The warning a call raises without it, and the Calls card, both
+  have an "Allow…" button back into the guide. The engine runs the bundled
+  `Huske.app/Contents/Helpers/huske-callwatch`, announced as
+  `HUSKE_CALLWATCH_HELPER`; macOS asks Huske for Accessibility because the app
+  started the engine.
 - **Transcript cleanup** — turn it on, then pick where it runs: Apple
   Intelligence, the built-in model, Ollama, an OpenAI-compatible server (LM
   Studio and others), or OpenAI / Anthropic / OpenRouter. The status line comes
@@ -179,8 +212,8 @@ open dist/Huske.app
 The bundle version is stamped from `pyproject.toml` — the repo's single
 source of truth. The app icon is generated from the brand mark at build time
 and cached under `macos/.cache/`. The script also builds `huske-apple-llm`
-into `Contents/Helpers` and signs it before the app (hardened runtime, no
-entitlements). It needs an SDK with FoundationModels (Xcode 26+); with an
+and `huske-callwatch` into `Contents/Helpers` and signs them before the app
+(hardened runtime, no entitlements). It needs an SDK with FoundationModels (Xcode 26+); with an
 older SDK the helper still builds, reports `not_built`, and the script warns —
 or fails, with `HUSKE_REQUIRE_APPLE_LLM=1`, which releases set. The release
 job builds on the `macos-26` runner with the newest stable Xcode ≥ 26
@@ -216,6 +249,11 @@ screen/audio-capture permission prompts to **Huske.app** (the engine runs as
 its child). Approve both in System Settings → Privacy & Security the first
 time. Sessions started from a terminal keep their existing terminal-level
 grants.
+
+The calendar is asked for only when you press **Connect Calendar** (full
+access, Privacy & Security → Calendars), and notifications only when meeting
+reminders are first turned on. A `swift run` development build has no app
+bundle, so it can use neither: the Calendar settings say so.
 
 ## How it talks to the engine
 

@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from huske import __version__
-from huske.models import Transcript
+from huske.models import FrontmatterValue, Transcript
 
 _DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -40,15 +40,17 @@ def render_transcript(t: Transcript) -> str:
         "incomplete": bool(t.incomplete),
         "huske_version": t.huske_version,
     }
-    # Additive keys (imported recordings only). Never shadow a core key, and
-    # drop empty values so an absent title/device leaves no `null` behind.
+    # Additive keys (imported recordings, meetings). Never shadow a core key,
+    # and drop empty values so an absent title/device leaves no `null` behind.
     for key, value in (t.extra_frontmatter or {}).items():
-        if key in front or value is None or value == "":
+        if key in front or value is None or value == "" or value == []:
             continue
-        front[key] = value
+        front[key] = list(value) if isinstance(value, (list, tuple)) else value
     body = t.body.strip() if t.body and t.body.strip() else "_(no speech detected)_"
 
-    fm = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).rstrip("\n")
+    # One line per value: the app and the MCP service read this block with
+    # line-based parsers, and PyYAML would fold a long meeting title at 80.
+    fm = yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=1_000_000).rstrip("\n")
     return f"---\n{fm}\n---\n\n{_heading(t)}\n\n{body}\n"
 
 
@@ -103,7 +105,7 @@ def build_transcript_from_segments(
     incomplete: bool,
     text: str,
     segments: list[dict[str, Any]] | None = None,
-    extra_frontmatter: dict[str, str | int | float | bool] | None = None,
+    extra_frontmatter: dict[str, FrontmatterValue] | None = None,
 ) -> Transcript:
     return Transcript(
         session_id=session_id,
@@ -131,11 +133,14 @@ _SOURCE_LABEL = {"microphone": "mic", "system": "system"}
 _MAX_RUN_DURATION_SECONDS = 90.0
 
 
-def _label_for(source: str, *, echo: bool = False) -> str:
+def _label_for(source: str, *, echo: bool = False, speaker: str | None = None) -> str:
     label = _SOURCE_LABEL.get(source, source)
     # Echo-annotation mode keeps the mic copy of speaker bleed but tags it so a
     # reader (and downstream tooling) can tell it apart from real mic speech.
-    return f"{label} · echo" if echo else label
+    if echo:
+        return f"{label} · echo"
+    # A system line the call app named (huske/callnames, ADR 0015).
+    return f"{label} · {speaker}" if speaker else label
 
 
 def body_from_source_segments(
@@ -150,25 +155,31 @@ def body_from_source_segments(
     the rendered transcript; a run is also broken when it exceeds
     ``_MAX_RUN_DURATION_SECONDS`` so long monologues keep periodic timestamp
     anchors. Empty/missing ``source`` never merges with a neighboring run.
+    A segment's optional ``speaker`` (a name from the call window) is written
+    after the source — ``[HH:MM:SS · system · Ana Ruiz]`` — and a change of
+    speaker starts a new run.
     Returns ``""`` if nothing remains. The live pipeline skips persistence in
     that case; the renderer still supports the legacy no-speech placeholder.
     """
     blocks: list[str] = []
     current_source: str | None = None
     current_echo: bool = False
+    current_speaker: str | None = None
     current_ts: str | None = None
     current_run_start: float | None = None
     current_parts: list[str] = []
 
     def flush_current() -> None:
-        nonlocal current_source, current_echo, current_ts, current_run_start, current_parts
+        nonlocal current_source, current_echo, current_speaker, current_ts
+        nonlocal current_run_start, current_parts
         if current_source is None or current_ts is None or not current_parts:
             return
-        source = _label_for(current_source, echo=current_echo)
+        source = _label_for(current_source, echo=current_echo, speaker=current_speaker)
         text = " ".join(current_parts)
         blocks.append(f"[{current_ts} · {source}] {text}")
         current_source = None
         current_echo = False
+        current_speaker = None
         current_ts = None
         current_run_start = None
         current_parts = []
@@ -181,14 +192,23 @@ def body_from_source_segments(
         ts = (chunk_start + timedelta(seconds=offset)).strftime("%H:%M:%S")
         source = str(seg.get("source", ""))
         echo = bool(seg.get("echo", False))
+        raw_speaker = seg.get("speaker")
+        speaker = raw_speaker if isinstance(raw_speaker, str) and raw_speaker else None
         run_too_long = (
             current_run_start is not None
             and offset - current_run_start > _MAX_RUN_DURATION_SECONDS
         )
-        if not source or current_source != source or echo != current_echo or run_too_long:
+        if (
+            not source
+            or current_source != source
+            or echo != current_echo
+            or speaker != current_speaker
+            or run_too_long
+        ):
             flush_current()
             current_source = source
             current_echo = echo
+            current_speaker = speaker
             current_ts = ts
             current_run_start = offset
         current_parts.append(text)

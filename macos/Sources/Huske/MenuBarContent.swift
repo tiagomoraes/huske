@@ -14,6 +14,7 @@ struct MenuBarContent: View {
                 Text(phoneLine)
             }
             Divider()
+            agenda
             if model.session.isBusy, let snap = model.session.snapshot {
                 Button(snap.paused ? "Resume Recording" : "Pause Recording") {
                     model.session.pauseResume()
@@ -54,6 +55,59 @@ struct MenuBarContent: View {
                 NSApp.terminate(nil)
             }
         }
+    }
+
+    // MARK: agenda (ADR 0016)
+
+    /// The meeting happening now (or next), then the rest of today. Hidden
+    /// until a calendar is connected.
+    @ViewBuilder
+    private var agenda: some View {
+        let calendar = model.calendar
+        if let next = calendar.nextMeeting {
+            let now = calendar.now
+            Text(nextLine(next, now: now))
+            meetingActions(next)
+            ForEach(calendar.laterToday.prefix(6)) { meeting in
+                Menu(laterLine(meeting)) {
+                    meetingActions(meeting)
+                }
+            }
+            Divider()
+        } else if calendar.enabled, calendar.access.canRead {
+            Text("No more meetings today")
+            Divider()
+        }
+    }
+
+    @ViewBuilder
+    private func meetingActions(_ meeting: MeetingEvent) -> some View {
+        let recording = model.calendar.recordingState == .recording
+        if meeting.hasCallLink {
+            if recording {
+                Button("Join") { model.calendar.perform(.join, on: meeting) }
+            } else {
+                Button("Join and Record") { model.calendar.perform(.joinAndRecord, on: meeting) }
+                Button("Join") { model.calendar.perform(.join, on: meeting) }
+            }
+        }
+        if !recording {
+            Button(model.calendar.recordingState == .paused ? "Resume Recording" : "Record") {
+                model.calendar.perform(.record, on: meeting)
+            }
+            .disabled(model.binaryMissing)
+        }
+    }
+
+    private func nextLine(_ meeting: MeetingEvent, now: Date) -> String {
+        let when = MeetingAgenda.relative(start: meeting.start, end: meeting.end, now: now)
+        let time = meeting.start.formatted(date: .omitted, time: .shortened)
+        let lead = when == "now" ? "Now" : "\(time), \(when)"
+        return "\(lead) · \(meeting.displayTitle)"
+    }
+
+    private func laterLine(_ meeting: MeetingEvent) -> String {
+        "\(meeting.start.formatted(date: .omitted, time: .shortened)) · \(meeting.displayTitle)"
     }
 
     /// "iPhone: 1 recording transcribing" while phone recordings are moving.

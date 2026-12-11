@@ -6,6 +6,52 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-11
+
+### Added
+
+- **Who said it, in calls.** During a Google Meet (in Chrome, Arc, Brave, Edge
+  and other Chromium browsers), Microsoft Teams or Discord call, the other
+  side's lines carry the name the call app shows for whoever is talking:
+  `[09:30:08 · system · Ana Ruiz]`. A line is named only when the app marked
+  one person for most of it, or when the call has just one other person;
+  anything less certain stays `system`. Transcripts also list `call_app`,
+  `speakers` and `participants` in their frontmatter. Huske.app carries a new
+  helper, `huske-callwatch`, that reads the call window through Accessibility.
+  Nothing in the call app is clicked or changed, readings never touch disk,
+  and the log only gets counts. The app walks you through allowing
+  Accessibility the first time, and the warning a call raises without it has
+  an "Allow…" button; `call_names = false` turns it off and `my_names` lists
+  how apps show you. Ported from Yogurt's call names (MIT). See ADR 0015.
+- **Calendar in Huske.app** (ADR 0016). Settings → Calendar connects the
+  calendars already on your Mac through EventKit (iCloud, Google, Exchange,
+  anything in Internet Accounts, or an ICS link subscribed in Calendar). There
+  is no sign-in of Huske's own.
+  - **Menu bar agenda.** The meeting happening now (or next) and the rest of
+    today, each with **Join and Record**, **Join** and **Record**. An opt-in
+    countdown next to the menu bar mark ("in 4m · Weekly sync").
+  - **Meeting reminders.** A notification 1–10 minutes before a meeting
+    (3 by default) that says whether Huske is already recording. Clicking it
+    joins the call; its one button, **Join and record**, is the only way it
+    starts a recording. Overlapping meetings share one reminder; a reminder
+    clears 10 minutes after the start. Settings suggests the Persistent alert
+    style when reminders are banners.
+  - **Meetings in transcripts.** The engine names the overlapping meeting in
+    each transcript's frontmatter: `meeting_title`, `meeting_id`,
+    `meeting_start`, `meeting_end`, plus `meeting_attendees` with
+    `calendar_metadata = "attendees"`. Live chunks, recovered chunks and iPhone
+    imports alike. The app writes a privacy-minimal snapshot
+    (`calendar_snapshot_path`, default `~/huske/calendar/events.json`, mode
+    0600): titles and attendee names, never e-mail addresses or call links.
+    The transcript list and header show the meeting.
+  - **Search by meeting.** The MCP service puts the meeting name and attendees
+    into each passage title, so they are full-text searchable.
+
+### Changed
+
+- Transcript frontmatter values are always written on one line (long titles
+  were folded by YAML at 80 columns, which the line-based readers missed).
+
 ## 0.16.1 - 2026-12-09
 
 ### Fixed

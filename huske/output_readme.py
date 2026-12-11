@@ -33,6 +33,13 @@ _FRONTMATTER = """## Frontmatter (authoritative metadata — prefer it over the 
   come from this Mac's live capture: `origin: phone` for the Huske iPhone app,
   `origin: file` for `huske import`. Their single `mic` source is whatever that
   device's microphone heard.
+- `call_app`, `speakers`, `participants` — only on chunks recorded during a
+  Google Meet, Microsoft Teams or Discord call Huske could read: the app, the
+  names given to `system` runs, and everyone else the call showed.
+- `meeting_title`, `meeting_id`, `meeting_start`, `meeting_end` — the calendar
+  meeting this transcript overlaps, when a calendar is connected in Huske.app.
+  Every chunk of one meeting carries the same `meeting_id`. `meeting_attendees`
+  (a list of names, no e-mail addresses) is added only when the owner chose to.
 """
 
 _BODY = """## Reading the body
@@ -43,6 +50,8 @@ Each paragraph is one run of speech, prefixed `[HH:MM:SS · <source>]`:
   in the room.
 - **`system`** — audio played by this computer: the remote side of a call, a
   video, music — i.e. the people/media you were listening to.
+- **`system · Ana Ruiz`** — a `system` run the call app showed one person
+  talking for (Meet, Teams, Discord). Lines without a sure name stay `system`.
 
 The two sources are captured separately and interleaved by time, so an overlap
 of `mic` and `system` runs means both sides talked at once. When recording on

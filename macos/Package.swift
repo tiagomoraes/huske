@@ -20,6 +20,9 @@ let package = Package(
         // Apple Intelligence for the engine (ADR 0013): bundled in
         // Huske.app/Contents/Helpers by scripts/build-app.sh.
         .executable(name: "huske-apple-llm", targets: ["HuskeAppleLLM"]),
+        // Speaker names from call windows for the engine (ADR 0015): bundled
+        // in Huske.app/Contents/Helpers next to huske-apple-llm.
+        .executable(name: "huske-callwatch", targets: ["HuskeCallWatch"]),
     ],
     targets: [
         .target(
@@ -47,6 +50,20 @@ let package = Package(
             name: "HuskeAppleLLM",
             dependencies: ["HuskeAppleLLMCore"],
             path: "Sources/HuskeAppleLLM"
+        ),
+        .target(
+            name: "HuskeCallNames",
+            path: "Sources/HuskeCallNames"
+        ),
+        .executableTarget(
+            name: "HuskeCallWatch",
+            dependencies: ["HuskeCallNames"],
+            path: "Sources/HuskeCallWatch"
+        ),
+        .testTarget(
+            name: "HuskeCallNamesTests",
+            dependencies: ["HuskeCallNames"],
+            path: "Tests/HuskeCallNamesTests"
         ),
         .testTarget(
             name: "HuskeAppleLLMTests",

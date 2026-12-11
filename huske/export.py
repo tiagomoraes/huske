@@ -123,9 +123,12 @@ def _clock(dt: datetime) -> str:
     return dt.strftime("%H:%M")
 
 
-def _speaker(source: str) -> str:
-    # The transcript has no diarization; source is the only speaker-like axis, so
-    # name it in the terms a reader (or a model) can act on.
+def _speaker(source: str, name: str | None = None) -> str:
+    # A system line the call app named carries that name (ADR 0015). Otherwise
+    # source is the only speaker-like axis, so name it in the terms a reader
+    # (or a model) can act on.
+    if name:
+        return name
     return {"mic": "me", "system": "other"}.get(source, source or "?")
 
 
@@ -217,7 +220,7 @@ def render_day(
             body.append("")
             for doc in session_docs:
                 for run in doc.runs:
-                    body.append(f"**{_clock(run.start)} {_speaker(run.source)}:** {run.text}")
+                    body.append(f"**{_clock(run.start)} {_speaker(run.source, run.speaker)}:** {run.text}")
                     body.append("")
 
     markdown = "\n".join(front) + "\n".join(body).rstrip() + "\n"

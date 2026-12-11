@@ -23,6 +23,8 @@ enum ScreenRenderer {
               args.count > flagIndex + 1
         else { return false }
         let outDir = URL(fileURLWithPath: args[flagIndex + 1], isDirectory: true)
+        // A render must not open the Accessibility guide on its own.
+        AccessibilityAccess.offersOnItsOwn = false
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         // `scripts/smoke-launch.sh` checks this line: a packaged app that
         // can't find its resource bundle renders with system fonts instead.
@@ -140,6 +142,37 @@ enum ScreenRenderer {
         let pairedModel = makePhoneModel()
         pairedModel.phoneSync._previewInject(invite: invite, paired: phoneFixtureDevices()[0])
         sized.append(("pair-sheet-paired", AnyView(PairPhoneSheet().environment(pairedModel)), CGSize(width: 430, height: 525)))
+        // Speaker names (ADR 0015): the Accessibility guide before asking,
+        // while waiting for the switch, and once it is on — plus the warning a
+        // call raises without it, with its way into the guide.
+        for (name, trusted, asked, waiting) in [
+            ("accessibility-guide", false, false, false),
+            ("accessibility-guide-waiting", false, true, true),
+            ("accessibility-guide-allowed", true, true, false),
+        ] {
+            let guideModel = makeIdleModel()
+            guideModel.accessibility._previewInject(trusted: trusted, asked: asked, waiting: waiting)
+            sized.append((name, AnyView(AccessibilityGuideSheet().environment(guideModel)), CGSize(width: 460, height: 440)))
+        }
+        let callWarningModel = makeActiveModel()
+        var callWarning = demoSnapshot(now: Date())
+        callWarning.warnings["call_names"] =
+            "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
+            + "Security → Accessibility, or turn off call names."
+        callWarningModel.session.ingest(message: .state(callWarning))
+        sized.append(
+            ("root-record-call-names-warning", AnyView(RootView().environment(callWarningModel)),
+             CGSize(width: 1080, height: 720)))
+
+        // Settings → Calendar (ADR 0016), before and after connecting.
+        let calendarIdle = makeConfigModel()
+        calendarIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: false)
+        sized.append(("settings-calendar-connect", AnyView(AppSettingsView().environment(calendarIdle)),
+                      CGSize(width: 520, height: 760)))
+        let calendarOn = makeConfigModel()
+        calendarOn.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        sized.append(("settings-calendar", AnyView(AppSettingsView().environment(calendarOn)),
+                      CGSize(width: 520, height: 1240)))
 
         let args = CommandLine.arguments
         let live = args.contains("--live")
@@ -384,6 +417,10 @@ enum ScreenRenderer {
                 chunkSeq: seq
             )
         }
+        let meetings = [
+            "2026-07-21/101210_8a3f2c19_003.md": "Mobile release sync",
+            "2026-07-21/093000_8a3f2c19_002.md": "Planeamento do trimestre",
+        ]
         let glances: [(String, String, Int, String, [String])] = [
             ("2026-07-21/101210_8a3f2c19_003.md", "So the decision is to ship the mobile build on Friday and keep the retention review for next week.", 840, "", ["microphone", "system"]),
             ("2026-07-21/093000_8a3f2c19_002.md", "Bom dia a todos, obrigado por entrarem na chamada. Hoje vamos rever o planeamento do trimestre.", 900, "", ["microphone", "system"]),
@@ -394,7 +431,7 @@ enum ScreenRenderer {
         for (path, text, seconds, origin, sources) in glances {
             TranscriptGlances.previewSeeds["/tmp/huske-preview/" + path] = TranscriptGlance(
                 excerpt: text, durationSeconds: seconds, audioSources: sources,
-                origin: origin.isEmpty ? nil : origin)
+                origin: origin.isEmpty ? nil : origin, meetingTitle: meetings[path])
         }
         model.transcripts._previewInject(
             root: URL(fileURLWithPath: "/tmp/huske-preview"),
@@ -517,7 +554,7 @@ enum ScreenRenderer {
                            "chunk_minutes": 15.0,
                            "input_device": "MacBook Pro Microphone",
                            "system_audio_backend": "auto", "echo_cancel": true,
-                           "echo_dedup": "drop",
+                           "echo_dedup": "drop", "call_names": true, "my_names": [],
                            "output_root": "\(NSHomeDirectory())/huske/transcripts",
                            "audio_root": "\(NSHomeDirectory())/huske/audio",
                            "keep_audio": false, "keep_audio_format": "opus",
@@ -526,11 +563,15 @@ enum ScreenRenderer {
                            "sync_enabled": true, "sync_provider": "git",
                            "sync_remote": "git@github.com:you/huske-transcripts.git",
                            "sync_branch": "main", "distill_enabled": false,
-                           "distill_model": "qwen3.5:0.8b", "menu_bar_enabled": true}}
+                           "distill_model": "qwen3.5:0.8b", "menu_bar_enabled": true,
+                           "calendar_metadata": "title",
+                           "calendar_snapshot_path": "\(NSHomeDirectory())/huske/calendar/events.json"}}
             """
         if let snapshot = try? ConfigBridge.parseShowJSON(json) {
             model.config._previewInject(snapshot: snapshot)
         }
+        // The Calls card asking for Accessibility, whatever the host Mac allows.
+        model.accessibility._previewInject(trusted: false, asked: false, waiting: false)
         // Two engines installed — the state that used to be invisible. Renders
         // the "Also installed, not in use" line so it stays under design review.
         model._previewInject(
@@ -815,6 +856,14 @@ enum ScreenRenderer {
             language: en
             incomplete: false
             huske_version: 0.15.0
+            meeting_title: Mobile release sync
+            meeting_id: 5C1A9E2B-demo
+            meeting_start: '2026-07-21T10:00:00-03:00'
+            meeting_end: '2026-07-21T10:30:00-03:00'
+            meeting_attendees:
+              - Marta Alves
+              - João Pires
+              - Rui Costa
             """
         let cleaned = front + """
 

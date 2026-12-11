@@ -30,6 +30,7 @@ struct HuskeApp: App {
                 .task {
                     delegate.model = model
                     delegate.openMainWindow = { openWindow(id: "main") }
+                    model.windowOpener = { openWindow(id: "main") }
                     await model.bootstrapFromWindow()
                 }
         }
@@ -75,12 +76,24 @@ struct HuskeApp: App {
         }
     }
 
-    /// One compact brand signature whose trailing rune reflects session state.
+    /// One compact brand signature whose trailing rune reflects session state,
+    /// plus — only when switched on in Settings — the next meeting's countdown.
     private var menuBarLabel: some View {
         let state = menuBarState
-        return Image(nsImage: .huskeMenuBarGlyph(for: state))
-            .accessibilityLabel(Text(state.accessibilityLabel))
-            .help(state.accessibilityLabel)
+        let countdown = model.calendar.countdownText
+        let label = [state.accessibilityLabel, countdown.map { "next meeting \($0)" }]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+        return Image(nsImage: .huskeMenuBarLabel(for: state, text: countdown))
+            .accessibilityLabel(Text(label))
+            .help(label)
+            .onAppear {
+                // The menu bar label exists from launch, window or not: a
+                // reminder clicked before any window opened can still show one.
+                if model.windowOpener == nil {
+                    model.windowOpener = { openWindow(id: "main") }
+                }
+            }
     }
 
     private var menuBarState: HuskeMenuBarState {
@@ -108,6 +121,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// closed at the last quit, Huske launches with no window — and start-up
     /// used to run only from that window's task, so nothing listened for the
     /// iPhone until someone opened it.
+    /// Reminder clicks are delivered to the notification center's delegate;
+    /// it must be in place before launch finishes, or the click that
+    /// launched Huske is lost.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            Self.launchModel?.calendar.notifier.becomeDelegate()
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             guard let model = Self.launchModel else { return }

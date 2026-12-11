@@ -27,8 +27,16 @@ public struct TranscriptMeta: Equatable, Sendable {
     /// Additive keys the contract allows (`origin`, `device`, `title`,
     /// `import_id` on imported recordings, …), scalar values only.
     public var extra: [String: String] = [:]
+    /// `meeting_attendees`: who was invited to the calendar meeting this
+    /// transcript belongs to (ADR 0016), when the engine was told to name them.
+    public var meetingAttendees: [String] = []
 
     public init() {}
+
+    /// The calendar meeting this transcript belongs to (ADR 0016).
+    public var meetingTitle: String? {
+        extra["meeting_title"].flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// `<provider>:<model>` when a language model cleaned this transcript up
     /// (`apple:apple-on-device`, `anthropic:claude-haiku-5-5`).
@@ -55,14 +63,18 @@ public struct TranscriptRun: Equatable, Sendable, Identifiable {
     public let time: String // "HH:MM:SS" head timestamp of the run
     public let source: Source
     public let text: String
+    /// Who said a system run, when the call app showed it:
+    /// `[09:30:00 · system · Ana Ruiz]` (ADR 0015).
+    public let speaker: String?
 
     public var id: Int { index }
 
-    public init(index: Int, time: String, source: Source, text: String) {
+    public init(index: Int, time: String, source: Source, text: String, speaker: String? = nil) {
         self.index = index
         self.time = time
         self.source = source
         self.text = text
+        self.speaker = speaker
     }
 }
 
@@ -168,6 +180,7 @@ public enum TranscriptParser {
             if line.hasPrefix("- "), let key = pendingListKey {
                 let item = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
                 if key == "audio_sources" { meta.audioSources.append(unquote(item)) }
+                if key == "meeting_attendees" { meta.meetingAttendees.append(unquote(item)) }
                 continue
             }
             guard let colon = line.firstIndex(of: ":") else { continue }
@@ -212,11 +225,15 @@ public enum TranscriptParser {
     }
 
     private static func unquote(_ value: String) -> String {
-        if value.count >= 2,
-           (value.hasPrefix("\"") && value.hasSuffix("\""))
-            || (value.hasPrefix("'") && value.hasSuffix("'"))
-        {
+        guard value.count >= 2 else { return value }
+        if value.hasPrefix("'") && value.hasSuffix("'") {
+            // YAML single quotes escape a quote by doubling it: 'O''Neil'.
+            return String(value.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
+        }
+        if value.hasPrefix("\"") && value.hasSuffix("\"") {
             return String(value.dropFirst().dropLast())
+                .replacingOccurrences(of: "\\\"", with: "\"")
+                .replacingOccurrences(of: "\\\\", with: "\\")
         }
         return value
     }
@@ -229,7 +246,7 @@ public enum TranscriptParser {
     static func parseBody(_ body: String) -> (heading: String?, runs: [TranscriptRun]) {
         var heading: String?
         var runs: [TranscriptRun] = []
-        var currentHead: (time: String, source: TranscriptRun.Source)?
+        var currentHead: (time: String, source: TranscriptRun.Source, speaker: String?)?
         var currentText: [String] = []
 
         func flush() {
@@ -238,7 +255,9 @@ public enum TranscriptParser {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
                     runs.append(
-                        TranscriptRun(index: runs.count, time: head.time, source: head.source, text: text))
+                        TranscriptRun(
+                            index: runs.count, time: head.time, source: head.source, text: text,
+                            speaker: head.speaker))
                 }
             }
             currentHead = nil
@@ -251,9 +270,9 @@ public enum TranscriptParser {
                 heading = String(line.dropFirst(2))
                 continue
             }
-            if let (time, source, rest) = parseRunHead(line) {
+            if let (time, source, rest, speaker) = parseRunHead(line) {
                 flush()
-                currentHead = (time, source)
+                currentHead = (time, source, speaker)
                 currentText = rest.isEmpty ? [] : [rest]
                 continue
             }
@@ -266,8 +285,9 @@ public enum TranscriptParser {
         return (heading, runs)
     }
 
-    /// `[09:30:00 · system] text` → ("09:30:00", .system, "text")
-    static func parseRunHead(_ line: String) -> (String, TranscriptRun.Source, String)? {
+    /// `[09:30:00 · system] text` → ("09:30:00", .system, "text", nil);
+    /// `[09:30:00 · system · Ana Ruiz] text` → ("09:30:00", .system, "text", "Ana Ruiz").
+    static func parseRunHead(_ line: String) -> (String, TranscriptRun.Source, String, String?)? {
         guard line.hasPrefix("["),
               let close = line.firstIndex(of: "]")
         else { return nil }
@@ -278,14 +298,23 @@ public enum TranscriptParser {
               parts.count >= 2
         else { return nil }
         let sourceRaw = parts.dropFirst().joined(separator: " · ")
-        let source: TranscriptRun.Source
+        var source: TranscriptRun.Source
+        var speaker: String?
         switch sourceRaw {
         case "mic": source = .mic
         case "system": source = .system
         case "mic · echo": source = .micEcho
         default: source = .unknown
         }
+        // a system run the call app named: "system · Ana Ruiz"
+        if source == .unknown, parts.count >= 3, parts[1] == "system" {
+            let name = parts.dropFirst(2).joined(separator: " · ").trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty {
+                source = .system
+                speaker = name
+            }
+        }
         let rest = String(line[line.index(after: close)...]).trimmingCharacters(in: .whitespaces)
-        return (String(time), source, rest)
+        return (String(time), source, rest, speaker)
     }
 }

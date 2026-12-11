@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import threading
 from collections.abc import Iterator
@@ -299,6 +300,49 @@ def _autostart_check() -> Check | None:
     return Check("autostart", True, detail)
 
 
+def _call_names_check(cfg: RuntimeConfig) -> Check | None:
+    """Speaker names from call windows (ADR 0015) — informational only.
+
+    Always ``ok=True``: names are an extra on top of a transcript that is
+    written either way. macOS answers the Accessibility question for the app
+    that started the process, so a doctor run from Terminal reports
+    Terminal's permission; the engine started by Huske.app gets Huske.app's.
+    """
+    if sys.platform != "darwin":
+        return None
+    if not cfg.call_names:
+        return Check("call names", True, "off (call_names = false)")
+    from huske.callnames.watcher import HELPER_ENV, find_helper
+
+    helper = find_helper()
+    if helper is None:
+        return Check(
+            "call names",
+            True,
+            "unavailable: the huske-callwatch helper ships with Huske.app "
+            f"(install it in Applications, or set {HELPER_ENV})",
+        )
+    try:
+        out = subprocess.run(
+            [str(helper), "status"], capture_output=True, text=True, timeout=5, check=False
+        ).stdout
+        answer = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        answer = {}
+    if not isinstance(answer, dict) or not answer:
+        return Check("call names", True, f"helper at {helper} did not answer")
+    if not answer.get("supported", True):
+        return Check("call names", True, "unavailable: needs macOS 14.2 or later")
+    if answer.get("trusted"):
+        return Check("call names", True, "ready (Google Meet, Microsoft Teams, Discord)")
+    return Check(
+        "call names",
+        True,
+        "needs Accessibility: allow Huske in System Settings → Privacy & Security → "
+        "Accessibility (the app that starts the engine is the one asked)",
+    )
+
+
 def run_doctor(
     config_path: Path | None = None,
     cli_overrides: dict[str, Any] | None = None,
@@ -508,6 +552,11 @@ def run_doctor(
     autostart_check = _autostart_check()
     if autostart_check is not None:
         checks.append(autostart_check)
+
+    # Speaker names from call windows (macOS-only, informational).
+    call_names_check = _call_names_check(cfg)
+    if call_names_check is not None:
+        checks.append(call_names_check)
 
     # LLM correction of ASR transcripts (optional subsystem).
     checks.extend(_distill_checks(cfg))
