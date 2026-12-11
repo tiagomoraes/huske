@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -584,6 +584,10 @@ def _calendar_snapshot(path: Path) -> Path:
     return path
 
 
+def _instant(value: object) -> datetime:
+    return value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+
+
 def test_imports_name_the_calendar_meeting(tmp_path: Path, engine: FakeEngine) -> None:
     snapshot = _calendar_snapshot(tmp_path / "calendar" / "events.json")
     cfg = make_cfg(tmp_path, calendar_snapshot_path=snapshot, calendar_metadata="attendees")
@@ -601,7 +605,11 @@ def test_imports_name_the_calendar_meeting(tmp_path: Path, engine: FakeEngine) -
         assert fm["title"] == "Reunião com a Ana"  # the import's own title is kept
         assert fm["meeting_title"] == "Weekly: produto"
         assert fm["meeting_id"] == "EVT:2026-11-19T17:00:00Z"
-        assert fm["meeting_start"] == "2026-11-19T14:00:00-03:00"
+        # The meeting's start instant, written in the transcript's own offset
+        # (whatever the machine's timezone is).
+        meeting_start = _instant(fm["meeting_start"])
+        assert meeting_start == datetime(2026, 11, 19, 17, 0, tzinfo=UTC)
+        assert meeting_start.utcoffset() == _instant(fm["start_time"]).utcoffset()
         assert fm["meeting_attendees"] == ["Ana Souza", "Bruno Lima"]
 
 
