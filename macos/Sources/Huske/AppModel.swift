@@ -139,6 +139,9 @@ final class AppModel {
     /// Receives recordings from paired iPhones (specs/002-phone-sync).
     let phoneSync = PhoneSyncCoordinator()
     let github = GitHubSyncController()
+    /// The Accessibility permission speaker names need (ADR 0015) and the
+    /// guide that walks someone through allowing it.
+    let accessibility = AccessibilityAccess()
     /// The Mac's calendars: menu bar agenda, meeting reminders, and the
     /// snapshot that names meetings in transcripts (ADR 0016).
     let calendar = CalendarController()

@@ -784,15 +784,20 @@ struct RunRow: View {
         }
     }
 
-    /// Who spoke, as a word in the margin: "you" for the microphone, "call"
-    /// for system audio. No chip.
+    /// Who spoke, as a word in the margin: "you" for the microphone, the
+    /// name the call app showed, or "remote" for other system audio. No chip.
     private var sourceBadge: some View {
         Text(label)
             .font(.brandSans(11, .medium))
             .foregroundStyle(color)
+            .lineLimit(2)
+            .multilineTextAlignment(.trailing)
+            .truncationMode(.tail)
+            .help(run.speaker ?? "")
     }
 
     private var label: String {
+        if let speaker = run.speaker { return speaker }
         switch run.source {
         case .mic: return "you"
         case .system: return "remote"

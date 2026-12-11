@@ -20,6 +20,8 @@ from huske.search.models import Run, TranscriptDoc
 
 _FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n?(.*)\Z", re.DOTALL)
 # ``[HH:MM:SS · source] text`` — the separator is U+00B7 surrounded by spaces.
+# The label may carry a second part: ``mic · echo`` (kept as the source, as it
+# always was) or a speaker's name, ``system · Ana Ruiz`` (ADR 0015).
 _RUN_RE = re.compile(
     r"^\[(?P<ts>\d{1,2}:\d{2}:\d{2})\s*·\s*(?P<src>[^\]]+)\]\s*(?P<text>.*)\Z",
     re.DOTALL,
@@ -33,6 +35,16 @@ class ParseError(ValueError):
 
 def _normalize_source(label: str) -> str:
     return _SOURCE_NORMALIZE.get(label.strip().lower(), label.strip())
+
+
+def _split_label(label: str) -> tuple[str, str | None]:
+    """``system · Ana Ruiz`` → (``system``, ``Ana Ruiz``); ``mic · echo`` stays whole."""
+    head, sep, rest = label.partition("·")
+    rest = rest.strip()
+    source = _normalize_source(head)
+    if not sep or not rest or (source == "mic" and rest.lower() == "echo"):
+        return _normalize_source(label), None
+    return source, rest
 
 
 def _run_datetime(base: datetime, hms: time) -> datetime:
@@ -115,11 +127,13 @@ def _parse_body(body: str, start_time: datetime) -> list[Run]:
             hms = datetime.strptime(rm.group("ts"), "%H:%M:%S").time()
         except ValueError:
             continue
+        source, speaker = _split_label(rm.group("src"))
         runs.append(
             Run(
                 start=_run_datetime(start_time, hms),
-                source=_normalize_source(rm.group("src")),
+                source=source,
                 text=text,
+                speaker=speaker,
             )
         )
     return runs

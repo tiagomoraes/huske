@@ -44,6 +44,10 @@ struct ConfigView: View {
                         }
                         chunkingCard
                         audioCard
+                        // engines that know speaker names (ADR 0015)
+                        if config.snapshot?.effective["call_names"] != nil {
+                            CallNamesCard()
+                        }
                         storageCard
                         if hasCleanupCLI {
                             TranscriptCleanupCard()

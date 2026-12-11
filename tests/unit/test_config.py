@@ -299,3 +299,18 @@ def test_distill_instructions_are_bounded() -> None:
     )
     with pytest.raises(ValueError):
         RuntimeConfig(distill_instructions="x" * 4001)
+
+
+def test_my_names_is_a_clean_list() -> None:
+    from huske.config import RuntimeConfig
+
+    assert RuntimeConfig().my_names == []
+    assert RuntimeConfig().call_names is True
+    assert RuntimeConfig(my_names="Alex  Morgan").my_names == ["Alex Morgan"]
+    assert RuntimeConfig(my_names=["Alex", " alex ", "", "Lex"]).my_names == ["Alex", "Lex"]
+    with pytest.raises(ValueError):
+        RuntimeConfig(my_names=["x" * 81])
+    with pytest.raises(ValueError):
+        RuntimeConfig(my_names=[f"Name {i}" for i in range(21)])
+    with pytest.raises(ValueError):
+        RuntimeConfig(my_names=[3])

@@ -391,6 +391,8 @@ const COMMON_CONFIG = [
   { key: "capture_sync", def: "true", desc: "Record mic and system audio from one Core Audio device, on one clock. Falls back to separate streams.", flag: "" },
   { key: "echo_dedup", def: "drop", desc: "Remove a leftover mic line that repeats a system line: drop, annotate, or off.", flag: "--echo-dedup" },
   { key: "asr_skip_silence", def: "true", desc: "Cut each channel’s silent stretches before transcribing; timestamps stay true. false transcribes whole files.", flag: "" },
+  { key: "call_names", def: "true", desc: "In Google Meet, Microsoft Teams and Discord calls, write the name the app shows for whoever is talking on the other side’s lines. Needs Huske.app and Accessibility.", flag: "" },
+  { key: "my_names", def: "[]", desc: "How call apps show you. Never given to the other side; your Mac’s full name always counts.", flag: "" },
   { key: "system_audio_backend", def: "auto", desc: "System audio: auto, tap, sck, or off (microphone only).", flag: "--system-audio-backend" },
   { key: "input_device", def: "system default", desc: "Microphone name, matched by substring.", flag: "--input-device" },
   { key: "output_root", def: "~/huske/transcripts", desc: "Where Markdown transcripts are written.", flag: "--output-root" },

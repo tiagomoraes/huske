@@ -14,6 +14,8 @@ _RUN = re.compile(
 )
 _DATE_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SOURCE = {"microphone": "mic", "mic": "mic", "system": "system"}
+# A label's second part: "mic · echo" stays the source, as it always was; any
+# other is the name a call app showed for the line ("system · Ana Ruiz").
 _MAX_TRANSCRIPT_BYTES = 8 * 1024 * 1024
 
 
@@ -26,6 +28,7 @@ class Run:
     start: datetime
     source: str
     text: str
+    speaker: str | None = None
 
 
 @dataclass(frozen=True)
@@ -139,7 +142,7 @@ def window_transcript(
             Passage(
                 ordinal=len(passages),
                 title=title,
-                text=" ".join(run.text for run in current),
+                text=" ".join(_said(run) for run in current),
                 start=start,
                 end=end,
                 sources=sources,
@@ -158,6 +161,20 @@ def window_transcript(
         words += count
     emit()
     return passages
+
+
+def _said(run: Run) -> str:
+    """A run's words, after the name of who said them when the call app showed it."""
+    return f"{run.speaker}: {run.text}" if run.speaker else run.text
+
+
+def _label(raw: str) -> tuple[str, str | None]:
+    head, sep, rest = raw.partition("·")
+    rest = rest.strip()
+    source = _SOURCE.get(head.strip().lower(), head.strip())
+    if not sep or not rest or (source == "mic" and rest.lower() == "echo"):
+        return _SOURCE.get(raw.strip().lower(), raw.strip()), None
+    return source, rest
 
 
 def _simple_frontmatter(text: str) -> dict[str, str]:
@@ -217,11 +234,13 @@ def _parse_runs(body: str, start: datetime) -> list[Run]:
             clock = datetime.strptime(match["clock"], "%H:%M:%S").time()
         except ValueError:
             continue
+        source, speaker = _label(match["source"])
         runs.append(
             Run(
                 start=_run_datetime(start, clock),
-                source=_SOURCE.get(match["source"].strip().lower(), match["source"].strip()),
+                source=source,
                 text=text,
+                speaker=speaker,
             )
         )
     return runs

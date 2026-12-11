@@ -27,6 +27,13 @@ by Huske itself (distillation); the raw ASR stays in `<name>.asr.txt`.
 **Source**:
 The audio origin: `mic` or `system`. Huske does not perform speaker diarization.
 
+**Call name** (a.k.a. **Speaker name**):
+The name a call app (Google Meet, Microsoft Teams, Discord) showed for whoever
+was talking, written on a `system` run as `[HH:MM:SS · system · Name]`. Read
+from the call window by Huske.app's `huske-callwatch` helper through macOS
+Accessibility (ADR 0015) — the app's own marks, not voice recognition. Not
+diarization: a run without a sure name stays plain `system`.
+
 **Model** and **Family**:
 A Family is one transcription runtime (Parakeet, Whisper) registered in
 `huske/transcribe/engines/`; it declares whether it pins the language and how

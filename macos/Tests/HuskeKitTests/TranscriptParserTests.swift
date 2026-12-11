@@ -79,6 +79,30 @@ final class TranscriptParserTests: XCTestCase {
         XCTAssertEqual(head?.2, "duplicated line")
     }
 
+    func testParsesANamedSystemRun() throws {
+        let head = TranscriptParser.parseRunHead("[09:30:01 · system · Ana Ruiz] vamos começar")
+        XCTAssertEqual(head?.1, .system)
+        XCTAssertEqual(head?.2, "vamos começar")
+        XCTAssertEqual(head?.3, "Ana Ruiz")
+        XCTAssertNil(TranscriptParser.parseRunHead("[09:30:01 · system] olá")?.3)
+        XCTAssertNil(TranscriptParser.parseRunHead("[09:30:01 · mic · echo] olá")?.3)
+
+        let text = """
+            ---
+            session_id: x
+            speakers:
+            - Ana Ruiz
+            ---
+
+            [09:30:01 · system · Ana Ruiz] vamos começar
+
+            [09:30:09 · system] outra voz
+            """
+        let doc = try XCTUnwrap(TranscriptParser.parse(text))
+        XCTAssertEqual(doc.runs.map(\.speaker), ["Ana Ruiz", nil])
+        XCTAssertEqual(doc.runs.map(\.source), [.system, .system])
+    }
+
     func testNoSpeechBodyHasNoRuns() throws {
         let text = """
             ---

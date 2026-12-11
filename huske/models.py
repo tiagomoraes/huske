@@ -35,10 +35,9 @@ class ChunkState(StrEnum):
 
 AudioSource = Literal["microphone", "system"]
 TranscriptSegment = dict[str, object]
-
-
-# A value an additive frontmatter key may carry (see Transcript).
+#: A value an additive frontmatter key may hold (see `Transcript.extra_frontmatter`).
 FrontmatterValue = str | int | float | bool | list[str]
+
 
 
 @dataclass(slots=True)
@@ -89,10 +88,12 @@ class Transcript:
     segments: list[TranscriptSegment] | None = None
     # Additive frontmatter keys rendered after the core ones, in insertion
     # order: `origin`, `device`, `title`, `import_id` on imported recordings
-    # (the engine inbox), and the `meeting_*` keys when a calendar snapshot
-    # names the meeting (ADR 0016). Without either this stays None, so the
-    # rendered output is unchanged. Lists hold strings only
-    # (`meeting_attendees`).
+    # (the engine inbox); `call_app`, `speakers`, `participants` on a live chunk
+    # recorded during a call the call window could be read from (huske/callnames,
+    # ADR 0015); and the `meeting_*` keys when a calendar snapshot names the
+    # meeting (ADR 0016). Without any of these this stays None, so the rendered
+    # output is unchanged. Lists hold strings only (`speakers`, `participants`,
+    # `meeting_attendees`).
     extra_frontmatter: dict[str, FrontmatterValue] | None = None
 
     @property

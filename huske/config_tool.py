@@ -30,6 +30,7 @@ _NORMALIZED_KEYS = frozenset(
         "language",
         "vocabulary",
         "vocabulary_replacements",
+        "my_names",
         "distill_endpoint",
         "distill_cloud_consent",
         "distill_instructions",

@@ -8,6 +8,19 @@ This project uses semantic versioning after the first public release.
 
 ### Added
 
+- **Who said it, in calls.** During a Google Meet (in Chrome, Arc, Brave, Edge
+  and other Chromium browsers), Microsoft Teams or Discord call, the other
+  side's lines carry the name the call app shows for whoever is talking:
+  `[09:30:08 · system · Ana Ruiz]`. A line is named only when the app marked
+  one person for most of it, or when the call has just one other person;
+  anything less certain stays `system`. Transcripts also list `call_app`,
+  `speakers` and `participants` in their frontmatter. Huske.app carries a new
+  helper, `huske-callwatch`, that reads the call window through Accessibility.
+  Nothing in the call app is clicked or changed, readings never touch disk,
+  and the log only gets counts. The app walks you through allowing
+  Accessibility the first time, and the warning a call raises without it has
+  an "Allow…" button; `call_names = false` turns it off and `my_names` lists
+  how apps show you. Ported from Yogurt's call names (MIT). See ADR 0015.
 - **Calendar in Huske.app** (ADR 0016). Settings → Calendar connects the
   calendars already on your Mac through EventKit (iCloud, Google, Exchange,
   anything in Internet Accounts, or an ICS link subscribed in Calendar). There

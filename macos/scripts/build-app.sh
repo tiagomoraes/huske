@@ -21,12 +21,17 @@
 # See docs/adr/0010-developer-id-signing-and-notarization.md. A secure
 # timestamp needs a real identity, so the ad-hoc path skips it.
 #
-# The app carries one helper executable, Contents/Helpers/huske-apple-llm
-# (ADR 0013): the engine runs it to reach Apple Intelligence. It is built from
+# The app carries helper executables for the engine. The first,
+# Contents/Helpers/huske-apple-llm (ADR 0013), reaches Apple Intelligence. It is built from
 # the same package in the same configuration and signed as nested code. Built
 # with an SDK older than Xcode 26 it can only answer "not_built"; that is a
 # warning by default and a failure with HUSKE_REQUIRE_APPLE_LLM=1 (releases and
 # the CI job that mirrors them set it — see macos/scripts/select-xcode.sh).
+#
+# A second helper, Contents/Helpers/huske-callwatch (ADR 0015), reads speaker
+# names from call windows (Google Meet, Microsoft Teams, Discord) through
+# Accessibility for the engine. Same package, same configuration, signed as
+# nested code the same way.
 #
 # Notarization is a separate step: macos/scripts/notarize-app.sh.
 set -euo pipefail
@@ -52,11 +57,14 @@ fi
 echo "==> swift build -c $CONFIG (version $VERSION)"
 swift build -c "$CONFIG" --product Huske
 swift build -c "$CONFIG" --product huske-apple-llm
+swift build -c "$CONFIG" --product huske-callwatch
 
 BIN=$(swift build -c "$CONFIG" --product Huske --show-bin-path)/Huske
 HELPER_BIN=$(swift build -c "$CONFIG" --product huske-apple-llm --show-bin-path)/huske-apple-llm
 APP=dist/Huske.app
 HELPER="$APP/Contents/Helpers/huske-apple-llm"
+CALLWATCH_BIN=$(swift build -c "$CONFIG" --product huske-callwatch --show-bin-path)/huske-callwatch
+CALLWATCH="$APP/Contents/Helpers/huske-callwatch"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 
@@ -104,6 +112,10 @@ else
     # has no Apple Intelligence) proves the framework was compiled in.
     echo "    $HELPER_STATUS"
 fi
+
+echo "==> helper: Contents/Helpers/huske-callwatch"
+cp "$CALLWATCH_BIN" "$CALLWATCH"
+"$CALLWATCH" --version >/dev/null
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -217,6 +229,9 @@ done < <(find "$APP/Contents" -depth -name '*.bundle' -type d -print0)
 echo "    nested: ${HELPER#"$APP"/}"
 codesign "${NESTED_ARGS[@]}" --identifier cloud.tiagomoraes.huske.apple-llm \
     --sign "$IDENTITY" "$HELPER"
+echo "    nested: ${CALLWATCH#"$APP"/}"
+codesign "${NESTED_ARGS[@]}" --identifier cloud.tiagomoraes.huske.callwatch \
+    --sign "$IDENTITY" "$CALLWATCH"
 
 codesign "${APP_ARGS[@]}" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"

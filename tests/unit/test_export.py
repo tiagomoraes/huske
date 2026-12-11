@@ -144,6 +144,17 @@ def test_render_labels_sources_as_speakers(corpus: Path) -> None:
     assert "**09:31 other:** and the pricing model stays flat" in md
 
 
+def test_render_uses_the_name_a_call_app_showed(corpus: Path) -> None:
+    transcript = corpus / "2026-07-27" / "093000_ab12_001.md"
+    transcript.write_text(
+        TRANSCRIPT_A.replace("[09:31:10 · system]", "[09:31:10 · system · Ana Ruiz]"),
+        encoding="utf-8",
+    )
+    md = render_day("2026-07-27", sorted((corpus / "2026-07-27").glob("*.md"))).markdown
+    assert "**09:31 Ana Ruiz:** and the pricing model stays flat" in md
+    assert "**09:30 me:** we agreed to ship on friday" in md
+
+
 def test_render_puts_statements_first(corpus: Path) -> None:
     transcript = corpus / "2026-07-27" / "093000_ab12_001.md"
     _add_sidecar(transcript, ["The release ships Friday.", "Pricing stays flat."])
