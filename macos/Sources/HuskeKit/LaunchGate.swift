@@ -27,6 +27,12 @@ public final class LaunchGate {
         }
     }
 
+    /// Waits for the launch run if it is still going; returns at once
+    /// otherwise (or if it never started).
+    public func waitForLaunch() async {
+        if let launch, !launchFinished { await launch.value }
+    }
+
     /// The main window appeared. Whichever of the two callers comes first
     /// starts the launch run; while it is in flight the window waits for it
     /// instead of running the work a second time.

@@ -54,7 +54,30 @@ it never re-implements recording or transcription logic (see
   transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
 - **Menu bar extra** — recording state at a glance with quick actions; the
-  window can be closed while recording continues.
+  window can be closed while recording continues. With a calendar connected it
+  also lists the meeting happening now (or next) and the rest of today, each
+  with **Join and Record**, **Join** and **Record**.
+- **Calendar** (Settings → Calendar, ADR 0016) — reads the calendars already on
+  this Mac through EventKit: iCloud, Google, Exchange, anything in System
+  Settings → Internet Accounts. There is no sign-in of Huske's own. Choose
+  which calendars count and whether only meetings with a call link do. A
+  calendar shared only as an ICS link works too: subscribe to it in Calendar
+  (File → New Calendar Subscription, location **On My Mac**, auto-refresh
+  every 5 minutes) and it shows up like any other.
+  - **Reminders**, 1–10 minutes before a meeting (3 by default), are
+    notifications with at most one button, so macOS shows it directly:
+    **Join and record** (or **Record** when there is no call link). Only a
+    button that says record starts a recording. Clicking the notification
+    itself joins the call, or opens Huske when there is no link. If Huske's
+    notifications are banners, which leave the screen after a few seconds,
+    Settings suggests the **Persistent** alert style.
+  - **Menu bar countdown** ("in 4m · Weekly sync"), off by default.
+  - **Meetings in transcripts.** The app writes a small snapshot of meetings
+    (titles and attendee names, never e-mail addresses or call links) to
+    `~/huske/calendar/events.json` (mode 0600). The engine names the overlapping
+    meeting in each transcript's frontmatter (`meeting_title`, and with
+    "Name and attendees", `meeting_attendees`). The transcript list and header
+    show it. Disconnecting deletes the snapshot.
 - **Recovery** — streams `huske recover` output for orphaned chunks after a
   crash.
 
@@ -226,6 +249,11 @@ screen/audio-capture permission prompts to **Huske.app** (the engine runs as
 its child). Approve both in System Settings → Privacy & Security the first
 time. Sessions started from a terminal keep their existing terminal-level
 grants.
+
+The calendar is asked for only when you press **Connect Calendar** (full
+access, Privacy & Security → Calendars), and notifications only when meeting
+reminders are first turned on. A `swift run` development build has no app
+bundle, so it can use neither: the Calendar settings say so.
 
 ## How it talks to the engine
 

@@ -150,6 +150,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>Huske records your microphone to transcribe your conversations locally on this Mac. Audio never leaves your machine.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Huske captures system audio (calls, videos) to transcribe both sides of a conversation locally on this Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Huske reads your calendars on this Mac to show upcoming meetings, remind you to record them, and name them in your transcripts.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Huske reads your calendars on this Mac to show upcoming meetings, remind you to record them, and name them in your transcripts.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Huske receives recordings from your iPhone over your local network.</string>
     <key>NSBonjourServices</key>

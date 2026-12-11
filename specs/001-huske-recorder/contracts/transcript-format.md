@@ -91,6 +91,10 @@ huske_version: 0.5.0
 | `device` | string, optional | Imported recordings only, when known: the recording device's name. |
 | `title` | string, optional | Imported recordings only, when given: the recording's title. |
 | `import_id` | string, optional | Imported recordings only: the engine-inbox item id the transcript came from. |
+| `meeting_title` | string, optional | The calendar meeting the transcript overlaps (ADR 0016), when Huske.app has a calendar connected and `calendar_metadata` is not `off`. |
+| `meeting_id` | string, optional | With `meeting_title`: a stable id for that meeting occurrence. Every chunk of one meeting carries the same value. |
+| `meeting_start`, `meeting_end` | ISO 8601 with offset, optional | With `meeting_title`: the meeting's scheduled window, in the transcript's timezone. |
+| `meeting_attendees` | list[string], optional | Only with `calendar_metadata = "attendees"`: invitees' display names, excluding the recording person. Never e-mail addresses. |
 | `postprocessed_by` | string, optional | Only on a transcript cleaned up by an LLM (`distill_enabled`): `<provider>:<model>`, e.g. `apple:apple-on-device`, `mlx:mlx-community/Qwen3.5-0.8B-4bit`, `anthropic:claude-haiku-5-5`. Absent means the body is the raw ASR output. |
 | `postprocessed_at` | string, optional | With `postprocessed_by`: ISO 8601 time of the cleanup. |
 | `raw_transcript` | string, optional | With `postprocessed_by`: filename of the sibling `<name>.asr.txt` holding the untouched ASR transcript (same format). Local only; never synced. |
@@ -107,7 +111,14 @@ The three call keys (`call_app`, `speakers`, `participants`) follow
 Teams or Discord call, with `call_names` on and Huske.app's helper allowed to
 read the call window (ADR 0015). Every other transcript is written without them.
 
-The four optional keys above them appear only on transcripts of **imported recordings**
+The `meeting_*` keys come from Huske.app's calendar snapshot
+(`specs/003-calendar/contracts/calendar-snapshot.md`): the worker matches the
+transcript's `start_time`–`end_time` against it when writing, so live chunks,
+recovered chunks and imported recordings all get them. They appear after
+`huske_version` and any import keys, and never replace a key already present
+(an import's own `title` stays). Values are always written on a single line.
+
+The four import keys (`origin`, `device`, `title`, `import_id`) appear only on transcripts of **imported recordings**
 (the engine inbox, `specs/002-phone-sync/contracts/inbox.md`), after
 `huske_version`; live-capture transcripts never carry them. An import is split
 into pieces of at most `chunk_minutes` at quiet points, so it produces one

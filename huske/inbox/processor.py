@@ -60,7 +60,7 @@ from huske.inbox.store import (
     session_id_for,
 )
 from huske.languages import normalize_language
-from huske.transcribe.worker import asr_job_fields
+from huske.transcribe.worker import asr_job_fields, calendar_job_fields
 
 JOB_ID_PREFIX = "inbox:"
 SCAN_INTERVAL_SECONDS = 5.0
@@ -904,6 +904,7 @@ class InboxProcessor:
             "whisper_idle_unload_seconds": cfg.whisper_idle_unload_seconds,
             "overwrite": True,
             "extra_frontmatter": extra,
+            **calendar_job_fields(cfg),
         }
 
     def _complete(self) -> None:

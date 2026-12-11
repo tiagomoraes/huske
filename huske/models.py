@@ -39,6 +39,7 @@ TranscriptSegment = dict[str, object]
 FrontmatterValue = str | int | float | bool | list[str]
 
 
+
 @dataclass(slots=True)
 class AudioChunk:
     chunk_seq: int
@@ -86,11 +87,13 @@ class Transcript:
     huske_version: str
     segments: list[TranscriptSegment] | None = None
     # Additive frontmatter keys rendered after the core ones, in insertion
-    # order. Imported recordings (the engine inbox) set `origin`, `device`,
-    # `title`, `import_id`; a live chunk recorded during a call the call
-    # window could be read from sets `call_app`, `speakers`, `participants`
-    # (huske/callnames, ADR 0015). Anything else leaves this None, so its
-    # rendered output is unchanged.
+    # order: `origin`, `device`, `title`, `import_id` on imported recordings
+    # (the engine inbox); `call_app`, `speakers`, `participants` on a live chunk
+    # recorded during a call the call window could be read from (huske/callnames,
+    # ADR 0015); and the `meeting_*` keys when a calendar snapshot names the
+    # meeting (ADR 0016). Without any of these this stays None, so the rendered
+    # output is unchanged. Lists hold strings only (`speakers`, `participants`,
+    # `meeting_attendees`).
     extra_frontmatter: dict[str, FrontmatterValue] | None = None
 
     @property

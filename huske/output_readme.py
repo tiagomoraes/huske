@@ -35,7 +35,11 @@ _FRONTMATTER = """## Frontmatter (authoritative metadata — prefer it over the 
   device's microphone heard.
 - `call_app`, `speakers`, `participants` — only on chunks recorded during a
   Google Meet, Microsoft Teams or Discord call Huske could read: the app, the
-  names given to `system` runs, and everyone else the call showed
+  names given to `system` runs, and everyone else the call showed.
+- `meeting_title`, `meeting_id`, `meeting_start`, `meeting_end` — the calendar
+  meeting this transcript overlaps, when a calendar is connected in Huske.app.
+  Every chunk of one meeting carries the same `meeting_id`. `meeting_attendees`
+  (a list of names, no e-mail addresses) is added only when the owner chose to.
 """
 
 _BODY = """## Reading the body

@@ -40,15 +40,17 @@ def render_transcript(t: Transcript) -> str:
         "incomplete": bool(t.incomplete),
         "huske_version": t.huske_version,
     }
-    # Additive keys (imported recordings only). Never shadow a core key, and
-    # drop empty values so an absent title/device leaves no `null` behind.
+    # Additive keys (imported recordings, meetings). Never shadow a core key,
+    # and drop empty values so an absent title/device leaves no `null` behind.
     for key, value in (t.extra_frontmatter or {}).items():
         if key in front or value is None or value == "" or value == []:
             continue
         front[key] = list(value) if isinstance(value, (list, tuple)) else value
     body = t.body.strip() if t.body and t.body.strip() else "_(no speech detected)_"
 
-    fm = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).rstrip("\n")
+    # One line per value: the app and the MCP service read this block with
+    # line-based parsers, and PyYAML would fold a long meeting title at 80.
+    fm = yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=1_000_000).rstrip("\n")
     return f"---\n{fm}\n---\n\n{_heading(t)}\n\n{body}\n"
 
 

@@ -336,4 +336,31 @@ final class CleanedTranscriptTests: XCTestCase {
             XCTAssertNil(TranscriptParser.rawSiblingURL(for: md, rawName: name), "accepted \(name)")
         }
     }
+
+    /// The engine's `meeting_*` keys (ADR 0016), as PyYAML writes them.
+    func testParsesMeetingKeys() throws {
+        let text = """
+            ---
+            session_id: 20261211T140500_abcd1234
+            chunk_seq: 1
+            start_time: 2026-12-11T14:05:00-03:00
+            audio_sources:
+            - microphone
+            - system
+            huske_version: 0.17.0
+            meeting_title: 'Weekly: produto & O''Neil'
+            meeting_id: EVT:2026-12-11T17:00:00Z
+            meeting_attendees:
+            - Ana Souza
+            - Bruno Lima
+            ---
+
+            [14:05:00 · system] Vamos lá.
+            """
+        let doc = try XCTUnwrap(TranscriptParser.parse(text))
+        XCTAssertEqual(doc.meta.meetingTitle, "Weekly: produto & O'Neil")
+        XCTAssertEqual(doc.meta.extra["meeting_id"], "EVT:2026-12-11T17:00:00Z")
+        XCTAssertEqual(doc.meta.meetingAttendees, ["Ana Souza", "Bruno Lima"])
+        XCTAssertEqual(doc.meta.audioSources, ["microphone", "system"])
+    }
 }
