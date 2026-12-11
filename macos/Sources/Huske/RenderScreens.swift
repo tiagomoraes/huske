@@ -141,6 +141,16 @@ enum ScreenRenderer {
         pairedModel.phoneSync._previewInject(invite: invite, paired: phoneFixtureDevices()[0])
         sized.append(("pair-sheet-paired", AnyView(PairPhoneSheet().environment(pairedModel)), CGSize(width: 430, height: 525)))
 
+        // Settings → Calendar (ADR 0015), before and after connecting.
+        let calendarIdle = makeConfigModel()
+        calendarIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: false)
+        sized.append(("settings-calendar-connect", AnyView(AppSettingsView().environment(calendarIdle)),
+                      CGSize(width: 520, height: 760)))
+        let calendarOn = makeConfigModel()
+        calendarOn.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        sized.append(("settings-calendar", AnyView(AppSettingsView().environment(calendarOn)),
+                      CGSize(width: 520, height: 1240)))
+
         let args = CommandLine.arguments
         let live = args.contains("--live")
         let only = args.firstIndex(of: "--only").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
@@ -384,6 +394,10 @@ enum ScreenRenderer {
                 chunkSeq: seq
             )
         }
+        let meetings = [
+            "2026-07-21/101210_8a3f2c19_003.md": "Mobile release sync",
+            "2026-07-21/093000_8a3f2c19_002.md": "Planeamento do trimestre",
+        ]
         let glances: [(String, String, Int, String, [String])] = [
             ("2026-07-21/101210_8a3f2c19_003.md", "So the decision is to ship the mobile build on Friday and keep the retention review for next week.", 840, "", ["microphone", "system"]),
             ("2026-07-21/093000_8a3f2c19_002.md", "Bom dia a todos, obrigado por entrarem na chamada. Hoje vamos rever o planeamento do trimestre.", 900, "", ["microphone", "system"]),
@@ -394,7 +408,7 @@ enum ScreenRenderer {
         for (path, text, seconds, origin, sources) in glances {
             TranscriptGlances.previewSeeds["/tmp/huske-preview/" + path] = TranscriptGlance(
                 excerpt: text, durationSeconds: seconds, audioSources: sources,
-                origin: origin.isEmpty ? nil : origin)
+                origin: origin.isEmpty ? nil : origin, meetingTitle: meetings[path])
         }
         model.transcripts._previewInject(
             root: URL(fileURLWithPath: "/tmp/huske-preview"),
@@ -526,7 +540,9 @@ enum ScreenRenderer {
                            "sync_enabled": true, "sync_provider": "git",
                            "sync_remote": "git@github.com:you/huske-transcripts.git",
                            "sync_branch": "main", "distill_enabled": false,
-                           "distill_model": "qwen3.5:0.8b", "menu_bar_enabled": true}}
+                           "distill_model": "qwen3.5:0.8b", "menu_bar_enabled": true,
+                           "calendar_metadata": "title",
+                           "calendar_snapshot_path": "\(NSHomeDirectory())/huske/calendar/events.json"}}
             """
         if let snapshot = try? ConfigBridge.parseShowJSON(json) {
             model.config._previewInject(snapshot: snapshot)
@@ -815,6 +831,14 @@ enum ScreenRenderer {
             language: en
             incomplete: false
             huske_version: 0.15.0
+            meeting_title: Mobile release sync
+            meeting_id: 5C1A9E2B-demo
+            meeting_start: '2026-07-21T10:00:00-03:00'
+            meeting_end: '2026-07-21T10:30:00-03:00'
+            meeting_attendees:
+              - Marta Alves
+              - João Pires
+              - Rui Costa
             """
         let cleaned = front + """
 

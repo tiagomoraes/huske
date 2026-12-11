@@ -74,4 +74,20 @@ final class LaunchGateTests: XCTestCase {
         XCTAssertEqual(work.runs, 3)
         XCTAssertEqual(work.maxInFlight, 1)
     }
+
+    /// A meeting reminder clicked while Huske launches waits for start-up
+    /// before deciding whether to start the engine.
+    func testWaitForLaunchWaitsForTheLaunchRunOnly() async {
+        let gate = LaunchGate()
+        await gate.waitForLaunch() // never started: returns at once
+
+        let work = Work()
+        gate.startAtLaunch { await work.run(seconds: 0.1) }
+        await gate.waitForLaunch()
+        XCTAssertEqual(work.runs, 1)
+        XCTAssertEqual(work.inFlight, 0, "waited for the launch run to finish")
+
+        await gate.waitForLaunch() // finished: returns at once, runs nothing
+        XCTAssertEqual(work.runs, 1)
+    }
 }

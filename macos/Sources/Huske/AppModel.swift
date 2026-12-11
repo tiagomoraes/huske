@@ -139,6 +139,13 @@ final class AppModel {
     /// Receives recordings from paired iPhones (specs/002-phone-sync).
     let phoneSync = PhoneSyncCoordinator()
     let github = GitHubSyncController()
+    /// The Mac's calendars: menu bar agenda, meeting reminders, and the
+    /// snapshot that names meetings in transcripts (ADR 0015).
+    let calendar = CalendarController()
+
+    /// Opens (or brings back) the main window. Set by the app scene, which
+    /// owns SwiftUI's `openWindow`.
+    @ObservationIgnored var windowOpener: (() -> Void)?
 
     // MARK: doctor
 
@@ -169,6 +176,7 @@ final class AppModel {
     init() {
         refreshBinary()
         phoneSync.attach(model: self)
+        calendar.attach(model: self)
     }
 
     // MARK: launch
@@ -197,6 +205,7 @@ final class AppModel {
             self.demo = demo
             demo.start()
             transcripts.setRoot(defaultTranscriptRoot())
+            calendar.start()
             return
         }
         if let binaryURL {
@@ -209,6 +218,10 @@ final class AppModel {
             }
         }
         syncTranscriptRoot()
+        // A calendar connected at an earlier launch comes back by itself; the
+        // engine config (just reloaded) says where its snapshot goes.
+        calendar.start()
+        calendar.engineConfigChanged()
         // Listen for paired iPhones whether or not anything is recording:
         // the menu bar app is resident, so a phone can sync any time.
         phoneSync.startIfEnabled()
@@ -327,6 +340,35 @@ final class AppModel {
     func startRecording() {
         guard let binaryURL else { return }
         session.startEngine(binary: binaryURL)
+    }
+
+    /// A meeting reminder or the menu asked Huske to record: start the
+    /// engine if it is idle, resume it if it is paused, otherwise leave it be.
+    /// Waits for start-up first — a reminder click can be what launched the
+    /// app, and start-up may itself attach to a running engine.
+    func ensureRecording() {
+        Task { @MainActor in
+            await launchGate.waitForLaunch()
+            if session.isBusy {
+                if session.snapshot?.paused == true { session.pauseResume() }
+                return
+            }
+            guard engineReady else {
+                // Nothing to record with yet: show why.
+                openMainWindow()
+                return
+            }
+            startRecording()
+        }
+    }
+
+    func openMainWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            windowOpener?()
+        }
     }
 
     // MARK: config → transcripts root
