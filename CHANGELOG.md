@@ -6,6 +6,8 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-11
+
 ### Added
 
 - **Who said it, in calls.** During a Google Meet (in Chrome, Arc, Brave, Edge
