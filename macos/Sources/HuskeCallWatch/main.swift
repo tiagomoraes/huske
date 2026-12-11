@@ -243,7 +243,13 @@ case "watch":
     // the engine closes stdin to stop the watch (and a crashed engine closes it too)
     Thread.detachNewThread {
         _ = FileHandle.standardInput.readDataToEndOfFile()
-        DispatchQueue.main.async { MainActor.assumeIsolated { watch.finish() } }
+        // Spelled out: `finish()` never returns, and Swift 6.2 (Xcode 26) can't
+        // choose between Void and Never for `assumeIsolated`'s result.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { () -> Void in
+                watch.finish()
+            }
+        }
     }
     watch.run()
 
