@@ -81,6 +81,24 @@ struct RootView: View {
             PairPhoneSheet()
                 .environment(model)
         }
+        .sheet(
+            isPresented: Binding(
+                get: { model.accessibility.guideVisible },
+                set: { model.accessibility.guideVisible = $0 })
+        ) {
+            AccessibilityGuideSheet()
+                .environment(model)
+        }
+        // Speaker names are on but macOS hasn't allowed them: open the guide
+        // once, the first time that is known (ADR 0015).
+        .onChange(of: wantsCallNamesAccess, initial: true) { _, wants in
+            if wants && !model.binaryMissing {
+                model.accessibility.offerIfNeeded(callNamesOn: true)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.accessibility.refresh()
+        }
         .onChange(of: model.session.snapshot?.recording) { _, recording in
             // Recording state at a glance from the Dock, matching the menu bar.
             NSApp.dockTile.badgeLabel = recording == true ? "REC" : nil
@@ -90,6 +108,15 @@ struct RootView: View {
                 NSApp.dockTile.badgeLabel = nil
             }
         }
+    }
+
+    /// The engine can name speakers, the person hasn't turned that off, and
+    /// macOS hasn't allowed the read — or a call already said so.
+    private var wantsCallNamesAccess: Bool {
+        guard !model.accessibility.trusted else { return false }
+        if model.session.snapshot?.warnings["call_names"] != nil { return true }
+        let config = model.config
+        return config.snapshot?.effective["call_names"] != nil && config.bool("call_names", default: true)
     }
 
     @ViewBuilder

@@ -139,6 +139,9 @@ final class AppModel {
     /// Receives recordings from paired iPhones (specs/002-phone-sync).
     let phoneSync = PhoneSyncCoordinator()
     let github = GitHubSyncController()
+    /// The Accessibility permission speaker names need (ADR 0015) and the
+    /// guide that walks someone through allowing it.
+    let accessibility = AccessibilityAccess()
 
     // MARK: doctor
 

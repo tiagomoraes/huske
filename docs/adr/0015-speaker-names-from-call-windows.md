@@ -96,9 +96,13 @@ named.
 ### Permission
 
 macOS asks for Accessibility on behalf of the app that started the process. The
-engine started by Huske.app runs the helper, so the permission is Huske.app's.
-Configuration → Calls shows it and opens the System Settings pane.
-`huske run` from a terminal uses the terminal's permission.
+engine started by Huske.app runs the helper, so the permission is Huske.app's,
+and the app can check it and ask for it itself. While names are on and the
+permission is missing, the app opens a guide once (never again on its own):
+asking puts Huske in the Accessibility list with its switch off, the app opens
+that pane, and it polls `AXIsProcessTrusted()` until the switch flips, since
+macOS has no callback for it. The call warning and Configuration → Calls lead
+back to the guide. `huske run` from a terminal uses the terminal's permission.
 
 The helper reports `not-trusted` only while a call app holds the mic. Someone
 who never allows it sees the warning during calls, not all day.

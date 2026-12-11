@@ -94,8 +94,11 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   listen for the words while transcribing (`parakeet_word_boost`; slower).
 - **Calls** (engines with `call_names`): "Name who's talking" in Google Meet,
   Microsoft Teams and Discord calls (ADR 0015), the Accessibility permission
-  it needs (with a button to the System Settings pane), and "Your names", how
-  call apps show you. The engine runs the bundled
+  it needs, and "Your names", how call apps show you. While names are on and
+  macOS hasn't allowed them, the app opens a short guide once: it puts Huske in
+  the Accessibility list, opens that pane, and ticks off each step as the
+  switch flips. The warning a call raises without it, and the Calls card, both
+  have an "Allow…" button back into the guide. The engine runs the bundled
   `Huske.app/Contents/Helpers/huske-callwatch`, announced as
   `HUSKE_CALLWATCH_HELPER`; macOS asks Huske for Accessibility because the app
   started the engine.

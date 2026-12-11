@@ -1,20 +1,15 @@
 import AppKit
-import ApplicationServices
 import HuskeKit
 import SwiftUI
 
 /// Speaker names from call windows (ADR 0015): the switch, the Accessibility
 /// permission it needs, and the person's own names. The engine does the work
 /// through `huske-callwatch`; macOS asks the app that started the engine, so
-/// the permission is Huske's, and this card can check it directly.
+/// the permission is Huske's (`AccessibilityAccess`), and the guide sheet
+/// walks someone through allowing it.
 struct CallNamesCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
-    @State private var trusted = AXIsProcessTrusted()
-
-    /// The Accessibility list in System Settings.
-    private static let settingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
 
     var body: some View {
         let config = model.config
@@ -44,32 +39,20 @@ struct CallNamesCard: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            trusted = AXIsProcessTrusted()
-        }
     }
 
     @ViewBuilder
     private var permission: some View {
-        if trusted {
+        if model.accessibility.trusted {
             FieldNote("Allowed.")
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Button("Allow in System Settings…") { askForPermission() }
+                Button("Allow…") { model.accessibility.showGuide() }
                     .buttonStyle(SecondaryButtonStyle())
                 FieldNote(
                     "Huske reads names from the call window. Nothing in the call app is clicked or changed.")
             }
             .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
-        }
-    }
-
-    private func askForPermission() {
-        // Asking puts Huske in the Accessibility list (and shows macOS's own
-        // prompt the first time); the pane is where the switch is.
-        trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-        if !trusted, let url = Self.settingsURL {
-            NSWorkspace.shared.open(url)
         }
     }
 

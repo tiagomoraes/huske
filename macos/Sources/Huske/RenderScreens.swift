@@ -23,6 +23,8 @@ enum ScreenRenderer {
               args.count > flagIndex + 1
         else { return false }
         let outDir = URL(fileURLWithPath: args[flagIndex + 1], isDirectory: true)
+        // A render must not open the Accessibility guide on its own.
+        AccessibilityAccess.offersOnItsOwn = false
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         // `scripts/smoke-launch.sh` checks this line: a packaged app that
         // can't find its resource bundle renders with system fonts instead.
@@ -140,6 +142,27 @@ enum ScreenRenderer {
         let pairedModel = makePhoneModel()
         pairedModel.phoneSync._previewInject(invite: invite, paired: phoneFixtureDevices()[0])
         sized.append(("pair-sheet-paired", AnyView(PairPhoneSheet().environment(pairedModel)), CGSize(width: 430, height: 525)))
+        // Speaker names (ADR 0015): the Accessibility guide before asking,
+        // while waiting for the switch, and once it is on — plus the warning a
+        // call raises without it, with its way into the guide.
+        for (name, trusted, asked, waiting) in [
+            ("accessibility-guide", false, false, false),
+            ("accessibility-guide-waiting", false, true, true),
+            ("accessibility-guide-allowed", true, true, false),
+        ] {
+            let guideModel = makeIdleModel()
+            guideModel.accessibility._previewInject(trusted: trusted, asked: asked, waiting: waiting)
+            sized.append((name, AnyView(AccessibilityGuideSheet().environment(guideModel)), CGSize(width: 460, height: 440)))
+        }
+        let callWarningModel = makeActiveModel()
+        var callWarning = demoSnapshot(now: Date())
+        callWarning.warnings["call_names"] =
+            "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
+            + "Security → Accessibility, or turn off call names."
+        callWarningModel.session.ingest(message: .state(callWarning))
+        sized.append(
+            ("root-record-call-names-warning", AnyView(RootView().environment(callWarningModel)),
+             CGSize(width: 1080, height: 720)))
 
         let args = CommandLine.arguments
         let live = args.contains("--live")
@@ -531,6 +554,8 @@ enum ScreenRenderer {
         if let snapshot = try? ConfigBridge.parseShowJSON(json) {
             model.config._previewInject(snapshot: snapshot)
         }
+        // The Calls card asking for Accessibility, whatever the host Mac allows.
+        model.accessibility._previewInject(trusted: false, asked: false, waiting: false)
         // Two engines installed — the state that used to be invisible. Renders
         // the "Also installed, not in use" line so it stays under design review.
         model._previewInject(

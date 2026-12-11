@@ -393,18 +393,31 @@ struct SessionClock: View {
 // MARK: - warnings
 
 struct WarningBanner: View {
+    @Environment(AppModel.self) private var model
     let warnings: [String: String]
+
+    /// The engine's words spell out the System Settings path for the CLI;
+    /// here the button next to them does it.
+    static let callNamesMessage = "Huske can't name who's talking in this call until macOS allows it."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(warnings.sorted(by: { $0.key < $1.key }), id: \.key) { _, message in
+            ForEach(warnings.sorted(by: { $0.key < $1.key }), id: \.key) { key, message in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.warn)
-                    Text(message)
+                    Text(key == "call_names" ? Self.callNamesMessage : message)
                         .font(.brandSans(12.5))
                         .foregroundStyle(Theme.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if key == "call_names" {
+                        Spacer(minLength: 8)
+                        // The engine can only describe the fix; the app can do it.
+                        Button("Allow…") { model.accessibility.showGuide() }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .help("Walk through allowing Huske under Accessibility")
+                    }
                 }
             }
         }
