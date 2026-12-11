@@ -41,6 +41,16 @@ final class HelperLocatorTests: XCTestCase {
         XCTAssertEqual(env["HUSKE_NO_UPDATE_CHECK"], "1")
     }
 
+    func testTheCallWatchHelperIsInjectedTheSameWay() {
+        let callWatch = URL(fileURLWithPath: "/Applications/Huske.app/Contents/Helpers/huske-callwatch")
+        let env = HelperLocator.childEnvironment(base: [:], helper: helper, callWatch: callWatch)
+        XCTAssertEqual(env["HUSKE_CALLWATCH_HELPER"], callWatch.path)
+        let kept = HelperLocator.childEnvironment(
+            base: ["HUSKE_CALLWATCH_HELPER": "/opt/dev/huske-callwatch"], helper: nil, callWatch: callWatch)
+        XCTAssertEqual(kept["HUSKE_CALLWATCH_HELPER"], "/opt/dev/huske-callwatch")
+        XCTAssertNil(HelperLocator.childEnvironment(base: [:], helper: helper)["HUSKE_CALLWATCH_HELPER"])
+    }
+
     func testHelperIsFoundInsideABundle() throws {
         let app = FileManager.default.temporaryDirectory
             .appendingPathComponent("huske-\(UUID().uuidString).app", isDirectory: true)

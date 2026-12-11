@@ -6,6 +6,21 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Added
+
+- **Who said it, in calls.** During a Google Meet (in Chrome, Arc, Brave, Edge
+  and other Chromium browsers), Microsoft Teams or Discord call, the other
+  side's lines carry the name the call app shows for whoever is talking:
+  `[09:30:08 · system · Ana Ruiz]`. A line is named only when the app marked
+  one person for most of it, or when the call has just one other person;
+  anything less certain stays `system`. Transcripts also list `call_app`,
+  `speakers` and `participants` in their frontmatter. Huske.app carries a new
+  helper, `huske-callwatch`, that reads the call window through Accessibility.
+  Nothing in the call app is clicked or changed, readings never touch disk,
+  and the log only gets counts. Turn it on in Configuration → Calls by allowing
+  Accessibility; `call_names = false` turns it off and `my_names` lists how
+  apps show you. Ported from Yogurt's call names (MIT). See ADR 0015.
+
 ## 0.16.1 - 2026-12-09
 
 ### Fixed

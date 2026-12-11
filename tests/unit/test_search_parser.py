@@ -70,3 +70,25 @@ def test_missing_frontmatter_raises(tmp_path: Path) -> None:
     except ParseError:
         return
     raise AssertionError("expected ParseError")
+
+
+def test_a_named_system_run_keeps_its_source_and_carries_the_name(tmp_path: Path) -> None:
+    segments = [
+        {"start": 0.0, "end": 2.0, "text": "Olá.", "source": "system", "speaker": "Ana Ruiz"},
+        {"start": 3.0, "end": 4.0, "text": "Oi.", "source": "microphone"},
+        {"start": 3.5, "end": 4.0, "text": "Olá", "source": "microphone", "echo": True},
+    ]
+    doc = parse_transcript(_write_transcript(tmp_path, segments))
+    assert [(r.source, r.speaker) for r in doc.runs] == [
+        ("system", "Ana Ruiz"),
+        ("mic", None),
+        ("mic · echo", None),
+    ]
+
+
+def test_body_from_runs_writes_the_name_back(tmp_path: Path) -> None:
+    from huske.distill.distiller import body_from_runs
+
+    segments = [{"start": 0.0, "end": 2.0, "text": "Olá.", "source": "system", "speaker": "Ana Ruiz"}]
+    doc = parse_transcript(_write_transcript(tmp_path, segments))
+    assert body_from_runs(doc.runs).endswith("· system · Ana Ruiz] Olá.")

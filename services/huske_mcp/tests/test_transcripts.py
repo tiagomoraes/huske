@@ -58,3 +58,26 @@ def test_scanner_does_not_follow_symlinked_day(tmp_path: Path) -> None:
         outside / "2026-07-30", target_is_directory=True
     )
     assert iter_transcript_paths(root) == []
+
+
+def test_a_named_line_keeps_its_source_and_puts_the_name_in_the_passage(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "transcripts"
+    path = write_transcript(root)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "[09:00:00 · system]", "[09:00:00 · system · Ana Ruiz]"
+        )
+        + "\n[09:02:00 · mic · echo] orçamento\n",
+        encoding="utf-8",
+    )
+    transcript = parse_transcript(path, root)
+    assert [(run.source, run.speaker) for run in transcript.runs] == [
+        ("system", "Ana Ruiz"),
+        ("mic", None),
+        ("mic · echo", None),
+    ]
+    passages = window_transcript(transcript)
+    assert passages[0].text.startswith("Ana Ruiz: Vamos revisar")
+    assert passages[0].sources == "system,mic,mic · echo"

@@ -94,10 +94,18 @@ huske_version: 0.5.0
 | `postprocessed_by` | string, optional | Only on a transcript cleaned up by an LLM (`distill_enabled`): `<provider>:<model>`, e.g. `apple:apple-on-device`, `mlx:mlx-community/Qwen3.5-0.8B-4bit`, `anthropic:claude-haiku-5-5`. Absent means the body is the raw ASR output. |
 | `postprocessed_at` | string, optional | With `postprocessed_by`: ISO 8601 time of the cleanup. |
 | `raw_transcript` | string, optional | With `postprocessed_by`: filename of the sibling `<name>.asr.txt` holding the untouched ASR transcript (same format). Local only; never synced. |
+| `call_app` | string, optional | Only when the chunk was recorded during a call Huske could read (ADR 0015): `meet`, `teams` or `discord`. |
+| `speakers` | list[string], optional | With `call_app`: the names given to `system` runs in this chunk, in the order first heard. Absent when no run was named. |
+| `participants` | list[string], optional | With `call_app`: everyone else the call app showed during the chunk, named on a run or not. Never includes the person recording. |
 
 The three `post…`/`raw_transcript` keys are written together, after every
 other key, and only by the optional LLM cleanup (ADR 0013); a re-run replaces
 them instead of adding more.
+
+The three call keys (`call_app`, `speakers`, `participants`) follow
+`huske_version` on live transcripts recorded during a Google Meet, Microsoft
+Teams or Discord call, with `call_names` on and Huske.app's helper allowed to
+read the call window (ADR 0015). Every other transcript is written without them.
 
 The four optional keys above them appear only on transcripts of **imported recordings**
 (the engine inbox, `specs/002-phone-sync/contracts/inbox.md`), after
@@ -143,6 +151,13 @@ the same filenames.
 > timeline — so every `[HH:MM:SS · source]` stamp and `segments` time still
 > refers to the recording, exactly as if the whole file had been transcribed.
 > A source with no speech produces no lines.
+>
+> **Speaker names (v0.17+, ADR 0015).** During a Google Meet, Microsoft Teams
+> or Discord call, a `system` run may carry the name the call app showed for
+> whoever was talking: `[09:30:08 · system · Ana Ruiz]`. A run gets a name only
+> when the app marked that one person for more than half of it, or when the call
+> has just one other person; anything less certain stays plain `system`. A
+> change of name starts a new run. Names never contain `[`, `]`, `·` or `|`.
 
 ### Body
 
@@ -163,6 +178,9 @@ the same filenames.
     cross-channel echo de-duplication runs in `annotate` mode, a mic run
     identified as speaker bleed of a system run is tagged `mic · echo`; in the
     default `drop` mode such runs are removed entirely and never appear.
+  - A `system` run the call app named carries the name as a third part:
+    `system · Ana Ruiz` (ADR 0015). Readers that know only `mic`/`system`
+    should take the part before the second ` · ` as the source.
 - Runs are formed from segments sorted ascending by start time; consecutive
   same-source segments are merged into one run. Concurrent segments from
   different sources appear back-to-back in source order, making overlapping

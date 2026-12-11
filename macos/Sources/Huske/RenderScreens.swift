@@ -517,7 +517,7 @@ enum ScreenRenderer {
                            "chunk_minutes": 15.0,
                            "input_device": "MacBook Pro Microphone",
                            "system_audio_backend": "auto", "echo_cancel": true,
-                           "echo_dedup": "drop",
+                           "echo_dedup": "drop", "call_names": true, "my_names": [],
                            "output_root": "\(NSHomeDirectory())/huske/transcripts",
                            "audio_root": "\(NSHomeDirectory())/huske/audio",
                            "keep_audio": false, "keep_audio_format": "opus",

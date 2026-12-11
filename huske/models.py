@@ -35,6 +35,8 @@ class ChunkState(StrEnum):
 
 AudioSource = Literal["microphone", "system"]
 TranscriptSegment = dict[str, object]
+#: A value an additive frontmatter key may hold (see `Transcript.extra_frontmatter`).
+FrontmatterValue = str | int | float | bool | list[str]
 
 
 @dataclass(slots=True)
@@ -84,10 +86,12 @@ class Transcript:
     huske_version: str
     segments: list[TranscriptSegment] | None = None
     # Additive frontmatter keys rendered after the core ones, in insertion
-    # order. Only imported recordings (the engine inbox) set them: `origin`,
-    # `device`, `title`, `import_id`. Live chunks leave this None, so their
+    # order. Imported recordings (the engine inbox) set `origin`, `device`,
+    # `title`, `import_id`; a live chunk recorded during a call the call
+    # window could be read from sets `call_app`, `speakers`, `participants`
+    # (huske/callnames, ADR 0015). Anything else leaves this None, so its
     # rendered output is unchanged.
-    extra_frontmatter: dict[str, str | int | float | bool] | None = None
+    extra_frontmatter: dict[str, FrontmatterValue] | None = None
 
     @property
     def date(self) -> str:

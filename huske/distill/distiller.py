@@ -233,6 +233,8 @@ def body_from_runs(runs: list[Run]) -> str:
             continue
         ts = run.start.strftime("%H:%M:%S")
         source = run.source or "mic"
+        if run.speaker:
+            source = f"{source} · {run.speaker}"
         blocks.append(f"[{ts} · {source}] {text}")
     return "\n\n".join(blocks)
 
@@ -314,7 +316,9 @@ def distill_transcript(
     for run, text in zip(doc.runs, result.texts, strict=True):
         end = run.end or doc.end_time
         sources = [run.source] if run.source else []
-        corrected_runs.append(Run(start=run.start, source=run.source, text=text, end=end))
+        corrected_runs.append(
+            Run(start=run.start, source=run.source, text=text, end=end, speaker=run.speaker)
+        )
         if text:
             statements.append(Statement(text=text, start=run.start, end=end, sources=sources))
 
