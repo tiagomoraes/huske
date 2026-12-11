@@ -775,7 +775,16 @@ const Privacy = () => (
 
 const RELEASES = [
   {
-    ver: "0.16.1", date: "2026-12-09", tag: "latest",
+    ver: "0.17.0", date: "2026-12-11", tag: "latest",
+    items: [
+      { kind: "added", text: <><strong>Names in calls.</strong> In Google Meet (Chrome and other Chromium browsers), Microsoft Teams and Discord, the other side’s lines carry the name the call app shows for whoever is talking: <code>[09:30:08 · system · Ana Ruiz]</code>. When it isn’t clear who spoke, the line stays <code>system</code>. Huske.app reads the call window through Accessibility and walks you through allowing it; nothing in the call is clicked, and nothing it reads is saved.</> },
+      { kind: "added", text: <><strong>Your calendar in the menu bar.</strong> Settings → Calendar uses the calendars already on your Mac (iCloud, Google, Exchange), with no sign-in of Huske’s own. The menu bar lists today’s meetings with Join and Record, and a reminder a few minutes before each one can join the call and start recording in one click.</> },
+      { kind: "added", text: <><strong>Transcripts know the meeting.</strong> Each transcript names the calendar meeting it overlaps (<code>meeting_title</code> and times, plus attendees if you opt in), and the MCP service makes it searchable. E-mail addresses and call links are never written.</> },
+      { kind: "changed", text: <>Long meeting titles stay on one line in a transcript’s frontmatter.</> },
+    ],
+  },
+  {
+    ver: "0.16.1", date: "2026-12-09",
     items: [
       { kind: "fixed", text: <><strong>Huske.app lines up again.</strong> Every switch sits on the right edge of its row, pop-up menus sit flush with the column they belong to, and explanations wrap at a reading width.</> },
       { kind: "fixed", text: <><strong>The dictionary box grows with your list</strong> and no longer shows an empty scroll bar.</> },
