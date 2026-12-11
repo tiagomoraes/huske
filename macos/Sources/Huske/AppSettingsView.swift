@@ -38,6 +38,8 @@ struct AppSettingsView: View {
                     .foregroundStyle(Theme.fgMuted)
             }
 
+            CalendarSettingsSection()
+
             Section("Engine") {
                 LabeledContent("In use") {
                     VStack(alignment: .trailing, spacing: 4) {

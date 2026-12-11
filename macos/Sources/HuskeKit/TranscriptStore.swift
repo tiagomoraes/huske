@@ -300,12 +300,18 @@ public struct TranscriptGlance: Equatable, Sendable {
     public let durationSeconds: Int
     public let audioSources: [String]
     public let origin: String?
+    /// The calendar meeting the transcript belongs to (ADR 0016).
+    public let meetingTitle: String?
 
-    public init(excerpt: String?, durationSeconds: Int, audioSources: [String], origin: String?) {
+    public init(
+        excerpt: String?, durationSeconds: Int, audioSources: [String], origin: String?,
+        meetingTitle: String? = nil
+    ) {
         self.excerpt = excerpt
         self.durationSeconds = durationSeconds
         self.audioSources = audioSources
         self.origin = origin
+        self.meetingTitle = meetingTitle
     }
 }
 
@@ -332,7 +338,8 @@ public actor TranscriptGlances {
             durationSeconds: Int(doc.meta.durationActualSeconds.rounded()) > 0
                 ? Int(doc.meta.durationActualSeconds.rounded()) : doc.meta.durationSeconds,
             audioSources: doc.meta.audioSources,
-            origin: doc.meta.extra["origin"])
+            origin: doc.meta.extra["origin"],
+            meetingTitle: doc.meta.meetingTitle)
         cache[url] = glance
         return glance
     }

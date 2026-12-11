@@ -129,6 +129,78 @@ final class PythonInteropTests: XCTestCase {
         XCTAssertNil(snapshot.string("sync_remote"))
     }
 
+    /// The calendar snapshot (specs/003-calendar/contracts/calendar-snapshot.md)
+    /// is written by the app and read by the engine. Encode it in Swift, have
+    /// the real `huske.meetings` match a transcript window against it, and
+    /// check the frontmatter it produces — and that `huske config show`
+    /// reports the keys the app looks for before writing anything.
+    func testCalendarSnapshotIsReadByTheEngine() throws {
+        guard let python = ProcessInfo.processInfo.environment["HUSKE_INTEROP_PYTHON"] else {
+            throw XCTSkip("set HUSKE_INTEROP_PYTHON to run the cross-language interop test")
+        }
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("huske-calendar-interop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        func run(_ arguments: [String]) throws -> (status: Int32, stdout: String) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: python)
+            process.arguments = arguments
+            var env = ProcessInfo.processInfo.environment
+            env["HUSKE_NO_UPDATE_CHECK"] = "1"
+            env["HOME"] = home.path
+            process.environment = env
+            let out = Pipe()
+            process.standardOutput = out
+            process.standardError = Pipe()
+            try process.run()
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+        }
+
+        let config = try ConfigBridge.parseShowJSON(
+            run(["-m", "huske", "config", "show", "--json", "--config", "/nonexistent.toml"]).stdout)
+        XCTAssertEqual(config.string("calendar_metadata"), "title")
+        XCTAssertEqual(
+            config.string("calendar_snapshot_path"), home.path + "/huske/calendar/events.json")
+
+        let start = Date(timeIntervalSince1970: 1_765_461_600) // 2025-12-11 14:00 UTC
+        let meeting = MeetingEvent(
+            id: "EVT:2025-12-11T14:00:00Z", title: "Weekly: produto & O'Neil",
+            start: start, end: start.addingTimeInterval(45 * 60),
+            joinURL: URL(string: "https://zoom.us/j/1?pwd=secret"),
+            attendees: [
+                MeetingAttendee(name: "Ana Souza", email: "ana@acme.com"),
+                MeetingAttendee(name: nil, email: "bruno.lima@acme.com"),
+            ])
+        let url = URL(fileURLWithPath: config.string("calendar_snapshot_path") ?? "")
+        try CalendarSnapshot.write(
+            CalendarSnapshot.encode(
+                meetings: [meeting], windowStart: start.addingTimeInterval(-86_400),
+                windowEnd: start.addingTimeInterval(86_400), generatedAt: start),
+            to: url)
+
+        let script = """
+            import json, sys
+            from datetime import datetime
+            from huske.meetings import meeting_frontmatter
+            start = datetime.fromisoformat("2025-12-11T11:05:00-03:00")
+            end = datetime.fromisoformat("2025-12-11T11:20:00-03:00")
+            print(json.dumps(meeting_frontmatter(sys.argv[1], "attendees", start, end)))
+            """
+        let result = try run(["-c", script, url.path])
+        XCTAssertEqual(result.status, 0)
+        let keys = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any])
+        XCTAssertEqual(keys["meeting_title"] as? String, "Weekly: produto & O'Neil")
+        XCTAssertEqual(keys["meeting_id"] as? String, "EVT:2025-12-11T14:00:00Z")
+        XCTAssertEqual(keys["meeting_start"] as? String, "2025-12-11T11:00:00-03:00")
+        XCTAssertEqual(keys["meeting_end"] as? String, "2025-12-11T11:45:00-03:00")
+        XCTAssertEqual(keys["meeting_attendees"] as? [String], ["Ana Souza", "bruno.lima"])
+    }
+
     /// Transcript cleanup is configured through `huske llm` and `huske
     /// languages`. Drive the real CLI — isolated from the developer's config,
     /// Keychain and installed Huske.app — and decode it with the app's bridge.

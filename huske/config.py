@@ -303,6 +303,22 @@ class RuntimeConfig(BaseModel):
     sync_root: Path = Field(default=Path.home() / "huske" / "sync")
     sync_push_timeout_seconds: float = Field(default=60.0, ge=5.0, le=600.0)
 
+    # --- Meetings from the calendar (ADR 0016) ------------------------------
+    # Huske.app reads the Mac's calendars (EventKit) and writes a small snapshot
+    # of meetings — titles and attendee names, never e-mails or call links —
+    # to `calendar_snapshot_path`. Each transcript whose time window overlaps a
+    # meeting gets `meeting_*` frontmatter keys:
+    #   off       : add nothing.
+    #   title     : meeting_title, meeting_id, meeting_start, meeting_end.
+    #   attendees : the above plus meeting_attendees (names only).
+    # Nothing is added until a calendar is connected in Huske.app, which is what
+    # writes the snapshot. These keys sync with the transcripts.
+    # Contract: specs/003-calendar/contracts/calendar-snapshot.md.
+    calendar_metadata: Literal["off", "title", "attendees"] = "title"
+    calendar_snapshot_path: Path = Field(
+        default=Path.home() / "huske" / "calendar" / "events.json"
+    )
+
     # --- LLM post-processing of transcripts (opt-in) -----------------------
     # See docs/adr/0005-llm-distillation.md and ADR 0013. When enabled, each
     # finished transcript is cleaned up by an LLM (ASR mishears, punctuation,
@@ -371,6 +387,7 @@ class RuntimeConfig(BaseModel):
         "inbox_root",
         "models_root",
         "sync_root",
+        "calendar_snapshot_path",
         mode="before",
     )
     @classmethod

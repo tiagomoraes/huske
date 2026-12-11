@@ -305,3 +305,67 @@ def test_job_model_reads_old_job_shapes() -> None:
         {"asr_engine": "parakeet", "config_model": "base",
          "parakeet_model": "mlx-community/parakeet-tdt-0.6b-v3"}
     ) == ("parakeet", "mlx-community/parakeet-tdt-0.6b-v3", "parakeet:tdt-0.6b-v3")
+
+
+def test_chunk_to_job_carries_calendar_settings(tmp_path: Path) -> None:
+    from huske.config import RuntimeConfig
+
+    snapshot = tmp_path / "events.json"
+    cfg = RuntimeConfig(calendar_metadata="attendees", calendar_snapshot_path=snapshot)
+    job = worker.chunk_to_job(_fake_chunk(tmp_path), cfg)
+
+    assert job["calendar_metadata"] == "attendees"
+    assert job["calendar_snapshot_path"] == str(snapshot)
+
+
+def test_calendar_settings_default_to_titles_from_the_app_snapshot() -> None:
+    from huske.config import RuntimeConfig
+
+    cfg = RuntimeConfig()
+    assert cfg.calendar_metadata == "title"
+    assert cfg.calendar_snapshot_path == Path.home() / "huske" / "calendar" / "events.json"
+
+
+def test_extra_frontmatter_keeps_string_lists_only() -> None:
+    clean = worker._extra_frontmatter(
+        {"title": "x", "meeting_attendees": ["Ana", "Bruno"], "bad": ["Ana", 3], "nested": {"a": 1}, 7: "x"}
+    )
+    assert clean == {"title": "x", "meeting_attendees": ["Ana", "Bruno"]}
+
+
+def test_job_frontmatter_never_overrides_job_keys(tmp_path: Path) -> None:
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    snapshot = tmp_path / "events.json"
+    snapshot.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "events": [
+                    {
+                        "id": "E",
+                        "title": "Weekly",
+                        "start": "2026-12-11T14:00:00Z",
+                        "end": "2026-12-11T15:00:00Z",
+                        "attendees": [],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    start = datetime(2026, 12, 11, 14, 10, tzinfo=UTC)
+    job = {
+        "extra_frontmatter": {"meeting_title": "Set by the job"},
+        "calendar_metadata": "title",
+        "calendar_snapshot_path": str(snapshot),
+    }
+    extra = worker._job_frontmatter(job, start, start + timedelta(minutes=5))
+    assert extra is not None
+    assert extra["meeting_title"] == "Set by the job"
+    assert extra["meeting_id"] == "E"
+
+    # A job from an older engine (no calendar fields) is unchanged.
+    assert worker._job_frontmatter({"extra_frontmatter": {"title": "t"}}, start, start) == {"title": "t"}
+    assert worker._job_frontmatter({}, start, start) is None
