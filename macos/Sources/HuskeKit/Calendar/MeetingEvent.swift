@@ -1,4 +1,4 @@
-// Value types for the calendar (ADR 0015). EventKit is read in
+// Value types for the calendar (ADR 0016). EventKit is read in
 // EventKitCalendarSource; everything downstream — the agenda, reminders, the
 // engine snapshot — works on these plain values so it can be tested without a
 // calendar database.

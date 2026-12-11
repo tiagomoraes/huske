@@ -90,7 +90,7 @@ class Transcript:
     # Additive frontmatter keys rendered after the core ones, in insertion
     # order: `origin`, `device`, `title`, `import_id` on imported recordings
     # (the engine inbox), and the `meeting_*` keys when a calendar snapshot
-    # names the meeting (ADR 0015). Without either this stays None, so the
+    # names the meeting (ADR 0016). Without either this stays None, so the
     # rendered output is unchanged. Lists hold strings only
     # (`meeting_attendees`).
     extra_frontmatter: dict[str, FrontmatterValue] | None = None

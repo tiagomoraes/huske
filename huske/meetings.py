@@ -8,7 +8,7 @@ wrong — no snapshot, a malformed one, an unknown version — the answer is
 "no meeting", never an error.
 
 Contract: ``specs/003-calendar/contracts/calendar-snapshot.md``.
-Decision: ``docs/adr/0015-calendar-via-eventkit.md``.
+Decision: ``docs/adr/0016-calendar-via-eventkit.md``.
 """
 
 from __future__ import annotations

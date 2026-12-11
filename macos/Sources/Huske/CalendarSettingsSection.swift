@@ -2,12 +2,13 @@ import HuskeKit
 import SwiftUI
 import UserNotifications
 
-/// Settings → Calendar (ADR 0015): connect the Mac's calendars, choose which
+/// Settings → Calendar (ADR 0016): connect the Mac's calendars, choose which
 /// count, meeting reminders, the menu bar countdown, and whether transcripts
 /// name their meeting.
 struct CalendarSettingsSection: View {
     @Environment(AppModel.self) private var model
     @State private var notifications: UNAuthorizationStatus?
+    @State private var alertStyle: UNAlertStyle?
     @State private var connecting = false
 
     var body: some View {
@@ -21,15 +22,23 @@ struct CalendarSettingsSection: View {
                 connect
             }
         }
-        .task {
-            calendar.recheckAccess()
-            await calendar.notifier.refreshAuthorization()
-            notifications = calendar.notifier.authorization
+        .task { await recheck() }
+        // Back from System Settings: pick up what changed there.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await recheck() }
         }
         if calendar.enabled && calendar.access.canRead {
             Section("Meetings") { meetingOptions }
             Section("Transcripts") { transcriptOptions }
         }
+    }
+
+    private func recheck() async {
+        let calendar = model.calendar
+        calendar.recheckAccess()
+        await calendar.notifier.refreshAuthorization()
+        notifications = calendar.notifier.authorization
+        alertStyle = calendar.notifier.alertStyle
     }
 
     // MARK: connect
@@ -58,8 +67,7 @@ struct CalendarSettingsSection: View {
                     connecting = true
                     Task {
                         await calendar.connect()
-                        await calendar.notifier.refreshAuthorization()
-                        notifications = calendar.notifier.authorization
+                        await recheck()
                         connecting = false
                     }
                 }
@@ -84,7 +92,7 @@ struct CalendarSettingsSection: View {
                 .controlSize(.small)
         }
         if calendar.calendars.isEmpty {
-            caption("No calendars on this Mac yet. Add an account in System Settings → Internet Accounts.")
+            caption("No calendars on this Mac yet.")
         } else {
             ForEach(groupedSources, id: \.self) { source in
                 VStack(alignment: .leading, spacing: 4) {
@@ -107,6 +115,13 @@ struct CalendarSettingsSection: View {
                 }
             }
         }
+        // There is no separate ICS link setting: a calendar subscribed in
+        // Calendar is an EventKit calendar like any other.
+        caption(
+            "Missing one? Add its account in Internet Accounts, or subscribe to its "
+                + "calendar link in Calendar → File → New Calendar Subscription.")
+        Button("Open Internet Accounts") { calendar.openInternetAccounts() }
+            .controlSize(.small)
         Toggle("Only meetings with a call link", isOn: $calendar.onlyWithCallLink)
         if let error = calendar.snapshotError {
             Text("Couldn't save the meetings for transcripts: \(error)")
@@ -147,21 +162,22 @@ struct CalendarSettingsSection: View {
                     Text(minutes == 1 ? "1 minute before" : "\(minutes) minutes before").tag(minutes)
                 }
             }
+            caption(
+                "Click a reminder to join the call. Only its Join and record button starts "
+                    + "recording.")
             if notifications == .denied {
                 Text("Notifications are off for Huske.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.err)
-                Button("Open Notification Settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .controlSize(.small)
-            } else {
+                Button("Open Notification Settings") { MeetingNotifier.openSettings() }
+                    .controlSize(.small)
+            } else if alertStyle == .banner {
+                // Banners vanish after a few seconds — easy to miss a meeting.
                 caption(
-                    "A notification with Join and record. Only a button that says record starts "
-                        + "recording. Set Huske's notifications to Alerts in System Settings to keep "
-                        + "them on screen until you answer.")
+                    "Reminders leave the screen after a few seconds. To keep them until you "
+                        + "answer, set Huske's alert style to Persistent (Alerts on macOS 14).")
+                Button("Open Notification Settings") { MeetingNotifier.openSettings() }
+                    .controlSize(.small)
             }
         }
         Toggle("Show the next meeting in the menu bar", isOn: $calendar.menuBarCountdown)

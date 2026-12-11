@@ -1,5 +1,5 @@
 // Where meetings come from. The app reads the Mac's calendars through
-// EventKit (ADR 0015) — every account in System Settings → Internet Accounts
+// EventKit (ADR 0016) — every account in System Settings → Internet Accounts
 // (iCloud, Google, Exchange, CalDAV), with no sign-in of Huske's own. Demo
 // mode, screen renders and tests use StaticCalendarSource instead.
 

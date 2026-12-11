@@ -294,7 +294,7 @@ def _job_frontmatter(
 ) -> dict[str, FrontmatterValue] | None:
     """The job's own additive keys plus the meeting the calendar names.
 
-    The meeting lookup (ADR 0015) never fails a transcript: any problem means
+    The meeting lookup (ADR 0016) never fails a transcript: any problem means
     no ``meeting_*`` keys. Keys the job already set win.
     """
     extra = _extra_frontmatter(job_data.get("extra_frontmatter")) or {}

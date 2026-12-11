@@ -46,7 +46,7 @@ class Transcript:
     end: datetime
     language: str
     runs: tuple[Run, ...]
-    # The calendar meeting the transcript belongs to (ADR 0015), when the
+    # The calendar meeting the transcript belongs to (ADR 0016), when the
     # recording Mac had a calendar connected.
     meeting_title: str | None = None
     meeting_attendees: tuple[str, ...] = ()

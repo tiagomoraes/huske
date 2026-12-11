@@ -300,7 +300,7 @@ public struct TranscriptGlance: Equatable, Sendable {
     public let durationSeconds: Int
     public let audioSources: [String]
     public let origin: String?
-    /// The calendar meeting the transcript belongs to (ADR 0015).
+    /// The calendar meeting the transcript belongs to (ADR 0016).
     public let meetingTitle: String?
 
     public init(

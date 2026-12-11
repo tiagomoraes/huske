@@ -3,7 +3,7 @@
 **Status**: v1
 **Writer**: Huske.app (`HuskeKit/Calendar/CalendarSnapshot.swift`)
 **Reader**: the engine's transcription worker (`huske/meetings.py`)
-**Decision**: [ADR 0015](../../../docs/adr/0015-calendar-via-eventkit.md)
+**Decision**: [ADR 0016](../../../docs/adr/0016-calendar-via-eventkit.md)
 
 The snapshot is how the engine learns which meeting a transcript belongs to,
 without ever touching EventKit itself. The app writes it. The engine only

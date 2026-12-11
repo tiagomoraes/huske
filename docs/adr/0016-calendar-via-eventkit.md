@@ -68,8 +68,9 @@ Huske differs from Yogurt in two ways:
    - Microsoft 365 would be a second flow, through Graph.
    - All of this goes against Huske's local-first stance. We revisit it only
      if people cannot add their work account to the Mac's Calendar.
-   - A private ICS link is the cheap fallback if that need appears. It is not
-     built now.
+   - A private ICS link needs nothing from Huske. Subscribed in Calendar
+     (File → New Calendar Subscription), it becomes an EventKit calendar like
+     any other, and Settings → Calendar says so.
 3. **The menu bar agenda.** `MenuBarContent` shows the next meeting, its
    countdown, and the rest of today's meetings:
    - "Join" opens the call link.
@@ -94,11 +95,16 @@ Huske differs from Yogurt in two ways:
      record".
    - **Only a button that says "record" starts a recording.** A plain click on
      the notification opens the call link, or Huske if there is no link.
+   - **One button at most.** macOS folds two or more actions into a menu that
+     appears only on hover, which would bury "Join and record". "Join" needs
+     no button, since a plain click already joins.
    - Before acting, the app re-reads the event. If it has moved or been
      cancelled, the app does nothing.
-   - A floating panel that stays until the meeting starts (Yogurt's choice,
-     because banners vanish after 5 s) is left for later, and only if banners
-     prove too easy to miss.
+   - Banners vanish after a few seconds, which is why Yogurt uses a floating
+     panel. When Huske's notifications are banners, Settings suggests the
+     Persistent alert style instead: same effect, the user's choice, no second
+     notification system. A panel comes back only if that proves too easy to
+     miss.
 5. **Meetings in transcript frontmatter (engine).**
    - The app writes a **calendar snapshot**: events from the past 7 days to
      the next 2 days, titles and attendee names only. It never contains
@@ -155,3 +161,17 @@ Huske differs from Yogurt in two ways:
   mic). Huske's engine already gates on speech, so starting it at the click
   is enough. Mic-based arming can come with the speaker-names work, which
   needs the same call-app detection.
+- **Starting and stopping by the calendar alone.** Starting when a slot begins,
+  with no click, would record people nobody asked, and would override a
+  deliberate pause. Stopping when it ends would cut meetings that overrun. The
+  engine already records only speech, so starting and stopping stay deliberate
+  acts.
+- **Reminders on the iPhone.** Local notifications do not dedupe across
+  devices, so every meeting would ring twice. In-person meetings already get a
+  "Record" reminder on the Mac. Revisit when the iPhone can tell the Mac is
+  not around.
+- **Attendees as speaker names.** The body labels sources (`mic`, `system`),
+  not people, and naming speakers is the job of the call-window work on
+  `feature/detect-speakers` (its own ADR). `meeting_attendees` is there for it
+  to use. Guessing "the one other attendee is `system`" in a 1:1 would write
+  wrong names into synced transcripts whenever anything else plays.

@@ -1,4 +1,4 @@
-// Plans the "your meeting starts soon" notifications (ADR 0015). Pure: the app
+// Plans the "your meeting starts soon" notifications (ADR 0016). Pure: the app
 // hands it the meetings, the time and whether Huske is recording, and gets
 // back the exact set of reminders that should be pending. MeetingNotifier
 // makes the notification center match that set.
@@ -37,8 +37,12 @@ public enum ReminderAction: String, Sendable, CaseIterable {
 }
 
 /// Notification categories: which buttons a reminder shows.
+///
+/// One button at most. macOS folds two or more into a menu that only shows on
+/// hover, which would hide "Join and record" behind a click. "Join" alone needs
+/// no button: a plain click on a reminder with a call link already joins.
 public enum ReminderCategory: String, Sendable, CaseIterable {
-    /// A call link, Huske not recording: Join and record · Join.
+    /// A call link, Huske not recording: Join and record.
     case linkIdle = "huske.meeting.link.idle"
     /// A call link, Huske recording: Join.
     case linkRecording = "huske.meeting.link.recording"
@@ -49,7 +53,7 @@ public enum ReminderCategory: String, Sendable, CaseIterable {
 
     public var actions: [ReminderAction] {
         switch self {
-        case .linkIdle: return [.joinAndRecord, .join]
+        case .linkIdle: return [.joinAndRecord]
         case .linkRecording: return [.join]
         case .noLinkIdle: return [.record]
         case .noLinkRecording: return []

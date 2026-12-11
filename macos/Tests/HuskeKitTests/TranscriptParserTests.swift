@@ -313,7 +313,7 @@ final class CleanedTranscriptTests: XCTestCase {
         }
     }
 
-    /// The engine's `meeting_*` keys (ADR 0015), as PyYAML writes them.
+    /// The engine's `meeting_*` keys (ADR 0016), as PyYAML writes them.
     func testParsesMeetingKeys() throws {
         let text = """
             ---

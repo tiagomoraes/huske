@@ -555,7 +555,7 @@ def test_done_item_with_leftover_audio_is_cleaned_on_prune(tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Meetings from the calendar snapshot (ADR 0015)
+# Meetings from the calendar snapshot (ADR 0016)
 # ---------------------------------------------------------------------------
 
 

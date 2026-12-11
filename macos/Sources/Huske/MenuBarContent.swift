@@ -57,7 +57,7 @@ struct MenuBarContent: View {
         }
     }
 
-    // MARK: agenda (ADR 0015)
+    // MARK: agenda (ADR 0016)
 
     /// The meeting happening now (or next), then the rest of today. Hidden
     /// until a calendar is connected.

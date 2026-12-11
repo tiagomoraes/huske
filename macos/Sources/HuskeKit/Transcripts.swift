@@ -28,12 +28,12 @@ public struct TranscriptMeta: Equatable, Sendable {
     /// `import_id` on imported recordings, …), scalar values only.
     public var extra: [String: String] = [:]
     /// `meeting_attendees`: who was invited to the calendar meeting this
-    /// transcript belongs to (ADR 0015), when the engine was told to name them.
+    /// transcript belongs to (ADR 0016), when the engine was told to name them.
     public var meetingAttendees: [String] = []
 
     public init() {}
 
-    /// The calendar meeting this transcript belongs to (ADR 0015).
+    /// The calendar meeting this transcript belongs to (ADR 0016).
     public var meetingTitle: String? {
         extra["meeting_title"].flatMap { $0.isEmpty ? nil : $0 }
     }

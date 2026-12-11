@@ -1,4 +1,4 @@
-// Meeting reminders as user notifications (ADR 0015). The planner in HuskeKit
+// Meeting reminders as user notifications (ADR 0016). The planner in HuskeKit
 // decides which reminders should exist; this makes the notification center
 // match: add or replace what is planned, remove what no longer is, never show
 // the same reminder twice, and clear delivered ones 10 minutes after their
@@ -20,6 +20,9 @@ final class MeetingNotifier: NSObject {
     var onAction: ((ReminderAction?, ReminderTarget) -> Void)?
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
+    /// Banners leave the screen after a few seconds; alerts stay until
+    /// answered. Settings suggests the latter when reminders are banners.
+    private(set) var alertStyle: UNAlertStyle = .none
     /// Reminders shown at once because their meeting was found inside the
     /// lead window: never shown again, even before the center reports them
     /// delivered.
@@ -72,13 +75,22 @@ final class MeetingNotifier: NSObject {
         if settings.authorizationStatus == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
         }
-        authorization = await center.notificationSettings().authorizationStatus
+        await refreshAuthorization()
         return authorization
     }
 
     func refreshAuthorization() async {
         guard let center else { return }
-        authorization = await center.notificationSettings().authorizationStatus
+        let settings = await center.notificationSettings()
+        authorization = settings.authorizationStatus
+        alertStyle = settings.alertStyle
+    }
+
+    /// System Settings → Notifications, on Huske's page when macOS can.
+    static func openSettings() {
+        var link = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+        if let id = Bundle.main.bundleIdentifier { link += "?id=\(id)" }
+        if let url = URL(string: link) { NSWorkspace.shared.open(url) }
     }
 
     /// Make pending and delivered meeting reminders match `plan`.

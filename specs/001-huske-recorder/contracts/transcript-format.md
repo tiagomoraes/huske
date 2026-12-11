@@ -91,7 +91,7 @@ huske_version: 0.5.0
 | `device` | string, optional | Imported recordings only, when known: the recording device's name. |
 | `title` | string, optional | Imported recordings only, when given: the recording's title. |
 | `import_id` | string, optional | Imported recordings only: the engine-inbox item id the transcript came from. |
-| `meeting_title` | string, optional | The calendar meeting the transcript overlaps (ADR 0015), when Huske.app has a calendar connected and `calendar_metadata` is not `off`. |
+| `meeting_title` | string, optional | The calendar meeting the transcript overlaps (ADR 0016), when Huske.app has a calendar connected and `calendar_metadata` is not `off`. |
 | `meeting_id` | string, optional | With `meeting_title`: a stable id for that meeting occurrence. Every chunk of one meeting carries the same value. |
 | `meeting_start`, `meeting_end` | ISO 8601 with offset, optional | With `meeting_title`: the meeting's scheduled window, in the transcript's timezone. |
 | `meeting_attendees` | list[string], optional | Only with `calendar_metadata = "attendees"`: invitees' display names, excluding the recording person. Never e-mail addresses. |

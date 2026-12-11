@@ -1,7 +1,7 @@
 # Implementation Plan: Calendar — meeting agenda, reminders, and meeting names in transcripts
 
 **Branch**: `feature/connect-calendar` | **Date**: 2026-12-11
-**Decision**: [ADR 0015](../../docs/adr/0015-calendar-via-eventkit.md)
+**Decision**: [ADR 0016](../../docs/adr/0016-calendar-via-eventkit.md)
 **Contracts**: [calendar-snapshot.md](contracts/calendar-snapshot.md),
 [transcript-format.md](../001-huske-recorder/contracts/transcript-format.md)
 (`meeting_*` keys)
@@ -9,7 +9,7 @@
 **Status**: Phases 0–3 are implemented on this branch, with tests (Swift unit
 tests, Python unit tests, and a Swift↔Python snapshot contract test in
 `PythonInteropTests`). The manual Phase 0 spike on a notarized build is still
-open, and so is "Later".
+open. The "later" list is decided below.
 
 ## Summary
 
@@ -48,7 +48,7 @@ engine.
 
 ### Phase 0 — Decision and platform plumbing
 
-- [x] ADR 0015, this plan, the snapshot contract.
+- [x] ADR 0016, this plan, the snapshot contract.
 - [x] `Huske.entitlements`: `com.apple.security.personal-information.calendars`.
 - [x] `build-app.sh` Info.plist: `NSCalendarsFullAccessUsageDescription`,
       `NSCalendarsUsageDescription`.
@@ -153,16 +153,24 @@ engine.
 - Docs: `transcript-format.md`, `CONTEXT.md`, `docs/macos-app.md`, `README.md`,
   `CHANGELOG.md`.
 
-### Later (not in this branch)
+### After Phase 3: the "later" list, decided
 
-- A floating reminder panel that stays until the meeting starts, if banners
-  prove too easy to miss.
-- Auto-start at the meeting start, and auto-stop after the end if the
-  calendar started the recording.
-- A private ICS link fallback, for work accounts that cannot be added to the
-  Mac.
-- Meeting reminders on the iPhone app, for in-person meetings.
-- Attendee names as hints for speaker naming (`feature/detect-speakers`).
+- **Floating reminder panel → not built.**
+  - Reminders show their one button directly. macOS folds two or more into a
+    hover-only menu, so "Join" was dropped; a plain click already joins.
+  - When Huske's notifications are banners, Settings suggests the Persistent
+    alert style and links to it.
+  - Build a panel only if reminders still get missed with Persistent.
+- **Auto-start / auto-stop by the calendar → rejected** (ADR 0016). A click
+  starts recording, and the speech gate does the rest.
+- **ICS link fallback → nothing to build.** A calendar subscribed in Calendar
+  (File → New Calendar Subscription) is read through EventKit like any other.
+  Settings → Calendar says so, next to an Internet Accounts button.
+- **iPhone reminders → deferred.** Both devices would ring, and in-person
+  meetings already get a "Record" reminder on the Mac.
+- **Attendees as speaker names → `feature/detect-speakers`.** It can read
+  `meeting_attendees`. A 1:1 guess here would write wrong names into synced
+  transcripts.
 
 ## Testing
 

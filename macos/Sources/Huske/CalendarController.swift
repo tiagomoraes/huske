@@ -1,4 +1,4 @@
-// The calendar in Huske.app (ADR 0015): connects to the Mac's calendars,
+// The calendar in Huske.app (ADR 0016): connects to the Mac's calendars,
 // keeps the meetings of the current window, and feeds three things from them —
 // the menu bar agenda, the meeting reminders (MeetingNotifier) and the
 // snapshot the engine reads to name meetings in transcripts.
@@ -208,6 +208,11 @@ final class CalendarController {
         if let url = URL(string: link) { NSWorkspace.shared.open(url) }
     }
 
+    func openInternetAccounts() {
+        let link = "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension"
+        if let url = URL(string: link) { NSWorkspace.shared.open(url) }
+    }
+
     private func setEnabled(_ value: Bool) {
         enabled = value
         UserDefaults.standard.set(value, forKey: Self.enabledKey)
@@ -340,7 +345,7 @@ final class CalendarController {
     // MARK: engine snapshot
 
     /// Where the engine reads the snapshot — only known when the engine's
-    /// config has the key, i.e. the engine can read it (ADR 0015).
+    /// config has the key, i.e. the engine can read it (ADR 0016).
     private func snapshotURL() -> URL? {
         guard let path = model?.config.snapshot?.string("calendar_snapshot_path"), !path.isEmpty
         else { return nil }

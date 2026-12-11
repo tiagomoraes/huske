@@ -1,7 +1,7 @@
 // Which calendar events are meetings worth showing, reminding about, and
 // naming in transcripts — pure functions over MeetingEvent values.
 //
-// The rules follow Yogurt's (ADR 0015): an all-day event is not a meeting, a
+// The rules follow Yogurt's (ADR 0016): an all-day event is not a meeting, a
 // meeting you declined is not yours, and an event needs another person or a
 // call link to be a conversation (a solo "Focus time" block is neither).
 

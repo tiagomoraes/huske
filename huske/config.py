@@ -303,7 +303,7 @@ class RuntimeConfig(BaseModel):
     sync_root: Path = Field(default=Path.home() / "huske" / "sync")
     sync_push_timeout_seconds: float = Field(default=60.0, ge=5.0, le=600.0)
 
-    # --- Meetings from the calendar (ADR 0015) ------------------------------
+    # --- Meetings from the calendar (ADR 0016) ------------------------------
     # Huske.app reads the Mac's calendars (EventKit) and writes a small snapshot
     # of meetings — titles and attendee names, never e-mails or call links —
     # to `calendar_snapshot_path`. Each transcript whose time window overlaps a

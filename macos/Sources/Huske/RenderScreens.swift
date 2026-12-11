@@ -141,7 +141,7 @@ enum ScreenRenderer {
         pairedModel.phoneSync._previewInject(invite: invite, paired: phoneFixtureDevices()[0])
         sized.append(("pair-sheet-paired", AnyView(PairPhoneSheet().environment(pairedModel)), CGSize(width: 430, height: 525)))
 
-        // Settings → Calendar (ADR 0015), before and after connecting.
+        // Settings → Calendar (ADR 0016), before and after connecting.
         let calendarIdle = makeConfigModel()
         calendarIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: false)
         sized.append(("settings-calendar-connect", AnyView(AppSettingsView().environment(calendarIdle)),

@@ -54,7 +54,7 @@ calendars (EventKit) and handed to the engine as the **calendar snapshot**
 `meeting_*` frontmatter (`calendar_metadata`: `off`, `title`, `attendees`).
 Huske.app also shows the next Meeting in the menu bar and sends a **reminder**
 before it starts. A Meeting is not a RecordingSession: one session can span
-several meetings, and one meeting several Chunks (ADR 0015).
+several meetings, and one meeting several Chunks (ADR 0016).
 
 ## Publication and replication
 

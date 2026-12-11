@@ -3,7 +3,7 @@ import XCTest
 
 @testable import HuskeKit
 
-// The calendar's pure logic (ADR 0015): call links, which events are
+// The calendar's pure logic (ADR 0016): call links, which events are
 // meetings, the reminder plan, and the snapshot the engine reads.
 
 private let t0 = Date(timeIntervalSince1970: 1_765_461_600) // 2025-12-11 14:00:00 UTC
@@ -222,8 +222,15 @@ final class MeetingReminderPlannerTests: XCTestCase {
         let paused = plan([withLink, inPerson], recording: .paused)
         XCTAssertEqual(paused.map(\.category), [.linkIdle, .noLinkIdle])
         XCTAssertTrue(paused[0].body.hasSuffix("Huske is paused"))
-        XCTAssertEqual(ReminderCategory.linkIdle.actions, [.joinAndRecord, .join])
+        XCTAssertEqual(ReminderCategory.linkIdle.actions, [.joinAndRecord])
         XCTAssertEqual(ReminderCategory.noLinkIdle.actions, [.record])
+    }
+
+    func testEveryReminderShowsItsButtonDirectly() {
+        // macOS folds two or more actions into a hover-only menu.
+        for category in ReminderCategory.allCases {
+            XCTAssertLessThanOrEqual(category.actions.count, 1, category.rawValue)
+        }
     }
 
     func testOnlyRecordingActionsRecord() {

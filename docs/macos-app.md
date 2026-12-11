@@ -57,14 +57,20 @@ it never re-implements recording or transcription logic (see
   window can be closed while recording continues. With a calendar connected it
   also lists the meeting happening now (or next) and the rest of today, each
   with **Join and Record**, **Join** and **Record**.
-- **Calendar** (Settings → Calendar, ADR 0015) — reads the calendars already on
+- **Calendar** (Settings → Calendar, ADR 0016) — reads the calendars already on
   this Mac through EventKit: iCloud, Google, Exchange, anything in System
   Settings → Internet Accounts. There is no sign-in of Huske's own. Choose
-  which calendars count and whether only meetings with a call link do.
+  which calendars count and whether only meetings with a call link do. A
+  calendar shared only as an ICS link works too: subscribe to it in Calendar
+  (File → New Calendar Subscription, location **On My Mac**, auto-refresh
+  every 5 minutes) and it shows up like any other.
   - **Reminders**, 1–10 minutes before a meeting (3 by default), are
-    notifications whose buttons say what will happen: **Join and record**,
-    **Join**, **Record**. Only a button that says record starts a recording.
-    Clicking the notification itself opens the call link.
+    notifications with at most one button, so macOS shows it directly:
+    **Join and record** (or **Record** when there is no call link). Only a
+    button that says record starts a recording. Clicking the notification
+    itself joins the call, or opens Huske when there is no link. If Huske's
+    notifications are banners, which leave the screen after a few seconds,
+    Settings suggests the **Persistent** alert style.
   - **Menu bar countdown** ("in 4m · Weekly sync"), off by default.
   - **Meetings in transcripts.** The app writes a small snapshot of meetings
     (titles and attendee names, never e-mail addresses or call links) to

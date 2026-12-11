@@ -8,16 +8,19 @@ This project uses semantic versioning after the first public release.
 
 ### Added
 
-- **Calendar in Huske.app** (ADR 0015). Settings → Calendar connects the
+- **Calendar in Huske.app** (ADR 0016). Settings → Calendar connects the
   calendars already on your Mac through EventKit (iCloud, Google, Exchange,
-  anything in Internet Accounts). There is no sign-in of Huske's own.
+  anything in Internet Accounts, or an ICS link subscribed in Calendar). There
+  is no sign-in of Huske's own.
   - **Menu bar agenda.** The meeting happening now (or next) and the rest of
     today, each with **Join and Record**, **Join** and **Record**. An opt-in
     countdown next to the menu bar mark ("in 4m · Weekly sync").
   - **Meeting reminders.** A notification 1–10 minutes before a meeting
-    (3 by default) that says whether Huske is already recording. Only a button
-    that says record starts a recording. Overlapping meetings share one
-    reminder; a reminder clears 10 minutes after the start.
+    (3 by default) that says whether Huske is already recording. Clicking it
+    joins the call; its one button, **Join and record**, is the only way it
+    starts a recording. Overlapping meetings share one reminder; a reminder
+    clears 10 minutes after the start. Settings suggests the Persistent alert
+    style when reminders are banners.
   - **Meetings in transcripts.** The engine names the overlapping meeting in
     each transcript's frontmatter: `meeting_title`, `meeting_id`,
     `meeting_start`, `meeting_end`, plus `meeting_attendees` with

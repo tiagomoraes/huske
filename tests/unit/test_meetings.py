@@ -1,4 +1,4 @@
-"""Tests for huske.meetings — matching transcripts to calendar meetings (ADR 0015)."""
+"""Tests for huske.meetings — matching transcripts to calendar meetings (ADR 0016)."""
 
 from __future__ import annotations
 

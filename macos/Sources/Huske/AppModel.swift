@@ -140,7 +140,7 @@ final class AppModel {
     let phoneSync = PhoneSyncCoordinator()
     let github = GitHubSyncController()
     /// The Mac's calendars: menu bar agenda, meeting reminders, and the
-    /// snapshot that names meetings in transcripts (ADR 0015).
+    /// snapshot that names meetings in transcripts (ADR 0016).
     let calendar = CalendarController()
 
     /// Opens (or brings back) the main window. Set by the app scene, which
