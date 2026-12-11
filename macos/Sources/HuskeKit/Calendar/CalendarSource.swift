@@ -50,7 +50,13 @@ public final class EventKitCalendarSource: CalendarSource {
 
     public func requestAccess() async -> CalendarAccess {
         guard access == .notDetermined else { return access }
-        _ = try? await store.requestFullAccessToEvents()
+        // The completion form: the async one sends the main-actor store to a
+        // nonisolated method, which Swift 6 rejects with SDKs that don't mark
+        // EKEventStore Sendable. `@Sendable` keeps the handler off the main
+        // actor, since EventKit calls it on its own queue.
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            store.requestFullAccessToEvents { @Sendable _, _ in done.resume() }
+        }
         // A store created before access was granted sees no calendars until
         // it is reset.
         store.reset()
