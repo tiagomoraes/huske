@@ -37,6 +37,10 @@ AudioSource = Literal["microphone", "system"]
 TranscriptSegment = dict[str, object]
 
 
+# A value an additive frontmatter key may carry (see Transcript).
+FrontmatterValue = str | int | float | bool | list[str]
+
+
 @dataclass(slots=True)
 class AudioChunk:
     chunk_seq: int
@@ -84,10 +88,12 @@ class Transcript:
     huske_version: str
     segments: list[TranscriptSegment] | None = None
     # Additive frontmatter keys rendered after the core ones, in insertion
-    # order. Only imported recordings (the engine inbox) set them: `origin`,
-    # `device`, `title`, `import_id`. Live chunks leave this None, so their
-    # rendered output is unchanged.
-    extra_frontmatter: dict[str, str | int | float | bool] | None = None
+    # order: `origin`, `device`, `title`, `import_id` on imported recordings
+    # (the engine inbox), and the `meeting_*` keys when a calendar snapshot
+    # names the meeting (ADR 0015). Without either this stays None, so the
+    # rendered output is unchanged. Lists hold strings only
+    # (`meeting_attendees`).
+    extra_frontmatter: dict[str, FrontmatterValue] | None = None
 
     @property
     def date(self) -> str:

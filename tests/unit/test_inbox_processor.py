@@ -552,3 +552,81 @@ def test_done_item_with_leftover_audio_is_cleaned_on_prune(tmp_path) -> None:
         assert not store.get("left").audio_path.is_file()  # type: ignore[union-attr]
     finally:
         proc.release()
+
+
+# ---------------------------------------------------------------------------
+# Meetings from the calendar snapshot (ADR 0015)
+# ---------------------------------------------------------------------------
+
+
+def _calendar_snapshot(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "generated_at": "2026-11-19T17:00:00Z",
+                "events": [
+                    {
+                        # 14:00–14:30 -03:00, the phone recording starts at 14:03.
+                        "id": "EVT:2026-11-19T17:00:00Z",
+                        "title": "Weekly: produto",
+                        "start": "2026-11-19T17:00:00Z",
+                        "end": "2026-11-19T17:30:00Z",
+                        "attendees": ["Ana Souza", "Bruno Lima"],
+                        "has_call_link": False,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_imports_name_the_calendar_meeting(tmp_path: Path, engine: FakeEngine) -> None:
+    snapshot = _calendar_snapshot(tmp_path / "calendar" / "events.json")
+    cfg = make_cfg(tmp_path, calendar_snapshot_path=snapshot, calendar_metadata="attendees")
+    store = InboxStore(cfg.inbox_root)
+    _add(store, _speech_clip(tmp_path))
+
+    _one_shot(cfg)
+
+    item = store.get("4E1C0A5B")
+    assert item is not None
+    paths = [Path(p) for p in item.status["transcripts"]]
+    assert paths
+    for path in paths:
+        fm = _frontmatter(path)
+        assert fm["title"] == "Reunião com a Ana"  # the import's own title is kept
+        assert fm["meeting_title"] == "Weekly: produto"
+        assert fm["meeting_id"] == "EVT:2026-11-19T17:00:00Z"
+        assert fm["meeting_start"] == "2026-11-19T14:00:00-03:00"
+        assert fm["meeting_attendees"] == ["Ana Souza", "Bruno Lima"]
+
+
+def test_imports_without_a_snapshot_have_no_meeting_keys(tmp_path: Path, engine: FakeEngine) -> None:
+    cfg = make_cfg(tmp_path, calendar_snapshot_path=tmp_path / "absent.json")
+    store = InboxStore(cfg.inbox_root)
+    _add(store, _speech_clip(tmp_path))
+
+    _one_shot(cfg)
+
+    item = store.get("4E1C0A5B")
+    assert item is not None
+    for path in [Path(p) for p in item.status["transcripts"]]:
+        assert not any(key.startswith("meeting_") for key in _frontmatter(path))
+
+
+def test_calendar_metadata_off_adds_nothing(tmp_path: Path, engine: FakeEngine) -> None:
+    snapshot = _calendar_snapshot(tmp_path / "calendar" / "events.json")
+    cfg = make_cfg(tmp_path, calendar_snapshot_path=snapshot, calendar_metadata="off")
+    store = InboxStore(cfg.inbox_root)
+    _add(store, _speech_clip(tmp_path))
+
+    _one_shot(cfg)
+
+    item = store.get("4E1C0A5B")
+    assert item is not None
+    for path in [Path(p) for p in item.status["transcripts"]]:
+        assert "meeting_title" not in _frontmatter(path)
