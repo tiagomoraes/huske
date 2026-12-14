@@ -433,6 +433,14 @@ final class ModelsBridgeTests: XCTestCase {
             ModelWords.languageNote(model: english, code: "pt", lockingChoice: turbo),
             "This model doesn't transcribe Portuguese — it knows English only. To transcribe it, "
                 + "change the model to Whisper large-v3 turbo.")
+
+        let cohere = TranscriptionModel(
+            id: "cohere-transcribe-2-nano", name: "Cohere Transcribe 2 Nano", family: "cohere",
+            familyLabel: "Cohere Transcribe", languages: ["en", "pt", "ja"], languageCount: 3,
+            pinsLanguage: true, recommended: true)
+        let catalog = ModelCatalog(models: [cohere, parakeet, turbo])
+        XCTAssertEqual(catalog.languageLockingChoice(for: "pt")?.id, cohere.id)
+        XCTAssertEqual(catalog.languageLockingChoice(for: "ru")?.id, turbo.id)
     }
 
     func testDictionaryNoteFollowsTheModel() throws {

@@ -4,6 +4,9 @@
 *guarantees* depends on the engine, and the difference is the whole point of
 this module:
 
+* **cohere** (Cohere Transcribe 2 / 2 Nano) — takes a language token, so the
+  language is *pinned* across its 14 supported languages (and ``auto`` detects
+  when unset).
 * **whisper** — the decoder takes a language token, so the language is
   *pinned*: every one of the codes below is supported.
 * **parakeet** (``parakeet-tdt-0.6b-v3``) — multilingual over 25 European
@@ -126,6 +129,11 @@ WHISPER_LANGUAGES: dict[str, str] = {
     "yue": "cantonese",
 }
 
+#: The 14 languages Cohere Transcribe 2 and 2 Nano transcribe (Cohere Labs model card).
+COHERE_LANGUAGES: frozenset[str] = frozenset(
+    "ar de el en es fr it ja ko nl pl pt vi zh".split()
+)
+
 #: The 25 languages ``parakeet-tdt-0.6b-v3`` transcribes (NVIDIA model card).
 #: The English-only v2 model is handled by :func:`engine_support`.
 PARAKEET_V3_LANGUAGES: frozenset[str] = frozenset(
@@ -191,6 +199,8 @@ def language_name(code: str | None) -> str:
 
 def engine_support(engine: str, code: str, *, parakeet_model: str = "") -> LanguageSupport:
     """How ``engine`` treats ``code``: pinned, detected (hint only), or unsupported."""
+    if engine == "cohere":
+        return "pinned" if code in COHERE_LANGUAGES else "unsupported"
     if engine == "whisper":
         return "pinned" if code in WHISPER_LANGUAGES else "unsupported"
     if engine == "parakeet":
@@ -202,5 +212,5 @@ def engine_support(engine: str, code: str, *, parakeet_model: str = "") -> Langu
 
 
 def can_pin_language(engine: str) -> bool:
-    """True when ``engine`` takes the language as an input (only Whisper)."""
-    return engine == "whisper"
+    """True when ``engine`` takes the language as an input (Cohere, Whisper)."""
+    return engine in ("cohere", "whisper")

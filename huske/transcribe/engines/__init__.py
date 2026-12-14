@@ -1,8 +1,10 @@
 """Pluggable transcription engines, organised as *families*.
 
-A **family** is one runtime and one way of decoding — Parakeet (``parakeet-mlx``)
-or Whisper (``mlx-whisper``) today. A **model** is a set of weights a family can
-load (``mlx-community/parakeet-tdt-0.6b-v3``, ``…/whisper-large-v3-turbo``).
+A **family** is one runtime and one way of decoding — Cohere Transcribe
+(``mlx-audio``), Parakeet (``parakeet-mlx``) or Whisper (``mlx-whisper``).
+A **model** is a set of weights a family can load
+(``mlx-community/cohere-transcribe-2.0-nano-bf16``,
+``mlx-community/parakeet-tdt-0.6b-v3``, ``…/whisper-large-v3-turbo``).
 Models are data: they live in ``huske/transcribe/models.toml``, and any
 compatible Hugging Face repo or local folder works too (``huske models use``).
 
@@ -79,6 +81,12 @@ def register_family(family: EngineFamily) -> None:
     FAMILIES[family.name] = family
 
 
+def _build_cohere(repo: str, label: str, language: str | None, _ct: str) -> TranscriptionEngine:
+    from huske.transcribe.engines.cohere import CohereEngine
+
+    return CohereEngine(repo=repo, label=label, language=language)
+
+
 def _build_parakeet(repo: str, label: str, language: str | None, _ct: str) -> TranscriptionEngine:
     from huske.transcribe.engines.parakeet import ParakeetEngine
 
@@ -93,6 +101,18 @@ def _build_whisper(repo: str, label: str, language: str | None, ct: str) -> Tran
     return WhisperEngine(repo=repo, label=label, fp16=ct != "float32", language=language)
 
 
+register_family(
+    EngineFamily(
+        name="cohere",
+        label="Cohere Transcribe",
+        label_prefix="cohere",
+        pins_language=True,
+        dictionary="none",
+        runtime="mlx_audio",
+        builder=_build_cohere,
+        repo_prefix="cohere-",
+    )
+)
 register_family(
     EngineFamily(
         name="parakeet",

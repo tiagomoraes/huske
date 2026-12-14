@@ -174,8 +174,11 @@ def test_the_piece_in_flight_reports_progress_from_the_measured_speed(tmp_path: 
     clock = _Clock()
     cfg = make_cfg(tmp_path)
     cfg.inbox_root.mkdir(parents=True, exist_ok=True)
+    from huske.transcribe.catalog import resolve_model
+
     # Measured on an earlier pass: half a second of work per second of audio.
-    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{cfg.asr_engine}:{cfg.parakeet_model}").record(
+    spec = resolve_model(cfg)
+    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{spec.family}:{spec.load_from}").record(
         300.0, 600.0
     )
     cfg, processor, job = _begin(tmp_path, clock)
@@ -216,7 +219,10 @@ def test_progress_is_not_rewritten_more_often_than_the_interval(tmp_path: Path) 
     clock = _Clock()
     cfg = make_cfg(tmp_path)
     cfg.inbox_root.mkdir(parents=True, exist_ok=True)
-    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{cfg.asr_engine}:{cfg.parakeet_model}").record(
+    from huske.transcribe.catalog import resolve_model
+
+    spec = resolve_model(cfg)
+    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{spec.family}:{spec.load_from}").record(
         300.0, 600.0
     )
     cfg, processor, job = _begin(tmp_path, clock)
@@ -254,8 +260,11 @@ def test_no_progress_is_invented_before_a_piece_was_ever_measured(tmp_path: Path
                 "transcript_path": str(tmp_path / "transcripts" / "one.md"),
             }
         )
+        from huske.transcribe.catalog import resolve_model
+
+        spec = resolve_model(cfg)
         measured = Throughput(
-            cfg.inbox_root / THROUGHPUT_FILE, f"{cfg.asr_engine}:{cfg.parakeet_model}"
+            cfg.inbox_root / THROUGHPUT_FILE, f"{spec.family}:{spec.load_from}"
         ).rate()
         assert measured is not None
         assert abs(measured - elapsed / float(job["actual_duration_seconds"])) < 1e-3

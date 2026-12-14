@@ -151,7 +151,15 @@ public struct ModelCatalog: Equatable, Sendable {
     /// The model to name when someone needs the language locked: the first
     /// recommended one that locks it, else the first that does.
     public var languageLockingChoice: TranscriptionModel? {
-        let locking = models.filter { $0.pinsLanguage && $0.inCatalog }
+        languageLockingChoice(for: "")
+    }
+
+    /// The language-locking model to suggest for a specific language code
+    /// (so a language outside Cohere's 14 still points at Whisper).
+    public func languageLockingChoice(for code: String) -> TranscriptionModel? {
+        let locking = models.filter {
+            $0.pinsLanguage && $0.inCatalog && $0.covers(language: code)
+        }
         return locking.first { $0.recommended } ?? locking.first
     }
 }

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "huske"
-version = "0.17.0"
+version = "0.18.0"
 description = "Headless audio capture, local transcription, and private transcript sync for macOS"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -27,8 +27,9 @@ dependencies = [
     "sounddevice>=0.4.6",
     "soundfile>=0.12.1",
     "numpy>=1.26",
-    # Transcription backends (Apple Silicon / MLX). Parakeet is the default
-    # engine; mlx-whisper stays available via `asr_engine = "whisper"`.
+    # Transcription backends (Apple Silicon / MLX). Cohere Transcribe 2 (via
+    # mlx-audio) is the default; Parakeet and mlx-whisper stay available.
+    "mlx-audio>=0.6.10; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "parakeet-mlx>=0.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
     # Built-in LLM distillation backend (`distill_backend = "mlx"`, the

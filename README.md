@@ -7,9 +7,9 @@
 
 A native macOS app backed by a headless engine that continuously records your
 microphone plus your computer's system audio, and transcribes the audio locally with
-[Parakeet](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3) on Apple
-Silicon (MLX) — producing a day-organized, LLM-friendly knowledge base of
-everything that was said on your machine throughout the day.
+[Cohere Transcribe 2](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16)
+(plus Parakeet and Whisper) on Apple Silicon (MLX) — producing a day-organized,
+LLM-friendly knowledge base of everything that was said on your machine throughout the day.
 
 Point Claude Code (or any other LLM agent) at `~/huske/transcripts/` and ask
 it about your day.
@@ -34,15 +34,12 @@ it about your day.
   [Free on the App Store](https://apps.apple.com/us/app/huske-for-iphone/id6838172707).
 - **No drivers, no Audio MIDI Setup** — system audio comes through Apple's
   built-in capture APIs. Grant the macOS audio/screen capture permission once.
-- **Local transcription** — [Parakeet](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3)
-  (`parakeet-tdt-0.6b-v3`) on the Apple Silicon GPU via MLX. It is multilingual
-  (~25 languages) and, being a transducer, emits nothing on silence instead of
-  hallucinating repeated filler the way Whisper does. Audio never leaves your
-  machine. Parakeet *infers* the language per decode window and cannot be told
-  which one, so if you speak a non-English language mixed with English jargon
-  and need the transcript pinned to one language, use the Whisper engine, whose
-  decoder takes a language token:
-  `--asr-engine whisper --model large-v3-turbo --language pt`.
+- **Local transcription** — [Cohere Transcribe 2 Nano](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-bf16)
+  by default (with full Cohere Transcribe 2, Parakeet v3, and Whisper
+  large-v3 / turbo in the catalog) on the Apple Silicon GPU via MLX. Audio never
+  leaves your machine. Cohere Transcribe 2 pins the language you choose (or
+  auto-detects) across 14 languages with clean meeting output and word-level
+  timestamps; Parakeet v3 covers 25 European languages and Whisper covers 99.
 - **Choose your transcription model** — `huske models` lists them with what
   matters (does it lock the language, languages, download size, measured
   speed), `huske models use` switches, `huske models try` shows the speed on
@@ -193,7 +190,7 @@ session-only — set `distill_enabled` in config to make it the default.
 For prerelease builds or exact GitHub tags, install directly from the repository:
 
 ```bash
-uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.17.0"
+uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.18.0"
 ```
 
 See [quickstart.md](specs/001-huske-recorder/quickstart.md) for the full setup.

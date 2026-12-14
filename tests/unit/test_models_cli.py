@@ -43,13 +43,14 @@ def _run(env: dict[str, Any], *args: str) -> tuple[int, Any]:
 def test_list_json_marks_the_model_in_use(env: dict[str, Any]) -> None:
     code, payload = _run(env, "models", "--json")
     assert code == 0
-    assert payload["current"]["id"] == "parakeet-tdt-0.6b-v3"
+    assert payload["current"]["id"] == "cohere-transcribe-2-nano"
     rows = {m["id"]: m for m in payload["models"]}
-    assert rows["parakeet-tdt-0.6b-v3"]["in_use"] is True
+    assert rows["cohere-transcribe-2-nano"]["in_use"] is True
+    assert rows["cohere-transcribe-2-nano"]["pins_language"] is True
     assert rows["whisper-large-v3-turbo"]["in_use"] is False
     assert rows["whisper-large-v3-turbo"]["pins_language"] is True
     assert rows["whisper-tiny"]["downloaded"] is True
-    assert {f["name"] for f in payload["families"]} >= {"parakeet", "whisper"}
+    assert {f["name"] for f in payload["families"]} >= {"cohere", "parakeet", "whisper"}
 
 
 def test_list_human_table_names_every_model(env: dict[str, Any]) -> None:
@@ -57,7 +58,7 @@ def test_list_human_table_names_every_model(env: dict[str, Any]) -> None:
     assert code == 0
     for model in catalog.models():
         assert model.id in out
-    assert "● in use: Parakeet v3" in out
+    assert "● in use: Cohere Transcribe 2 Nano" in out
 
 
 def test_use_writes_the_model_and_its_legacy_keys(env: dict[str, Any]) -> None:
