@@ -778,7 +778,18 @@ const Privacy = () => (
 
 const RELEASES = [
   {
-    ver: "0.17.0", date: "2026-12-11", tag: "latest",
+    ver: "0.18.0", date: "2026-12-14", tag: "latest",
+    items: [
+      { kind: "added", text: <><strong>Cohere Transcribe 2 and 2 Nano</strong> (<code>mlx-audio</code>, Apple Silicon / MLX). Six builds join the transcription model catalog (<code>huske models</code> and Huske.app): <code>cohere-transcribe-2-nano</code> (bf16, 941 MB — <strong>the new default</strong>), <code>cohere-transcribe-2-nano-q8</code> (567 MB), <code>cohere-transcribe-2-nano-q6</code> (467 MB), <code>cohere-transcribe-2-q8</code> (2.6 GB, recommended 2B flagship), <code>cohere-transcribe-2-q6</code> (2.1 GB), and <code>cohere-transcribe-2</code> (bf16, 4.3 GB). Cohere Transcribe 2 pins the language you choose (or auto-detects) across 14 languages (including Portuguese, English, Spanish, French, German, Italian, Japanese, Korean, Chinese, Dutch, Polish, Greek, Arabic, and Vietnamese) and uses native word-level timestamps to emit sentence-level segments. Measured on an M3 Pro: 56× real time in Portuguese with English jargon, 64× in English, 0.4 s warm load, and silent on background noise.</> },
+      { kind: "added", text: <><strong>Clean vs. verbatim output for Cohere (<code>cohere_transcript_mode</code>).</strong> Defaults to <code>"clean"</code> (strips filler words and repetitions for readable meeting notes); set <code>"verbatim"</code> in config or <strong>Configuration → Transcription → Style</strong> in Huske.app to keep speech as spoken.</> },
+      { kind: "changed", text: <><strong>Cohere Transcribe 2 Nano is now the default transcription model</strong> when no model or legacy engine is configured explicitly. Existing configs that explicitly set <code>asr_model</code>, <code>asr_engine</code>, <code>parakeet_model</code>, or <code>model</code> keep their chosen model unchanged. Parakeet v3 and Whisper remain in the catalog.</> },
+      { kind: "changed", text: <><strong>Inbox throughput and split keys</strong> now track the resolved model (<code>asr_model</code>) instead of only the legacy <code>asr_engine</code> / <code>parakeet_model</code> / <code>model</code> keys.</> },
+      { kind: "changed", text: <><strong><code>huske languages</code></strong> now includes a <code>cohere</code> column alongside <code>whisper</code> and <code>parakeet</code>.</> },
+      { kind: "fixed", text: <><strong><code>huske models try</code></strong> now picks English (<code>en</code>) as the synthetic sample language when <code>language</code> is unset and the model covers English, rather than falling back to the first alphabetical language in the model's list.</> },
+    ],
+  },
+  {
+    ver: "0.17.0", date: "2026-12-11",
     items: [
       { kind: "added", text: <><strong>Names in calls.</strong> In Google Meet (Chrome and other Chromium browsers), Microsoft Teams and Discord, the other side’s lines carry the name the call app shows for whoever is talking: <code>[09:30:08 · system · Ana Ruiz]</code>. When it isn’t clear who spoke, the line stays <code>system</code>. Huske.app reads the call window through Accessibility and walks you through allowing it; nothing in the call is clicked, and nothing it reads is saved.</> },
       { kind: "added", text: <><strong>Your calendar in the menu bar.</strong> Settings → Calendar uses the calendars already on your Mac (iCloud, Google, Exchange), with no sign-in of Huske’s own. The menu bar lists today’s meetings with Join and Record, and a reminder a few minutes before each one can join the call and start recording in one click.</> },
