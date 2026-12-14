@@ -6,6 +6,8 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-14
+
 ### Added
 
 - **Cohere Transcribe 2 and 2 Nano** (`mlx-audio`, Apple Silicon / MLX). Six
