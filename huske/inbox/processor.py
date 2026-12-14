@@ -93,10 +93,12 @@ def split_key(cfg: RuntimeConfig, pieces: list[tuple[Piece, Path]]) -> str:
     a different engine, model or language would leave one transcript written
     two ways.
     """
-    model = cfg.parakeet_model if cfg.asr_engine == "parakeet" else cfg.model
+    from huske.transcribe.catalog import resolve_model
+
+    spec = resolve_model(cfg)
     payload = json.dumps(
         {
-            "asr": [cfg.asr_engine, model, cfg.language],
+            "asr": [spec.family, spec.load_from, cfg.language],
             "pieces": [[p.seq, p.start_frame, p.end_frame, p.sample_rate] for p, _ in pieces],
         },
         sort_keys=True,
@@ -428,9 +430,11 @@ class InboxProcessor:
         # while it runs: lets a preparation cut short by the stop be told
         # apart from one that failed.
         self._should_stop: Callable[[], bool] | None = None
-        model = cfg.parakeet_model if cfg.asr_engine == "parakeet" else cfg.model
+        from huske.transcribe.catalog import resolve_model
+
+        spec = resolve_model(cfg)
         self._throughput = Throughput(
-            self.store.root / THROUGHPUT_FILE, f"{cfg.asr_engine}:{model}"
+            self.store.root / THROUGHPUT_FILE, f"{spec.family}:{spec.load_from}"
         )
         #: Ids of the items this processor started, in order.
         self.processed: list[str] = []

@@ -18,7 +18,8 @@ def test_defaults_are_sane() -> None:
     assert cfg.speech_gated is True
     assert cfg.silence_split_seconds == 60.0
     assert cfg.echo_cancel is True
-    assert cfg.asr_engine == "parakeet"
+    assert cfg.asr_engine == "cohere"
+    assert cfg.cohere_transcript_mode == "clean"
     assert cfg.parakeet_model == "mlx-community/parakeet-tdt-0.6b-v3"
     assert cfg.echo_dedup == "drop"
     assert cfg.model == "base"

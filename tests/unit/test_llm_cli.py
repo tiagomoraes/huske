@@ -97,5 +97,13 @@ def test_languages_lists_engine_support(env: dict[str, Any]) -> None:
     code, payload = _json(env, "languages", "--json")
     rows = {r["code"]: r for r in payload["languages"]}
     assert code == 0
-    assert rows["pt"] == {"code": "pt", "name": "Portuguese", "whisper": "pinned", "parakeet": "detected"}
+    assert rows["pt"] == {
+        "code": "pt",
+        "name": "Portuguese",
+        "cohere": "pinned",
+        "whisper": "pinned",
+        "parakeet": "detected",
+    }
+    assert rows["ja"]["cohere"] == "pinned"
     assert rows["ja"]["parakeet"] == "unsupported"
+    assert rows["sv"]["cohere"] == "unsupported"

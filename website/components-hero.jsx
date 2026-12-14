@@ -168,7 +168,7 @@ const MacReplica = () => (
       <h4>10:12 – 10:26 (Thu 2026-11-19)</h4>
       <div className="mac-facts">
         <span><IconClock/>14m 0s</span>
-        <span className="mono"><IconChip/>parakeet:tdt-0.6b-v3</span>
+        <span className="mono"><IconChip/>cohere:transcribe-2.0-nano-bf16</span>
         <span><IconGlobe/>en</span>
       </div>
       <div className="mac-clean"><span>Cleaned up with Apple Intelligence</span><b>Show original</b></div>

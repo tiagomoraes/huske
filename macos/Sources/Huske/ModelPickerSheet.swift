@@ -512,7 +512,7 @@ private struct AnotherModelSection: View {
         let labels = model.models.catalog?.families.map(\.label) ?? []
         let named: String
         switch labels.count {
-        case 0: named = "Parakeet and Whisper"
+        case 0: named = "Cohere Transcribe, Parakeet and Whisper"
         case 1: named = labels[0]
         default: named = labels.dropLast().joined(separator: ", ") + " and " + labels[labels.count - 1]
         }

@@ -403,11 +403,13 @@ def test_a_recording_with_no_finished_part_lists_every_part_as_missing(
 def test_a_failed_part_does_not_leave_its_progress_on_the_next_one(tmp_path: Path) -> None:
     from huske.inbox.processor import PROGRESS_INTERVAL_SECONDS, Throughput
     from huske.inbox.store import THROUGHPUT_FILE
+    from huske.transcribe.catalog import resolve_model
 
     now = [1000.0]
     cfg = make_cfg(tmp_path)
     cfg.inbox_root.mkdir(parents=True, exist_ok=True)
-    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{cfg.asr_engine}:{cfg.parakeet_model}").record(
+    spec = resolve_model(cfg)
+    Throughput(cfg.inbox_root / THROUGHPUT_FILE, f"{spec.family}:{spec.load_from}").record(
         300.0, 600.0
     )
     store = InboxStore(cfg.inbox_root)

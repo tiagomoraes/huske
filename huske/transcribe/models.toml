@@ -1,14 +1,14 @@
 # Transcription models Huske offers by name (`huske models`, Huske.app).
 #
 # Adding a model of an existing family is one entry here — no code. The family
-# must be registered in huske/transcribe/engines/__init__.py (today: parakeet,
-# whisper). Check before adding: the repo loads with that family's runtime
+# must be registered in huske/transcribe/engines/__init__.py (today: cohere,
+# parakeet, whisper). Check before adding: the repo loads with that family's runtime
 # (`huske models try <repo>` transcribes a sample and prints the speed), and
 # give the measured speed so people can compare. See docs/transcription-models.md.
 #
 # Fields
 #   id          stable handle people type (`huske models use <id>`); never reuse
-#   family      parakeet | whisper (a registered engine family)
+#   family      cohere | parakeet | whisper (a registered engine family)
 #   repo        Hugging Face repo (or a local folder)
 #   name        display name
 #   summary     one plain sentence: what it's good at
@@ -18,7 +18,7 @@
 #   accuracy    basic | good | very good | best
 #   measured    how fast it ran on a reference Mac (synthetic speech, warm model)
 #   note        anything people must know before choosing it
-#   bits        4 or 8 for a quantized build (omit for full precision)
+#   bits        4, 6 or 8 for a quantized build (omit for full precision)
 #   compact     on a full-precision entry: the id of its published 4-bit build
 #   default     the model used when nothing is configured (exactly one)
 #   recommended suggested for its use case
@@ -28,6 +28,82 @@
 # English-only models), counting how many of 10 jargon terms came out right.
 # The large-v3 4-/8-bit entries were measured 2026-12-07 the same way on a new
 # 47 s sample, side by side with full large-v3 (which scored 9 of 10 on both).
+# Cohere Transcribe 2 Nano was measured 2026-12-14 on the same M3 Pro (36 s PT
+# with English jargon + 18 s EN synthetic speech).
+
+[[model]]
+id = "cohere-transcribe-2-nano"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-nano-bf16"
+name = "Cohere Transcribe 2 Nano"
+summary = "Light, fast and locks the language you choose; 14 languages with clean meeting output."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 941
+speed = "fastest"
+accuracy = "very good"
+measured = "56x real time on an M3 Pro (64x in English); loads in 0.4s, quiet on silence"
+default = true
+recommended = true
+
+[[model]]
+id = "cohere-transcribe-2-nano-q8"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-nano-8bit"
+name = "Cohere Transcribe 2 Nano, 8-bit"
+summary = "Cohere 2 Nano in 8-bit: smaller download and lighter RAM footprint."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 567
+speed = "fastest"
+accuracy = "very good"
+bits = 8
+
+[[model]]
+id = "cohere-transcribe-2-nano-q6"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-nano-6bit"
+name = "Cohere Transcribe 2 Nano, 6-bit"
+summary = "The smallest Cohere 2 Nano build (6-bit), for tight memory budgets."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 467
+speed = "fastest"
+accuracy = "very good"
+bits = 6
+
+[[model]]
+id = "cohere-transcribe-2-q8"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-8bit"
+name = "Cohere Transcribe 2, 8-bit"
+summary = "The 2B flagship in 8-bit: top accuracy across 14 languages at roughly half the memory."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 2570
+speed = "moderate"
+accuracy = "best"
+recommended = true
+bits = 8
+
+[[model]]
+id = "cohere-transcribe-2-q6"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-6bit"
+name = "Cohere Transcribe 2, 6-bit"
+summary = "The 2B flagship in 6-bit: high accuracy in a smaller footprint."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 2098
+speed = "moderate"
+accuracy = "best"
+bits = 6
+
+[[model]]
+id = "cohere-transcribe-2"
+family = "cohere"
+repo = "mlx-community/cohere-transcribe-2.0-bf16"
+name = "Cohere Transcribe 2"
+summary = "Full-precision 2B flagship: maximum accuracy across 14 languages, heaviest download."
+languages = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
+size_mb = 4339
+speed = "moderate"
+accuracy = "best"
 
 [[model]]
 id = "parakeet-tdt-0.6b-v3"
@@ -41,7 +117,6 @@ speed = "fastest"
 accuracy = "very good"
 measured = "51x real time on an M3 Pro; 5 of 10 jargon terms right in Portuguese, 9 in English"
 note = "Can't be told the language: mixed Portuguese and English can slip into English."
-default = true
 recommended = true
 
 [[model]]

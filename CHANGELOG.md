@@ -6,6 +6,42 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Added
+
+- **Cohere Transcribe 2 and 2 Nano** (`mlx-audio`, Apple Silicon / MLX). Six
+  builds join the transcription model catalog (`huske models` and Huske.app):
+  `cohere-transcribe-2-nano` (bf16, 941 MB — **the new default**),
+  `cohere-transcribe-2-nano-q8` (567 MB), `cohere-transcribe-2-nano-q6`
+  (467 MB), `cohere-transcribe-2-q8` (2.6 GB, recommended 2B flagship),
+  `cohere-transcribe-2-q6` (2.1 GB), and `cohere-transcribe-2` (bf16, 4.3 GB).
+  Cohere Transcribe 2 pins the language you choose (or auto-detects) across 14
+  languages (including Portuguese, English, Spanish, French, German, Italian,
+  Japanese, Korean, Chinese, Dutch, Polish, Greek, Arabic, and Vietnamese) and
+  uses native word-level timestamps to emit sentence-level segments. Measured on
+  an M3 Pro: 56× real time in Portuguese with English jargon, 64× in English,
+  0.4 s warm load, and silent on background noise.
+- **Clean vs. verbatim output for Cohere (`cohere_transcript_mode`).** Defaults
+  to `"clean"` (strips filler words and repetitions for readable meeting notes);
+  set `"verbatim"` in config or **Configuration → Transcription → Style** in
+  Huske.app to keep speech as spoken.
+
+### Changed
+
+- **Cohere Transcribe 2 Nano is now the default transcription model** when no
+  model or legacy engine is configured explicitly. Existing configs that
+  explicitly set `asr_model`, `asr_engine`, `parakeet_model`, or `model` keep
+  their chosen model unchanged. Parakeet v3 and Whisper remain in the catalog.
+- **Inbox throughput and split keys** now track the resolved model (`asr_model`)
+  instead of only the legacy `asr_engine` / `parakeet_model` / `model` keys.
+- **`huske languages`** now includes a `cohere` column alongside `whisper` and
+  `parakeet`.
+
+### Fixed
+
+- **`huske models try`** now picks English (`en`) as the synthetic sample
+  language when `language` is unset and the model covers English, rather than
+  falling back to the first alphabetical language in the model's list.
+
 ## 0.17.0 - 2026-12-11
 
 ### Added

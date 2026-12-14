@@ -105,7 +105,12 @@ class ParakeetEngine(TranscriptionEngine):
         self._decoding_cache: tuple[tuple[str, ...], Any] | None = None
 
     def set_options(
-        self, *, language: str | None, vocabulary: Any, word_boost: bool = False
+        self,
+        *,
+        language: str | None,
+        vocabulary: Any,
+        word_boost: bool = False,
+        transcript_mode: str | None = None,
     ) -> None:
         self._language = language
         self._vocabulary = vocabulary

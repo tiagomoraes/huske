@@ -258,6 +258,8 @@ def family_from_config(data: Any) -> str | None:
         return None
     if "n_mels" in data or "n_text_ctx" in data or data.get("model_type") == "whisper":
         return "whisper"
+    if str(data.get("model_type", "")).startswith("cohere_asr"):
+        return "cohere"
     if "nemo" in str(data.get("target", "")).lower():
         return "parakeet"
     return None
@@ -416,7 +418,7 @@ def lookup_online(value: str) -> ModelSpec:
 
             raise ValueError(
                 f"{exc.repo} isn't a model any Huske engine runs (it knows: "
-                f"{', '.join(FAMILIES)}): its config.json is neither Whisper's nor NeMo's"
+                f"{', '.join(FAMILIES)}): its config.json isn't a format Huske recognises"
             ) from exc
         return _adhoc_spec(exc.repo, family)
 
@@ -424,6 +426,17 @@ def lookup_online(value: str) -> ModelSpec:
 #: Files each family's runtime reads; a download fetches only these, so a repo
 #: that also ships builds for other runtimes doesn't cost twice the disk.
 _DOWNLOAD_PATTERNS: dict[str, list[str]] = {
+    "cohere": [
+        "config.json",
+        "model.safetensors",
+        "model-*.safetensors",
+        "model.safetensors.index.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "processor_config.json",
+        "generation_config.json",
+        "special_tokens_map.json",
+    ],
     "whisper": ["config.json", "weights.npz", "weights.safetensors"],
     "parakeet": ["config.json", "model.safetensors"],
 }
@@ -540,20 +553,35 @@ def resolve_model(cfg: Any) -> ModelSpec:
     return with_models_root(_resolve(cfg), getattr(cfg, "models_root", None))
 
 
+_DEFAULT_PARAKEET_REPO = "mlx-community/parakeet-tdt-0.6b-v3"
+
+
 def _resolve(cfg: Any) -> ModelSpec:
     chosen = getattr(cfg, "asr_model", None)
     if chosen:
         return lookup(str(chosen))
-    engine = getattr(cfg, "asr_engine", "parakeet")
+    engine = getattr(cfg, "asr_engine", None)
+    fields_set = getattr(cfg, "model_fields_set", None)
+    # Back-compat: a pre-Cohere config that only set `parakeet_model` (relying on
+    # `asr_engine` having defaulted to "parakeet") still resolves to Parakeet.
+    if (
+        engine == "cohere"
+        and isinstance(fields_set, set)
+        and "asr_engine" not in fields_set
+        and "parakeet_model" in fields_set
+    ):
+        engine = "parakeet"
     if engine == "whisper":
         size = str(getattr(cfg, "model", "base"))
         return by_id(WHISPER_SIZES.get(size, "whisper-base"))
-    repo = str(getattr(cfg, "parakeet_model", "") or default_model().repo)
-    listed = by_repo(repo)
-    if listed is not None:
-        return listed
-    spec = ModelSpec(id=repo, family="parakeet", repo=repo, name=repo, in_catalog=False)
-    return replace(spec, name=spec.short_name)
+    if engine == "parakeet":
+        repo = str(getattr(cfg, "parakeet_model", "") or _DEFAULT_PARAKEET_REPO)
+        listed = by_repo(repo)
+        if listed is not None:
+            return listed
+        spec = ModelSpec(id=repo, family="parakeet", repo=repo, name=repo, in_catalog=False)
+        return replace(spec, name=spec.short_name)
+    return default_model()
 
 
 def legacy_settings(spec: ModelSpec) -> dict[str, str]:
@@ -582,6 +610,11 @@ def is_downloaded(spec: ModelSpec) -> bool:
 
 #: Files each family's runtime needs to load a model (any one of each group).
 _LAYOUTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "cohere": (
+        ("config.json",),
+        ("model.safetensors", "model.safetensors.index.json"),
+        ("tokenizer.json",),
+    ),
     "whisper": (("config.json",), ("weights.npz", "weights.safetensors")),
     "parakeet": (("config.json",), ("model.safetensors",)),
 }

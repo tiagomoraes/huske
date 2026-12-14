@@ -5,8 +5,9 @@ Huske transcribes on your Mac with a model you choose. Models come in
 
 | Family | Runtime | Language | Dictionary |
 | --- | --- | --- | --- |
-| Parakeet | `parakeet-mlx` | works it out from the audio; **can't be pinned** | listens for your words with `parakeet_word_boost` (slower) |
-| Whisper | `mlx-whisper` | **pinned** to the language you choose | steers decoding (prompt), always on |
+| Cohere Transcribe | `mlx-audio` | **pinned** to the language you choose (14 languages, or auto) | corrections and cleanup only |
+| Parakeet | `parakeet-mlx` | works it out from the audio; **can't be pinned** (25 European languages) | listens for your words with `parakeet_word_boost` (slower) |
+| Whisper | `mlx-whisper` | **pinned** to the language you choose (99 languages) | steers decoding (prompt), always on |
 
 Every model gets the dictionary's corrections and the optional LLM cleanup.
 The design is recorded in
@@ -46,10 +47,12 @@ dense with English jargon, counting 10 jargon terms:
 
 | Model | Size | Speed | Jargon right | Pick it when |
 | --- | --- | --- | --- | --- |
-| `parakeet-tdt-0.6b-v3` (default) | 2.5 GB | 51× real time | 5/10 (9/10 in English) | one European language per meeting |
-| `whisper-large-v3-turbo` | 1.6 GB | 24× | 7/10 | the language must be locked (mixed-language meetings) |
+| `cohere-transcribe-2-nano` (default) | 0.9 GB | 56× real time² | locks language (14 langs) | daily meetings in one of the 14 supported languages — light, fast, clean output |
+| `cohere-transcribe-2-q8` | 2.6 GB | moderate | locks language (14 langs) | Cohere's 2B flagship in 8-bit for maximum accuracy across the 14 languages |
+| `parakeet-tdt-0.6b-v3` | 2.5 GB | 51× real time | 5/10 (9/10 in English) | one of Parakeet's 25 European languages (e.g. `ru`, `sv`, `da`, `fi`, `cs`) |
+| `whisper-large-v3-turbo` | 1.6 GB | 24× | 7/10 | languages outside Cohere's 14, or when dictionary prompting matters |
 | `whisper-large-v3-turbo-q4` | 0.5 GB | 20× | 7/10 | same, with a third of the memory |
-| `whisper-large-v3` | 3.1 GB | 8× | 9/10 | accuracy matters more than time |
+| `whisper-large-v3` | 3.1 GB | 8× | 9/10 | accuracy matters more than time across 99 languages |
 | `whisper-large-v3-q4` | 1.0 GB | 13×¹ | 9/10¹ | large-v3's accuracy in a third of the memory |
 | `whisper-large-v3-q8` | 1.7 GB | 11×¹ | 9/10¹ | the same, giving up the least |
 | `whisper-small` / `-q4` | 0.5 / 0.2 GB | 34× / 46× | 3/10 | light machines, simple speech |
@@ -59,6 +62,11 @@ dense with English jargon, counting 10 jargon terms:
 large-v3, which ran at 9× and also got 9/10 there. Transcribing 67 s of speech,
 large-v3 peaked at 4.6 GB of memory; the 4-bit build at 2.6 GB, and it was
 faster (5.5 s against 7.7 s).
+
+² Measured 2026-12-14 on the same M3 Pro (36 s PT with English jargon: 56×;
+18 s EN: 64×; loads in 0.4 s; emits nothing on silence/room noise). The catalog
+also includes 8-bit and 6-bit builds of both Cohere Transcribe 2 and 2 Nano,
+plus the full-precision 4.3 GB `cohere-transcribe-2`.
 
 `huske models` shows the full list, including `whisper-medium`, `-base`,
 `-tiny` and the English-only `parakeet-tdt-0.6b-v2`. All of these run far
@@ -206,8 +214,9 @@ config resolves models through `huske.transcribe.catalog.resolve_model`, and
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `asr_model` | unset | Catalog id, Hugging Face repo, or local folder. Wins over the keys below. |
-| `asr_engine` | `"parakeet"` | Legacy: family when `asr_model` is unset. |
-| `parakeet_model` | `mlx-community/parakeet-tdt-0.6b-v3` | Legacy: Parakeet repo when `asr_model` is unset. |
+| `cohere_transcript_mode` | `"clean"` | Cohere Transcribe 2 output style: `"clean"` (removes fillers/repetitions) or `"verbatim"`. |
+| `asr_engine` | `"cohere"` | Legacy: family when `asr_model` is unset (`cohere` \| `parakeet` \| `whisper`). |
+| `parakeet_model` | `mlx-community/parakeet-tdt-0.6b-v3` | Legacy: Parakeet repo when `asr_engine = "parakeet"`. |
 | `model` | `"base"` | Legacy: Whisper size when `asr_model` is unset and `asr_engine = "whisper"`. |
 | `parakeet_word_boost` | `false` | Parakeet listens for your dictionary words (beam search, slower). |
 | `models_root` | `~/huske/models` | Where converted models are kept. |
