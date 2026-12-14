@@ -37,7 +37,7 @@ def test_show_json_reports_effective_and_file_keys(
     assert payload["exists"] is True
     assert payload["file"] == {"chunk_minutes": 5.0}
     assert payload["effective"]["chunk_minutes"] == 5.0
-    assert payload["effective"]["asr_engine"] == "parakeet"  # default fills in
+    assert payload["effective"]["asr_engine"] == "cohere"  # default fills in
 
 
 def test_show_json_for_missing_file_uses_defaults(

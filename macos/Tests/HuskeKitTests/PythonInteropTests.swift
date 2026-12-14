@@ -311,9 +311,10 @@ final class PythonInteropTests: XCTestCase {
             try run(["models", "--json", "--config", "/nonexistent.toml"]).stdout)
         XCTAssertGreaterThanOrEqual(catalog.models.count, 2)
         XCTAssertEqual(Set(catalog.models.map(\.id)).count, catalog.models.count, "ids are unique")
-        for family in ["parakeet", "whisper"] {
+        for family in ["cohere", "parakeet", "whisper"] {
             XCTAssertTrue(catalog.families.contains { $0.name == family }, "engine lost \(family)")
         }
+        XCTAssertEqual(catalog.families.first { $0.name == "cohere" }?.pinsLanguage, true)
         XCTAssertEqual(catalog.families.first { $0.name == "whisper" }?.pinsLanguage, true)
         let current = try XCTUnwrap(catalog.current, "the default config picks a model")
         XCTAssertTrue(current.inUse)
@@ -329,8 +330,12 @@ final class PythonInteropTests: XCTestCase {
             XCTAssertNotNil(model.sizeMB, "\(model.id)")
             XCTAssertTrue(["prompt", "boost", "none"].contains(model.dictionary), "\(model.id)")
             XCTAssertNotNil(ModelWords.speedAndAccuracy(model), "\(model.id) is rated")
-            if model.pinsLanguage {
-                XCTAssertNil(model.languages, "\(model.id): pinning models take any language")
+            if model.family == "whisper" {
+                XCTAssertTrue(model.pinsLanguage, "\(model.id)")
+                XCTAssertNil(model.languages, "\(model.id): Whisper takes any language")
+            } else if model.family == "cohere" {
+                XCTAssertTrue(model.pinsLanguage, "\(model.id)")
+                XCTAssertEqual(model.languages?.count, 14, "\(model.id): Cohere covers 14 languages")
             }
         }
         // The `list` subcommand answers the same.

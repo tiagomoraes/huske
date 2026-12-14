@@ -35,8 +35,14 @@ def test_every_catalog_entry_is_well_formed() -> None:
 
 
 def test_default_model_is_todays_default() -> None:
-    assert catalog.default_model().repo == "mlx-community/parakeet-tdt-0.6b-v3"
-    assert resolve_model(RuntimeConfig()).repo == "mlx-community/parakeet-tdt-0.6b-v3"
+    assert catalog.default_model().id == "cohere-transcribe-2-nano"
+    assert catalog.default_model().repo == "mlx-community/cohere-transcribe-2.0-nano-bf16"
+    assert resolve_model(RuntimeConfig()).repo == "mlx-community/cohere-transcribe-2.0-nano-bf16"
+    # Back-compat: a pre-Cohere config that only set `parakeet_model` keeps using Parakeet.
+    assert (
+        resolve_model(RuntimeConfig(parakeet_model="mlx-community/parakeet-tdt-0.6b-v2")).repo
+        == "mlx-community/parakeet-tdt-0.6b-v2"
+    )
 
 
 @pytest.mark.parametrize(
@@ -108,6 +114,10 @@ def test_an_unknown_model_is_rejected_by_the_config() -> None:
 
 
 def test_language_support_is_per_model() -> None:
+    nano = catalog.by_id("cohere-transcribe-2-nano")
+    assert nano.language_support("pt") == "pinned"
+    assert nano.language_support("ja") == "pinned"
+    assert nano.language_support("sv") == "unsupported"
     v3 = catalog.by_id("parakeet-tdt-0.6b-v3")
     assert v3.language_support("pt") == "detected"
     assert v3.language_support("ja") == "unsupported"
@@ -119,6 +129,8 @@ def test_language_support_is_per_model() -> None:
 
 
 def test_families_declare_their_capabilities() -> None:
+    assert FAMILIES["cohere"].pins_language is True
+    assert FAMILIES["cohere"].dictionary == "none"
     assert FAMILIES["whisper"].pins_language is True
     assert FAMILIES["whisper"].dictionary == "prompt"
     assert FAMILIES["parakeet"].pins_language is False
@@ -147,6 +159,9 @@ def test_layout_problem_checks_the_files_a_family_needs() -> None:
     parakeet = ModelSpec(id="y", family="parakeet", repo="a/parakeet-x", name="y")
     assert catalog.layout_problem(parakeet, ["config.json", "model.safetensors"]) is None
     assert catalog.layout_problem(parakeet, ["model.nemo"])
+    cohere = ModelSpec(id="c", family="cohere", repo="a/cohere-x", name="c")
+    assert catalog.layout_problem(cohere, ["config.json", "model.safetensors", "tokenizer.json"]) is None
+    assert catalog.layout_problem(cohere, ["config.json", "model.safetensors"])
 
 
 def test_layout_problem_reads_a_local_folder(tmp_path: Path) -> None:
@@ -261,6 +276,7 @@ def test_a_cached_config_names_the_family(monkeypatch: pytest.MonkeyPatch) -> No
     [
         ({"n_mels": 128, "n_text_ctx": 448}, "whisper"),
         ({"model_type": "whisper", "num_mel_bins": 128}, "whisper"),
+        ({"model_type": "cohere_asr_v2"}, "cohere"),
         ({"target": "nemo.collections.asr.models.EncDecRNNTBPEModel"}, "parakeet"),
         ({"model_type": "wav2vec2"}, None),
         ("not a dict", None),

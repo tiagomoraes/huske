@@ -350,7 +350,7 @@ def _job_frontmatter(
 
 def _job_model(job_data: dict[str, Any]) -> tuple[str, str, str]:
     """``(family, repo, label)`` from a job; older job shapes still work."""
-    family = str(job_data.get("asr_engine", "parakeet"))
+    family = str(job_data.get("asr_engine", "cohere"))
     repo = job_data.get("asr_repo")
     label = job_data.get("asr_label")
     if isinstance(repo, str) and repo and isinstance(label, str) and label:
@@ -386,6 +386,7 @@ def asr_job_fields(cfg: Any) -> dict[str, Any]:
         "language": cfg.language,
         **Vocabulary.from_runtime_config(cfg).to_job(),
         "parakeet_word_boost": cfg.parakeet_word_boost,
+        "cohere_transcript_mode": str(getattr(cfg, "cohere_transcript_mode", "clean")),
         "skip_silence": bool(getattr(cfg, "asr_skip_silence", True)),
     }
 
@@ -506,6 +507,7 @@ def _worker_main(
                     language=language,
                     vocabulary=vocabulary,
                     word_boost=bool(job_data.get("parakeet_word_boost", False)),
+                    transcript_mode=str(job_data.get("cohere_transcript_mode", "clean")),
                 )
 
             audio_paths: dict[str, str] = dict(job_data["audio_paths"])

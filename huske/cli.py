@@ -66,9 +66,9 @@ def run(
     asr_engine: str | None = typer.Option(
         None,
         "--asr-engine",
-        help="Transcription backend: parakeet (default, silence-robust, "
-        "multilingual but infers the language per window and cannot be pinned) "
-        "or whisper (mlx-whisper; the only engine that enforces --language).",
+        help="Transcription backend when --asr-model is unset: cohere (default, "
+        "14 languages, pinned or auto), parakeet (25 European languages, "
+        "auto-detect only) or whisper (99 languages, pinned).",
     ),
     asr_model: str | None = typer.Option(
         None,
@@ -963,7 +963,7 @@ def import_cmd(
         None,
         "--language",
         help="Spoken language of these files (e.g. pt), overriding the config. "
-        "Pinned on whisper; a hint on parakeet.",
+        "Pinned on cohere and whisper; a hint on parakeet.",
     ),
     json_output: bool = typer.Option(False, "--json"),
     config_path: Path | None = typer.Option(None, "--config"),

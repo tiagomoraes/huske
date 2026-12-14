@@ -332,6 +332,7 @@ def run_languages(*, json_output: bool) -> int:
         {
             "code": code,
             "name": name.title(),
+            "cohere": engine_support("cohere", code),
             "whisper": engine_support("whisper", code),
             "parakeet": engine_support("parakeet", code),
         }
@@ -340,11 +341,14 @@ def run_languages(*, json_output: bool) -> int:
     if json_output:
         _out({"languages": rows})
         return 0
-    print("code  language               whisper  parakeet", flush=True)
+    print("code  language               cohere       whisper  parakeet", flush=True)
     for row in rows:
-        print(f"{row['code']:5} {row['name']:22} {row['whisper']:8} {row['parakeet']}", flush=True)
+        print(
+            f"{row['code']:5} {row['name']:22} {row['cohere']:12} {row['whisper']:8} {row['parakeet']}",
+            flush=True,
+        )
     print(
-        "\nwhisper: the language is pinned. parakeet: detected from the audio — "
+        "\ncohere / whisper: the language is pinned. parakeet: detected from the audio — "
         "`language` only guards against windows that drift into English.",
         flush=True,
     )

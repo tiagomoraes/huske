@@ -438,7 +438,14 @@ def run_doctor(
                 )
             )
         else:
+            from huske.languages import COHERE_LANGUAGES
+
             pinned = support == "pinned"
+            lock_pick = (
+                "cohere-transcribe-2-nano"
+                if cfg.language in COHERE_LANGUAGES
+                else "whisper-large-v3-turbo"
+            )
             checks.append(
                 Check(
                     "language",
@@ -451,7 +458,7 @@ def run_doctor(
                         f"{spec.name} works out the language per decode window, so speech "
                         f"mixing {cfg.language} with English can come out as English. "
                         "huske re-decodes windows it catches drifting; to enforce the "
-                        "language outright use `huske models use whisper-large-v3-turbo`."
+                        f"language outright use `huske models use {lock_pick}`."
                     ),
                 )
             )

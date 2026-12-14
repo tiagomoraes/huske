@@ -121,7 +121,7 @@ const InstallDoc = () => (
     <ul className="docs-facts">
       <li><span className="k">macOS</span><span>The app needs macOS 14 or later on Apple silicon. The engine runs on macOS 13 or later; 14.4 or later is recommended, because the Core Audio tap keeps working while you share your screen.</span></li>
       <li><span className="k">Python</span><span>{HUSKE_PYTHONS.slice(0, -1).join(", ")}, or {HUSKE_PYTHONS[HUSKE_PYTHONS.length - 1]}.</span></li>
-      <li><span className="k">Disk</span><span>About 2.5 GB for the default Parakeet model, downloaded the first time you transcribe. Whisper large-v3 turbo in 4-bit is 0.5 GB.</span></li>
+      <li><span className="k">Disk</span><span>About 0.9 GB for the default Cohere Transcribe 2 Nano model, downloaded the first time you transcribe. Its 6-bit build is 0.5 GB.</span></li>
       <li><span className="k">Audio</span><span>No BlackHole and no Audio MIDI Setup: Huske uses Apple’s own capture.</span></li>
     </ul>
 
@@ -279,8 +279,9 @@ const TranscriptionDoc = () => (
     <p>
       The choice is stored as <code>asr_model</code> and applies from the next recording. It also
       takes any compatible Hugging Face repo, as <code>owner/name</code> or its link, or a local
-      folder. Parakeet, the default, works out the
-      language from the audio (25 European languages); Whisper is locked to the language you choose.
+      folder. Cohere Transcribe 2 Nano, the default, locks the language you choose (or auto-detects)
+      across 14 languages with clean meeting output; Parakeet works out the language across 25
+      European languages; Whisper locks the language across 99 languages.
       See <a href={`${GH}/blob/main/docs/transcription-models.md`} target="_blank" rel="noopener">transcription models</a> for
       measured speed and accuracy.
     </p>
@@ -297,9 +298,9 @@ const TranscriptionDoc = () => (
     ].join("\n")}/>
     <p>
       <code>language</code> accepts <code>pt</code>, <code>pt-BR</code> or <code>Portuguese</code>;{" "}
-      <code>huske languages</code> lists the codes and what each engine does with them. Whisper
-      transcribes in that language only. Parakeet can’t be told a language, so Huske uses it to catch
-      stretches that slip into English.
+      <code>huske languages</code> lists the codes and what each engine does with them. Cohere
+      Transcribe (14 languages) and Whisper (99 languages) transcribe in that language only. Parakeet
+      can’t be told a language, so Huske uses it to catch stretches that slip into English.
     </p>
     <p>
       Corrections in <code>vocabulary_replacements</code> apply to every transcript (whole words, any
@@ -376,8 +377,9 @@ const AutostartDoc = () => (
 // ---- Configuration ----------------------------------------------------------
 
 const COMMON_CONFIG = [
-  { key: "asr_model", def: "unset", desc: "The transcription model: an id from huske models, a Hugging Face repo or its link, or a local folder. Unset means Parakeet v3. Wins over the older asr_engine, parakeet_model and model keys.", flag: "--asr-model" },
-  { key: "language", def: "unset", desc: "The spoken language, e.g. pt. Whisper transcribes in it only; Parakeet uses it to catch stretches that slip into English.", flag: "--language" },
+  { key: "asr_model", def: "unset", desc: "The transcription model: an id from huske models, a Hugging Face repo or its link, or a local folder. Unset means Cohere Transcribe 2 Nano. Wins over the older asr_engine, parakeet_model and model keys.", flag: "--asr-model" },
+  { key: "cohere_transcript_mode", def: "clean", desc: "Cohere Transcribe 2 output style: clean (strips fillers and repetitions) or verbatim (as spoken).", flag: "" },
+  { key: "language", def: "unset", desc: "The spoken language, e.g. pt. Cohere (14 languages) and Whisper (99) transcribe in it only; Parakeet uses it to catch stretches that slip into English.", flag: "--language" },
   { key: "vocabulary", def: "[]", desc: "Names, products and jargon in your spelling, most important first.", flag: "" },
   { key: "vocabulary_replacements", def: "{}", desc: "What the engine wrote = what it should have written. Whole words, any case, every transcript.", flag: "" },
   { key: "parakeet_word_boost", def: "false", desc: "Let Parakeet listen for the vocabulary words (beam search, about 4–5× the decoding time).", flag: "" },
@@ -409,7 +411,7 @@ const ADVANCED_CONFIG = [
   { key: "distill_endpoint", def: "unset", desc: "Base URL for ollama and openai_compatible servers. Never put credentials here.", flag: "" },
   { key: "distill_instructions", def: "\"\"", desc: "Extra instructions added to the cleanup rules, e.g. “Remove filler words.”", flag: "" },
   { key: "models_root", def: "~/huske/models", desc: "Where converted models are kept.", flag: "" },
-  { key: "asr_engine", def: "parakeet", desc: "Older key: parakeet or whisper. Used when asr_model is unset.", flag: "--asr-engine" },
+  { key: "asr_engine", def: "cohere", desc: "Older key: cohere, parakeet or whisper. Used when asr_model is unset.", flag: "--asr-engine" },
   { key: "parakeet_model", def: "parakeet-tdt-0.6b-v3", desc: "Older key: the Parakeet model when asr_model is unset.", flag: "--parakeet-model" },
   { key: "model", def: "base", desc: "Older key: the Whisper size when asr_engine is whisper and asr_model is unset.", flag: "--model" },
   { key: "whisper_idle_unload", def: "true", desc: "Drop the transcription model from memory between chunks; it reloads from the local cache.", flag: "--idle-unload" },

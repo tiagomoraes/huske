@@ -123,9 +123,14 @@ class TranscriptionEngine(abc.ABC):
     model_label: str = "unknown"
 
     def set_options(
-        self, *, language: str | None, vocabulary: Vocabulary | None, word_boost: bool = False
+        self,
+        *,
+        language: str | None,
+        vocabulary: Vocabulary | None,
+        word_boost: bool = False,
+        transcript_mode: str | None = None,
     ) -> None:
-        """Per-job spoken language and dictionary (an import can differ from live).
+        """Per-job spoken language, dictionary and mode (an import can differ from live).
 
         Cheap by contract: the worker calls it before every job, and it must
         never reload the model. Engines that can't use an option ignore it.

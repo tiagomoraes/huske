@@ -501,7 +501,9 @@ def run_try(
     language = cfg.language
     if language and spec.language_support(language) == "unsupported":
         language = None
-    sample_language = language or (spec.languages[0] if spec.languages else "en")
+    sample_language = language or (
+        "en" if (spec.languages is None or "en" in spec.languages) else spec.languages[0]
+    )
     with tempfile.TemporaryDirectory(prefix="huske-try-") as tmp:
         path = audio
         if path is None:
@@ -520,8 +522,12 @@ def run_try(
                               language=language, compute_type=cfg.compute_type)
         set_options = getattr(engine, "set_options", None)
         if callable(set_options):
-            set_options(language=language, vocabulary=Vocabulary.from_runtime_config(cfg),
-                        word_boost=cfg.parakeet_word_boost)
+            set_options(
+                language=language,
+                vocabulary=Vocabulary.from_runtime_config(cfg),
+                word_boost=cfg.parakeet_word_boost,
+                transcript_mode=cfg.cohere_transcript_mode,
+            )
         started = time.monotonic()
         try:
             engine.transcribe(samples[: 16000 * 3])  # loads (and downloads) the model
@@ -716,10 +722,13 @@ def _quantize(
 
     spec = _find(ref, cfg)
     if spec.family != "whisper":
+        family_label = FAMILIES[spec.family].label if spec.family in FAMILIES else spec.family
         raise ConvertError(
-            f"only Whisper models can be made {bits}-bit: {spec.name} runs on "
-            f"{FAMILIES[spec.family].label if spec.family in FAMILIES else spec.family}, "
-            "which loads full-precision weights only"
+            f"only Whisper models can be converted locally to {bits}-bit: {spec.name} runs on "
+            f"{family_label} (choose a published quantized build from `huske models` instead)"
+            if spec.family == "cohere"
+            else f"only Whisper models can be made {bits}-bit: {spec.name} runs on "
+            f"{family_label}, which loads full-precision weights only"
         )
     if spec.bits:
         raise ConvertError(f"{spec.name} is already {spec.bits}-bit")

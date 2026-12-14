@@ -266,6 +266,16 @@ struct ConfigView: View {
                         config.set("language", to: .string(newValue))
                     }
                 }
+                if hasModelsCLI, model.models.current?.family == "cohere" {
+                    LabeledRow("Style", explicit: config.isExplicit("cohere_transcript_mode")) {
+                        OptionPicker(
+                            selection: config.stringBinding("cohere_transcript_mode", default: "clean"),
+                            options: [
+                                ("clean", "Clean — removes fillers and repetitions"),
+                                ("verbatim", "Verbatim — keeps speech as spoken"),
+                            ])
+                    }
+                }
                 SettingToggle(
                     isOn: config.boolBinding("whisper_idle_unload", default: true),
                     title: "Unload model when idle",
@@ -302,11 +312,12 @@ struct ConfigView: View {
     private var languageNote: String? {
         let config = model.config
         if hasModelsCLI, let current = model.models.current {
+            let code = config.string("language")
             return ModelWords.languageNote(
                 model: current,
-                code: config.string("language"),
+                code: code,
                 names: model.cleanup.languages,
-                lockingChoice: model.models.catalog?.languageLockingChoice)
+                lockingChoice: model.models.catalog?.languageLockingChoice(for: code))
         }
         guard hasCleanupCLI else { return nil }
         return CleanupWords.languageNote(

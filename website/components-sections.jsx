@@ -130,7 +130,7 @@ const STEPS = [
   },
   {
     title: "Transcribe on the Mac",
-    body: <>Parakeet by default, on the Apple silicon GPU, or any model from the catalog. A crash loses nothing: the next session, or <code>huske recover</code>, transcribes what was already on disk.</>,
+    body: <>Cohere Transcribe 2 Nano by default, on the Apple silicon GPU, or any model from the catalog. A crash loses nothing: the next session, or <code>huske recover</code>, transcribes what was already on disk.</>,
     keys: ["asr_model"],
   },
   {
@@ -250,10 +250,12 @@ const CleanupDemo = () => {
 };
 
 const MODELS = [
-  { id: "parakeet-tdt-0.6b-v3", def: true, size: "2.5 GB", speed: "51×", lang: "Works it out; 25 European languages" },
-  { id: "whisper-large-v3-turbo", size: "1.6 GB", speed: "24×", lang: "Locked to the one you choose" },
+  { id: "cohere-transcribe-2-nano", def: true, size: "0.9 GB", speed: "56×", lang: "Locked or auto; 14 languages, clean output" },
+  { id: "cohere-transcribe-2-q8", size: "2.6 GB", speed: "moderate", lang: "Locked or auto; 2B flagship in 8-bit" },
+  { id: "parakeet-tdt-0.6b-v3", size: "2.5 GB", speed: "51×", lang: "Works it out; 25 European languages" },
+  { id: "whisper-large-v3-turbo", size: "1.6 GB", speed: "24×", lang: "Locked to the one you choose (99 languages)" },
   { id: "whisper-large-v3-turbo-q4", size: "0.5 GB", speed: "20×", lang: "Locked, in a third of the memory" },
-  { id: "whisper-large-v3", size: "3.1 GB", speed: "8×", lang: "Locked; the most accurate" },
+  { id: "whisper-large-v3", size: "3.1 GB", speed: "8×", lang: "Locked; the most accurate Whisper" },
   { id: "whisper-large-v3-q4", size: "1.0 GB", speed: "13×", lang: "Locked; large-v3 at a third the size" },
   { id: "parakeet-tdt_ctc-110m", size: "0.5 GB", speed: "81×", lang: "English only" },
 ];
@@ -272,10 +274,10 @@ const Quality = () => (
         <div>
           <h3>Say which language you speak</h3>
           <p>
-            Huske now says what the setting does, because the two model families differ. Whisper
-            transcribes in the language you pick and nothing else. Parakeet can’t be told a
-            language, so Huske uses yours to catch stretches that slip into English, and suggests
-            Whisper when the language has to be locked.
+            Huske says what the setting does, because model families differ. Cohere Transcribe
+            (14 languages) and Whisper (99 languages) transcribe in the language you pick and
+            nothing else. Parakeet can’t be told a language, so Huske uses yours to catch
+            stretches that slip into English.
           </p>
           <p className="fine">
             <code>pt-BR</code> and <code>Portuguese</code> both mean <code>pt</code>, and a typo is
@@ -285,7 +287,8 @@ const Quality = () => (
         <div className="artifact">
           <div className="artifact-head"><b>Language: Portuguese</b></div>
           <div className="lang-rows">
-            <div className="lang-row"><b>Whisper</b><span>Transcribes in Portuguese only.</span></div>
+            <div className="lang-row"><b>Cohere Transcribe</b><span>Transcribes in Portuguese only (14 languages).</span></div>
+            <div className="lang-row"><b>Whisper</b><span>Transcribes in Portuguese only (99 languages).</span></div>
             <div className="lang-row"><b>Parakeet</b><span>Can’t be told a language. Huske re-checks any stretch that slips into English.</span></div>
           </div>
         </div>
@@ -496,7 +499,7 @@ const frontmatterRows = (day, f) => {
     ["duration_actual_seconds", f.actual],
     ["gap_seconds", "0.0"],
     ["audio_sources", f.sources || "[microphone, system]"],
-    ["model", "parakeet:tdt-0.6b-v3"],
+    ["model", "cohere:transcribe-2.0-nano-bf16"],
     ["language", f.language || "auto"],
     ["incomplete", String(!!f.incomplete)],
     ["huske_version", HUSKE_VERSION],
@@ -1171,7 +1174,7 @@ const FAQS = [
   },
   {
     q: "Which transcription model should I use?",
-    a: <p>Parakeet, the default, when each meeting is in one European language. Whisper large-v3 turbo when the language must be locked, for example Portuguese meetings full of English jargon; its 4-bit build does the same in a third of the memory. <code>huske models try</code> shows how fast a model runs on your Mac.</p>,
+    a: <p>Cohere Transcribe 2 Nano, the default, is fast (56× real time on an M3 Pro), light (0.9 GB), locks the language you choose across 14 languages, and produces clean meeting output. Step up to <code>cohere-transcribe-2-q8</code> for the 2B flagship, Parakeet v3 for other European languages, or Whisper large-v3 turbo for languages outside Cohere’s 14 or dictionary prompting. <code>huske models try</code> shows how fast any model runs on your Mac.</p>,
   },
   {
     q: "Can Claude, ChatGPT or another agent read my transcripts?",

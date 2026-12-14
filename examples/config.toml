@@ -54,16 +54,23 @@ system_audio_backend = "auto"
 # The transcription model: an id from `huske models`, a Hugging Face repo, or a
 # local folder. When set it decides everything below (engine + model); the
 # legacy keys keep working when it is unset. See docs/transcription-models.md.
-# asr_model = "whisper-large-v3-turbo"
+# Default when unset: cohere-transcribe-2-nano (Cohere Transcribe 2 Nano).
+# asr_model = "cohere-transcribe-2-nano"
 # Where `huske models convert` keeps converted models (e.g. language fine-tunes).
 # models_root = "~/huske/models"
 
-# Transcription backend: parakeet | whisper
-#   parakeet — NVIDIA Parakeet via parakeet-mlx (default). Multilingual with
-#              automatic language detection; as a transducer it emits nothing on
-#              silence instead of hallucinating repeated filler.
-#   whisper  — legacy mlx-whisper path (uses `model` below + an energy gate).
-asr_engine = "parakeet"
+# Output style for Cohere Transcribe 2 models:
+#   clean    — strips filler words and repetitions (default, ideal for meetings).
+#   verbatim — keeps speech as spoken.
+cohere_transcript_mode = "clean"
+
+# Transcription backend when `asr_model` is unset: cohere | parakeet | whisper
+#   cohere   — Cohere Transcribe 2 via mlx-audio (default). Pins the chosen
+#              language across 14 languages (or auto-detects) with word timestamps.
+#   parakeet — NVIDIA Parakeet via parakeet-mlx. Ultra-fast, 25 European
+#              languages, automatic language detection only.
+#   whisper  — mlx-whisper path (99 languages, pinned, dictionary prompt).
+asr_engine = "cohere"
 
 # Parakeet model id (HF repo or local dir), used when asr_engine = "parakeet".
 parakeet_model = "mlx-community/parakeet-tdt-0.6b-v3"
@@ -105,10 +112,10 @@ model = "base"
 
 # Spoken language, ISO 639-1 (e.g. "pt", "en"); "pt-BR" is accepted as "pt".
 # Omit for auto-detect. `huske languages` lists the codes.
-#   whisper  — pins the language: every window decodes as this language.
+#   cohere   — pins the language across its 14 supported languages (or auto-detects).
+#   whisper  — pins the language across 99 languages.
 #   parakeet — CANNOT be pinned (the model has no language input); this only
-#              guards against windows that drift into English. If your
-#              transcripts must be in one language, use whisper large-v3-turbo.
+#              guards against windows that drift into English.
 # language = "pt"
 
 # Custom dictionary: names, products and jargon spelled your way, most

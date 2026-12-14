@@ -11,14 +11,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 ModelSize = Literal["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
-# Which ASR backend transcribes finalized chunks. `parakeet` (NVIDIA Parakeet
-# via parakeet-mlx) is the default: non-autoregressive, so it emits nothing on
-# silence/noise instead of hallucinating repeated phrases the way Whisper does,
-# and it covers ~25 languages. It cannot be *told* which one, though (the
-# language is inferred per decode window), so `whisper` — whose decoder takes a
-# language token — stays selectable and is the right pick when `language` must be
-# enforced. See `huske/transcribe/engines/parakeet.py`.
-ASREngine = Literal["parakeet", "whisper"]
+# Which ASR backend transcribes finalized chunks when `asr_model` is unset.
+# `cohere` (Cohere Transcribe 2 via mlx-audio) is the default: pins the chosen
+# language across 14 languages (or auto-detects), with word-level timestamps
+# and clean/verbatim modes. `parakeet` (25 European languages, ultra-fast,
+# auto-detect only) and `whisper` (99 languages, pinned, dictionary prompt)
+# stay available via `asr_model` or legacy `asr_engine`.
+ASREngine = Literal["cohere", "parakeet", "whisper"]
+# Output style for Cohere Transcribe 2: `clean` strips filler words and
+# disfluencies for readable meeting notes; `verbatim` keeps speech as spoken.
+CohereTranscriptMode = Literal["clean", "verbatim"]
 # What to do with a microphone segment detected as an acoustic echo of a system
 # segment (speaker bleed when not wearing headphones): drop it, keep it but tag
 # it `· echo`, or skip the de-duplication entirely.
@@ -125,15 +127,19 @@ class RuntimeConfig(BaseModel):
     models_root: Path = Field(default=Path.home() / "huske" / "models")
 
     # The transcription model: an id from `huske models` (e.g.
-    # "whisper-large-v3-turbo"), a Hugging Face repo, or a local folder. The
-    # family that runs it (parakeet / whisper) follows from the model. When set,
-    # it wins over the legacy `asr_engine` / `parakeet_model` / `model` keys
-    # below, which keep working when it is unset. See huske/transcribe/catalog.py
-    # and docs/transcription-models.md.
+    # "cohere-transcribe-2-nano", "whisper-large-v3-turbo"), a Hugging Face
+    # repo, or a local folder. The family that runs it (cohere / parakeet /
+    # whisper) follows from the model. When set, it wins over the legacy
+    # `asr_engine` / `parakeet_model` / `model` keys below, which keep working
+    # when it is unset. See huske/transcribe/catalog.py and
+    # docs/transcription-models.md.
     asr_model: str | None = None
-    # Transcription backend. Parakeet by default (silence-robust, multilingual,
-    # MLX-accelerated); `whisper` keeps the legacy mlx-whisper path.
-    asr_engine: ASREngine = "parakeet"
+    # Transcription backend when `asr_model` is unset. Cohere Transcribe 2 by
+    # default; `parakeet` and `whisper` keep the legacy paths working.
+    asr_engine: ASREngine = "cohere"
+    # Output mode for Cohere Transcribe 2 models: "clean" removes fillers and
+    # disfluencies (default, ideal for meetings); "verbatim" keeps speech raw.
+    cohere_transcript_mode: CohereTranscriptMode = "clean"
     # Parakeet model id (HF repo or local dir), used when `asr_engine="parakeet"`.
     # The v3 TDT model is multilingual and auto-detects language. `model`/
     # `compute_type` below apply to the whisper engine only.
