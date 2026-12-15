@@ -212,3 +212,73 @@ def test_autostart_check_skipped_off_macos(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(agent.platform, "system", lambda: "Linux")
 
     assert _autostart_check() is None
+
+
+# --------------------------------------------------------------- call names
+
+
+def _call_names_answer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: dict[str, object]
+) -> str:
+    import json
+
+    from huske import doctor
+    from huske.callnames import watcher
+
+    monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(watcher, "find_helper", lambda: tmp_path / "huske-callwatch")
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda *_a, **_kw: SimpleNamespace(stdout=json.dumps(answer) + "\n"),
+    )
+    check = doctor._call_names_check(_cfg(tmp_path))
+    assert check is not None and check.ok
+    return check.detail
+
+
+def test_call_names_check_names_the_terminal_that_ran_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    detail = _call_names_answer(
+        monkeypatch,
+        tmp_path,
+        {
+            "trusted": False,
+            "supported": True,
+            "responsible": {
+                "name": "Terminal",
+                "path": "/System/Applications/Utilities/Terminal.app",
+                "bundleID": "com.apple.Terminal",
+            },
+        },
+    )
+    assert detail.startswith("Terminal (which ran this check) isn't allowed")
+    assert "Huske.app shows its own" in detail
+
+
+def test_call_names_check_points_at_another_copy_of_huske(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    detail = _call_names_answer(
+        monkeypatch,
+        tmp_path,
+        {
+            "trusted": False,
+            "supported": True,
+            "responsible": {
+                "name": "Huske",
+                "path": "/Volumes/Build/dist/Huske.app",
+                "bundleID": "cloud.tiagomoraes.huske",
+            },
+        },
+    )
+    assert "/Volumes/Build/dist/Huske.app" in detail
+    assert "another copy" in detail
+
+
+def test_call_names_check_from_an_older_helper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    detail = _call_names_answer(monkeypatch, tmp_path, {"trusted": False, "supported": True})
+    assert detail.startswith("needs Accessibility: allow Huske")

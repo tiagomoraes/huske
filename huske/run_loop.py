@@ -140,19 +140,11 @@ def _my_names(cfg: RuntimeConfig) -> list[str]:
     return names
 
 
-#: The sticky warning shown while a call app holds the mic and Huske may not
-#: read its window. Words only — no names.
-_CALL_NAMES_TRUST_WARNING = (
-    "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
-    "Security → Accessibility, or turn off call names."
-)
-
-
 def _start_call_names(cfg: RuntimeConfig, state: RenderState, log: Any) -> CallWatcher | None:
     """Start reading speaker names from call windows, when it can run here (ADR 0015)."""
     if not cfg.call_names or sys.platform != "darwin":
         return None
-    from huske.callnames.watcher import find_helper
+    from huske.callnames.watcher import find_helper, trust_advice
 
     helper = find_helper()
     if helper is None:
@@ -161,8 +153,10 @@ def _start_call_names(cfg: RuntimeConfig, state: RenderState, log: Any) -> CallW
 
     def on_status(status: str) -> None:
         # The helper says "not-trusted" only while a call app holds the mic.
+        # The sticky warning names the app macOS asks, which isn't always
+        # Huske.app (Terminal, another copy of Huske).
         if status == "not-trusted":
-            state.set_warning("call_names", _CALL_NAMES_TRUST_WARNING)
+            state.set_warning("call_names", trust_advice(watcher.responsible))
         else:
             state.clear_warning("call_names")
 

@@ -28,9 +28,12 @@ from huske.callnames.attribution import norm
 from huske.callnames.watcher import (
     APP_LAG_MS,
     HELPER_ENV,
+    HUSKE_BUNDLE_ID,
     CallWatcher,
+    ResponsibleApp,
     find_helper,
     parse_line,
+    trust_advice,
 )
 
 ME = "Alex Morgan"
@@ -196,7 +199,10 @@ def test_the_wire_form_round_trips_and_drops_junk() -> None:
 
 
 def test_parse_line_reads_status_readings_and_errors() -> None:
-    assert parse_line('{"t": 1, "status": "idle"}') == ("status", {"status": "idle", "kind": None})
+    assert parse_line('{"t": 1, "status": "idle"}') == (
+        "status",
+        {"status": "idle", "kind": None, "responsible": None},
+    )
     kind, payload = parse_line(
         json.dumps(
             {
@@ -277,6 +283,61 @@ def test_status_lines_reach_on_status() -> None:
     w._ingest('{"t": 3, "kind": "meet", "participants": ["Dana Smith"]}')
     assert seen == ["not-trusted", "in-call"]
     assert w.status_kind == "meet"
+
+
+def test_not_trusted_carries_the_app_macos_asks() -> None:
+    line = {
+        "t": 1,
+        "status": "not-trusted",
+        "kind": "meet",
+        "responsible": {
+            "name": "Terminal",
+            "path": "/System/Applications/Utilities/Terminal.app",
+            "bundleID": "com.apple.Terminal",
+        },
+    }
+    _, payload = parse_line(json.dumps(line))
+    assert payload["responsible"] == ResponsibleApp(
+        "Terminal", "/System/Applications/Utilities/Terminal.app", "com.apple.Terminal"
+    )
+    # read before on_status runs, so the warning can name it
+    seen: list[ResponsibleApp | None] = []
+    w = _watcher()
+    w._on_status = lambda _status: seen.append(w.responsible)
+    w._ingest(json.dumps(line))
+    assert seen == [payload["responsible"]]
+
+
+def test_responsible_from_wire_drops_junk() -> None:
+    assert ResponsibleApp.from_wire(None) is None
+    assert ResponsibleApp.from_wire("Huske") is None
+    assert ResponsibleApp.from_wire({"name": "", "path": "/x"}) is None
+    assert ResponsibleApp.from_wire({"name": "Huske"}) is None
+    bare = ResponsibleApp.from_wire({"name": "job", "path": "/usr/local/bin/job", "bundleID": 7})
+    assert bare == ResponsibleApp("job", "/usr/local/bin/job", None)
+
+
+def test_trust_advice_names_the_app_to_allow() -> None:
+    installed = ResponsibleApp("Huske", "/Applications/Huske.app", HUSKE_BUNDLE_ID)
+    plain = trust_advice(None)
+    assert plain == trust_advice(installed)
+    assert "allow Huske in System Settings → Privacy & Security → Accessibility" in plain
+
+    # A development or old copy: the list shows "Huske" on for the other one.
+    dev = ResponsibleApp(
+        "Huske", str(Path.home() / "code/huske/macos/dist/Huske.app"), HUSKE_BUNDLE_ID
+    )
+    other_copy = trust_advice(dev)
+    assert "~/code/huske/macos/dist/Huske.app" in other_copy
+    assert str(Path.home()) not in other_copy
+    assert "another copy" in other_copy
+
+    terminal = ResponsibleApp(
+        "Terminal", "/System/Applications/Utilities/Terminal.app", "com.apple.Terminal"
+    )
+    from_terminal = trust_advice(terminal)
+    assert "for Terminal" in from_terminal
+    assert "Huske.app" in from_terminal and "allow Terminal" in from_terminal
 
 
 class _FakeProc:

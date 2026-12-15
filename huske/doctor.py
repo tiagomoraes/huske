@@ -312,7 +312,7 @@ def _call_names_check(cfg: RuntimeConfig) -> Check | None:
         return None
     if not cfg.call_names:
         return Check("call names", True, "off (call_names = false)")
-    from huske.callnames.watcher import HELPER_ENV, find_helper
+    from huske.callnames.watcher import HELPER_ENV, ResponsibleApp, find_helper
 
     helper = find_helper()
     if helper is None:
@@ -335,12 +335,29 @@ def _call_names_check(cfg: RuntimeConfig) -> Check | None:
         return Check("call names", True, "unavailable: needs macOS 14.2 or later")
     if answer.get("trusted"):
         return Check("call names", True, "ready (Google Meet, Microsoft Teams, Discord)")
-    return Check(
-        "call names",
-        True,
-        "needs Accessibility: allow Huske in System Settings → Privacy & Security → "
-        "Accessibility (the app that starts the engine is the one asked)",
-    )
+    app = ResponsibleApp.from_wire(answer.get("responsible"))
+    settings = "System Settings → Privacy & Security → Accessibility"
+    if app is None:
+        detail = (
+            f"needs Accessibility: allow Huske in {settings} "
+            "(the app that starts the engine is the one asked)"
+        )
+    elif app.is_installed_huske:
+        detail = f"needs Accessibility: allow Huske in {settings}"
+    elif app.is_huske:
+        detail = (
+            f"needs Accessibility for the copy of Huske at {app.short_path}, which ran this "
+            f"check. If Huske is already on in {settings}, that switch is for another copy"
+        )
+    else:
+        # `huske doctor` typed in a terminal: macOS answered for the terminal,
+        # which says nothing about the engine Huske.app starts.
+        detail = (
+            f"{app.name} (which ran this check) isn't allowed Accessibility. macOS asks the "
+            f"app that starts the engine: Huske.app shows its own under Configuration → "
+            f"Calls; `huske run` from {app.name} needs {app.name} allowed in {settings}"
+        )
+    return Check("call names", True, detail)
 
 
 def run_doctor(

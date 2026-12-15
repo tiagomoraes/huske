@@ -32,6 +32,8 @@ from huske.callnames.attribution import CallReading, clean_name
 
 HELPER_NAME = "huske-callwatch"
 HELPER_ENV = "HUSKE_CALLWATCH_HELPER"
+#: Huske.app's bundle identifier.
+HUSKE_BUNDLE_ID = "cloud.tiagomoraes.huske"
 _APP_LOCATIONS = (
     Path("/Applications/Huske.app"),
     Path.home() / "Applications" / "Huske.app",
@@ -93,12 +95,84 @@ STATUS_TEXT: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class ResponsibleApp:
+    """The app macOS asks about Accessibility for the helper.
+
+    macOS checks the app "responsible" for a process, not the process itself:
+    Huske.app when it started the engine, Terminal for ``huske run`` typed
+    there, or whichever other copy of Huske started it. A copy signed
+    differently from the one switched on in System Settings is not allowed,
+    though the list shows "Huske" on — so the advice names the app. The helper
+    reports it with ``not-trusted`` (and ``status``); older helpers don't.
+    """
+
+    name: str
+    path: str
+    bundle_id: str | None = None
+
+    @classmethod
+    def from_wire(cls, raw: object) -> ResponsibleApp | None:
+        if not isinstance(raw, dict):
+            return None
+        name, path, bundle_id = raw.get("name"), raw.get("path"), raw.get("bundleID")
+        if not isinstance(name, str) or not name.strip() or not isinstance(path, str) or not path:
+            return None
+        return cls(
+            name.strip(), path, bundle_id if isinstance(bundle_id, str) and bundle_id else None
+        )
+
+    @property
+    def is_huske(self) -> bool:
+        return self.bundle_id == HUSKE_BUNDLE_ID
+
+    @property
+    def is_installed_huske(self) -> bool:
+        """Huske.app where it is installed (Applications)."""
+        return self.is_huske and Path(self.path) in _APP_LOCATIONS
+
+    @property
+    def short_path(self) -> str:
+        """``path`` with the home folder as ``~``, for messages that may be pasted."""
+        home = str(Path.home())
+        if self.path == home or self.path.startswith(home + "/"):
+            return "~" + self.path[len(home) :]
+        return self.path
+
+
+_SETTINGS_PATH = "System Settings → Privacy & Security → Accessibility"
+
+
+def trust_advice(app: ResponsibleApp | None) -> str:
+    """What to do when the helper may not read call windows — words only, no names.
+
+    Shown as the engine's sticky warning (the CLI and older apps show it as
+    is), so it names the app that has to be allowed whenever that isn't the
+    installed Huske.app.
+    """
+    if app is None or app.is_installed_huske:
+        return (
+            f"Speaker names need Accessibility: allow Huske in {_SETTINGS_PATH}, "
+            "or turn off call names."
+        )
+    if app.is_huske:
+        return (
+            "Speaker names need Accessibility for the copy of Huske that started recording, "
+            f"at {app.short_path}. If Huske is already on in {_SETTINGS_PATH}, that switch "
+            "is for another copy: quit this one and open the Huske you allowed."
+        )
+    return (
+        f"Speaker names need Accessibility for {app.name}, which started recording: "
+        f"start recording from Huske.app instead, or allow {app.name} in {_SETTINGS_PATH}."
+    )
+
+
 def parse_line(raw: str) -> tuple[str, Any] | None:
     """One line from the helper.
 
     ``("reading", (stamped, by_mute))`` for a reading of a call window, or
-    ``("status", {"status": ..., "kind": ...})`` when what the helper is doing
-    changes. ``None`` for anything else.
+    ``("status", {"status": ..., "kind": ..., "responsible": ...})`` when what
+    the helper is doing changes. ``None`` for anything else.
     """
     try:
         msg = json.loads(raw)
@@ -112,7 +186,11 @@ def parse_line(raw: str) -> tuple[str, Any] | None:
     status = msg.get("status")
     if isinstance(status, str):
         kind = msg.get("kind")
-        return "status", {"status": status, "kind": kind if isinstance(kind, str) else None}
+        return "status", {
+            "status": status,
+            "kind": kind if isinstance(kind, str) else None,
+            "responsible": ResponsibleApp.from_wire(msg.get("responsible")),
+        }
     kind = msg.get("kind")
     if not isinstance(kind, str) or not kind:
         return None
@@ -169,6 +247,7 @@ class CallWatcher:
         self._stopping = threading.Event()
         self._status = "stopped"
         self._status_kind: str | None = None
+        self._responsible: ResponsibleApp | None = None
         self._read_count = 0
 
     # ------------------------------------------------------------------ life
@@ -181,6 +260,11 @@ class CallWatcher:
     def status_kind(self) -> str | None:
         """The call app the last status was about (``meet``, ``teams``, ``discord``)."""
         return self._status_kind
+
+    @property
+    def responsible(self) -> ResponsibleApp | None:
+        """The app macOS asks about Accessibility, once the helper said it isn't allowed."""
+        return self._responsible
 
     @property
     def running(self) -> bool:
@@ -265,6 +349,9 @@ class CallWatcher:
             return
         what, payload = parsed
         if what == "status":
+            if payload["responsible"] is not None:
+                # set before the status, so `on_status` sees it
+                self._responsible = payload["responsible"]
             self._set_status(payload["status"], payload["kind"])
             return
         stamped, by_mute = payload
