@@ -121,10 +121,13 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   macOS hasn't allowed them, the app opens a short guide once: it puts Huske in
   the Accessibility list, opens that pane, and ticks off each step as the
   switch flips. The warning a call raises without it, and the Calls card, both
-  have an "Allow…" button back into the guide. The engine runs the bundled
+  have an "Allow…" button that asks macOS right away (its prompt, then the
+  pane) and keeps the guide open to follow along. The engine runs the bundled
   `Huske.app/Contents/Helpers/huske-callwatch`, announced as
   `HUSKE_CALLWATCH_HELPER`; macOS asks Huske for Accessibility because the app
-  started the engine.
+  started the engine. When something else started recording (Terminal, another
+  copy of Huske), macOS asks that app instead: once this app is allowed, the
+  warning shows the engine's words, which name it.
 - **Transcript cleanup** — turn it on, then pick where it runs: Apple
   Intelligence, the built-in model, Ollama, an OpenAI-compatible server (LM
   Studio and others), or OpenAI / Anthropic / OpenRouter. The status line comes

@@ -6,6 +6,17 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Fixed
+
+- **Speaker names: the permission warning names the app macOS asks.**
+  Accessibility belongs to whichever app started recording. That can be
+  Terminal, or another copy of Huske, such as an older or development build.
+  In those cases "allow Huske" sent people to a switch that was already on.
+  `huske-callwatch` now reports that app, and the warning and `huske doctor`
+  name it (with its path, for another copy of Huske). In Huske.app, "Allow…"
+  asks macOS directly instead of only opening the guide. Once Huske.app is
+  allowed, a warning that stays explains which other app started recording.
+
 ## 0.18.0 - 2026-12-14
 
 ### Added

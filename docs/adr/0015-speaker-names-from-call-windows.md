@@ -101,8 +101,21 @@ and the app can check it and ask for it itself. While names are on and the
 permission is missing, the app opens a guide once (never again on its own):
 asking puts Huske in the Accessibility list with its switch off, the app opens
 that pane, and it polls `AXIsProcessTrusted()` until the switch flips, since
-macOS has no callback for it. The call warning and Configuration → Calls lead
-back to the guide. `huske run` from a terminal uses the terminal's permission.
+macOS has no callback for it. "Allow…" in the call warning and in
+Configuration → Calls asks right away and reopens the guide. `huske run` from a
+terminal uses the terminal's permission.
+
+The app macOS asks is the *responsible* process, and the list in System
+Settings shows apps by name, so "allow Huske" can mislead. Huske can already
+be on there for one copy while another copy started the engine: a development
+build, or one signed differently. Then the switch for "Huske" stays on and
+names still fail. So with `not-trusted` the helper reports that app as
+`responsible` (name, path, bundle ID), using the kernel's
+`responsibility_get_pid_responsible_for_pid`. That call is private, so it is
+looked up at run time, and without it the message stays generic. The engine's
+warning, and `huske doctor`, name the app: the installed Huske, another copy
+of Huske at a given path, or Terminal. Once Huske.app itself is allowed, its
+banner shows those words instead of "Allow…".
 
 The helper reports `not-trusted` only while a call app holds the mic. Someone
 who never allows it sees the warning during calls, not all day.

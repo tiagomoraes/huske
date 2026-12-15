@@ -77,7 +77,9 @@ $HUSKE_CALLWATCH_HELPER status       # {"supported": true, "trusted": true, …}
 ```
 
 Accessibility is asked of the app that started the process: from a terminal,
-the terminal needs it. The readers are tested with made-up trees
+the terminal needs it. `status` reports that app as `responsible`. A Huske.app
+built here is a different app to macOS from a release (another signature),
+even though both show as "Huske" in System Settings. The readers are tested with made-up trees
 (`swift test --filter HuskeCallNamesTests`). To capture a new tree shape from a
 live call, run `$HUSKE_CALLWATCH_HELPER dump --kind meet > /tmp/meet.json` and
 replay it with `parse --kind meet < /tmp/meet.json`. A dump holds real names:
