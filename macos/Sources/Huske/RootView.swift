@@ -186,11 +186,24 @@ struct SidebarView: View {
             if let update = model.appUpdate {
                 UpdateChip(release: update)
             }
-            Text(model.isDemo ? "demo session" : "v\(model.binaryVersion ?? "—")")
+            Text(versionLabel)
                 .font(.brandMono(10))
                 .foregroundStyle(Theme.fgFaint)
-                .help("huske engine version")
+                .help(model.isDemo ? "" : "Huske.app \(model.appVersion), huske engine \(model.binaryVersion ?? "unknown")")
         }
+    }
+
+    /// One number while the app and the engine match, both when they don't.
+    /// Showing only the engine's number made an old Huske.app driving a new
+    /// engine look like the new release.
+    private var versionLabel: String {
+        if model.isDemo { return "demo session" }
+        guard let engine = model.binaryVersion else { return "v—" }
+        let app = model.appVersion
+        // 0.0.0: a `swift run` build, which has no version of its own
+        if app == engine || app == "0.0.0" { return "v\(engine)" }
+        // 180 pt of IBM Plex Mono at 10 pt holds 30 characters
+        return "app \(app) · engine \(engine)"
     }
 }
 
