@@ -4,7 +4,7 @@
 // ends the watch.
 //
 //   huske-callwatch watch [--every MS] [--me NAME]...
-//   huske-callwatch status [--prompt]     {"trusted": true, "supported": true}
+//   huske-callwatch status [--prompt]     {"trusted": true, "supported": true, "responsible": {...}}
 //   huske-callwatch dump --kind meet|teams|discord     the call windows' trees, as JSON
 //   huske-callwatch parse --kind KIND [--me NAME]...   a reading of trees given on stdin
 //
@@ -12,6 +12,8 @@
 //   {"t": ms, "kind": "meet", "speaking": [...], "participants": [...], "me": "...", "byMute": true}
 //   {"t": ms, "kind": "teams", "error": "no-names"}      a call window nobody could be read from
 //   {"t": ms, "status": "idle" | "no-call-window" | "not-trusted" | "unsupported", "kind": ...}
+//     "not-trusted" also carries "responsible": {"name", "path", "bundleID"}, the app
+//     macOS asks about Accessibility for this helper (see ResponsibleApp)
 //
 // Nothing is clicked or changed in the call app, nothing is written to disk,
 // and no audio is touched: Core Audio says only which apps hold the mic.
@@ -103,6 +105,9 @@ final class Watch {
     private var statusKind: String?
     /// When each app (by pid) last showed a call.
     private var inCall: [pid_t: (app: CallApp, at: Date)] = [:]
+    /// The app macOS asks about Accessibility for this helper. It never
+    /// changes while the helper runs.
+    private lazy var responsible = ResponsibleApp.current()
 
     init(every: Int, names: [String]) {
         self.every = TimeInterval(every) / 1000
@@ -115,6 +120,9 @@ final class Watch {
         statusKind = kind?.rawValue
         var line: [String: Any] = ["t": nowMS(), "status": s]
         if let kind { line["kind"] = kind.rawValue }
+        // who to allow: Huske, the Terminal that ran `huske run`, or the other
+        // copy of Huske that started the engine
+        if s == "not-trusted", let responsible { line["responsible"] = responsible.json }
         writeLine(line)
     }
 
@@ -236,7 +244,9 @@ case "status":
         : AXIsProcessTrusted()
     var supported = false
     if #available(macOS 14.2, *) { supported = true }
-    writeLine(["trusted": trusted, "supported": supported, "version": version])
+    var answer: [String: Any] = ["trusted": trusted, "supported": supported, "version": version]
+    if let responsible = ResponsibleApp.current() { answer["responsible"] = responsible.json }
+    writeLine(answer)
 
 case "watch":
     let watch = Watch(every: options.every, names: myNames(options.me))
