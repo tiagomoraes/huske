@@ -47,8 +47,9 @@ struct CallNamesCard: View {
             FieldNote("Allowed.")
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Button("Allow…") { model.accessibility.showGuide() }
+                Button("Allow…") { model.accessibility.request() }
                     .buttonStyle(SecondaryButtonStyle())
+                    .help("Ask macOS to let Huske read call windows (Privacy & Security → Accessibility)")
                 FieldNote(
                     "Huske reads names from the call window. Nothing in the call app is clicked or changed.")
             }

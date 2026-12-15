@@ -55,8 +55,8 @@ final class AccessibilityAccess {
     }
 
     /// Open the guide on its own, once ever: when names are on and macOS
-    /// hasn't allowed them yet. After that, the warning and the Calls card
-    /// are the way back to it.
+    /// hasn't allowed them yet. After that, "Allow…" in the warning and the
+    /// Calls card asks (`request()`).
     func offerIfNeeded(callNamesOn: Bool) {
         guard Self.offersOnItsOwn, callNamesOn, !trusted, !guideVisible else { return }
         let defaults = UserDefaults.standard
@@ -68,6 +68,17 @@ final class AccessibilityAccess {
     func showGuide() {
         refresh()
         guideVisible = true
+    }
+
+    /// "Allow…": ask macOS right away instead of describing where to go —
+    /// its own prompt the first time, then the pane with Huske's switch — and
+    /// keep the guide open behind System Settings, where it ticks off the
+    /// switch and says when it worked.
+    func request() {
+        refresh()
+        guideVisible = true
+        guard !trusted else { return }
+        ask()
     }
 
     private func startWaiting() {

@@ -154,15 +154,26 @@ enum ScreenRenderer {
             guideModel.accessibility._previewInject(trusted: trusted, asked: asked, waiting: waiting)
             sized.append((name, AnyView(AccessibilityGuideSheet().environment(guideModel)), CGSize(width: 460, height: 440)))
         }
-        let callWarningModel = makeActiveModel()
-        var callWarning = demoSnapshot(now: Date())
-        callWarning.warnings["call_names"] =
-            "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
-            + "Security → Accessibility, or turn off call names."
-        callWarningModel.session.ingest(message: .state(callWarning))
-        sized.append(
-            ("root-record-call-names-warning", AnyView(RootView().environment(callWarningModel)),
-             CGSize(width: 1080, height: 720)))
+        // The warning, whatever the host Mac allows: this app not allowed yet
+        // (it asks), then allowed while another app started recording (the
+        // engine's words name that app).
+        for (name, trusted, words) in [
+            ("root-record-call-names-warning", false,
+             "Speaker names need Accessibility: allow Huske in System Settings → Privacy & "
+                + "Security → Accessibility, or turn off call names."),
+            ("root-record-call-names-other-app", true,
+             "Speaker names need Accessibility for Terminal, which started recording: start "
+                + "recording from Huske.app instead, or allow Terminal in System Settings → "
+                + "Privacy & Security → Accessibility."),
+        ] {
+            let callWarningModel = makeActiveModel()
+            callWarningModel.accessibility._previewInject(trusted: trusted, asked: false, waiting: false)
+            var callWarning = demoSnapshot(now: Date())
+            callWarning.warnings["call_names"] = words
+            callWarningModel.session.ingest(message: .state(callWarning))
+            sized.append(
+                (name, AnyView(RootView().environment(callWarningModel)), CGSize(width: 1080, height: 720)))
+        }
 
         // Settings → Calendar (ADR 0016), before and after connecting.
         let calendarIdle = makeConfigModel()
