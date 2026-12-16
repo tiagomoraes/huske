@@ -299,9 +299,44 @@ final class AppModel {
 
     /// This bundle's version — stamped from pyproject.toml at build time, so
     /// it is the same string the engine reports for the same release.
-    var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "0.0.0"
+    var appVersion: String { stampedAppVersion ?? "0.0.0" }
+
+    /// The bundle's version, or nil for an unstamped development build
+    /// (`swift run` has no Info.plist). Screens show this one; the update
+    /// check keeps `appVersion`, whose 0.0.0 makes any release look newer.
+    var stampedAppVersion: String? {
+        previewAppVersion
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    }
+
+    /// Render seam: screenshots show a fixed app version, not the dev build's.
+    private var previewAppVersion: String?
+
+    /// The app's version beside the engine's. They update separately, so
+    /// every screen that shows one shows both.
+    var versions: AppEngineVersions {
+        AppEngineVersions(app: stampedAppVersion, engine: binaryVersion)
+    }
+
+    /// The engine's version as people should read it, including the states
+    /// where there is no number to show yet.
+    var engineVersionLabel: String {
+        if let binaryVersion { return binaryVersion }
+        if binaryURL == nil { return "not found" }
+        return engineProbing ? "checking…" : "unknown"
+    }
+
+    /// The command that upgrades the engine in use, when a package manager
+    /// owns it. nil for a source checkout or an unknown install, where naming
+    /// a command would upgrade some other engine.
+    var engineUpgradeCommand: String? {
+        guard case .managed(let manager) = engineProvenance else { return nil }
+        return manager.commandLine(for: .upgrade)
+    }
+
+    /// Why the app and engine numbers differ and what to update, or nil.
+    var versionSkewExplanation: String? {
+        versions.explanation(engineUpgrade: engineUpgradeCommand)
     }
 
     /// Ask GitHub once a day whether a newer Huske.app exists.
@@ -497,12 +532,14 @@ final class AppModel {
         capabilities caps: EngineCapabilities? = nil,
         binary: URL? = nil,
         version: String? = nil,
+        appVersion: String? = nil,
         candidates: [EngineCandidate]? = nil
     ) {
         if let doctor { doctorReport = doctor }
         if let caps { capabilities = caps }
         if let binary { binaryURL = binary }
         if let version { binaryVersion = version }
+        if let appVersion { previewAppVersion = appVersion }
         if let candidates { engineCandidates = candidates }
     }
 

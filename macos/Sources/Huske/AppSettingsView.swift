@@ -59,10 +59,8 @@ struct AppSettingsView: View {
                     }
                 }
                 if let version = model.binaryVersion {
-                    LabeledContent("Version") {
-                        Text(version)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(Theme.fgMuted)
+                    LabeledContent("Engine version") {
+                        versionValue(version, behind: model.versions.skew == .engineOlder)
                     }
                 }
                 if let reason = model.engineFailureReason {
@@ -86,9 +84,14 @@ struct AppSettingsView: View {
             }
 
             Section("Updates") {
-                LabeledContent("Huske.app") {
-                    Text("v\(model.appVersion)")
-                        .font(.system(size: 11, design: .monospaced))
+                LabeledContent("App version") {
+                    versionValue(model.versions.appLabel, behind: model.versions.skew == .appOlder)
+                }
+                // The app and the engine update separately; say so when they
+                // have drifted, and which one to update.
+                if let explanation = model.versionSkewExplanation {
+                    Text(explanation)
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.fgMuted)
                 }
                 Toggle("Check for new versions automatically", isOn: $model.checkForAppUpdates)
@@ -129,6 +132,24 @@ struct AppSettingsView: View {
             if case .success(let url) = result {
                 model.setBinaryOverride(url.path)
             }
+        }
+    }
+
+    /// A version number; the older of app and engine carries the same small
+    /// up-arrow the sidebar uses.
+    private func versionValue(_ text: String, behind: Bool) -> some View {
+        HStack(spacing: 4) {
+            if behind {
+                Image(systemName: "arrow.up.circle")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.fgMuted)
+                    .help(model.versions.behindNote ?? "")
+                    .accessibilityLabel(model.versions.behindNote ?? "")
+            }
+            Text(text)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Theme.fgMuted)
+                .textSelection(.enabled)
         }
     }
 

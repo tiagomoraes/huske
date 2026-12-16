@@ -187,31 +187,41 @@ struct ConfigView: View {
                     ),
                     title: "Start recording when Huske opens",
                     subtitle: "Together with login, your Mac records from the moment you sign in.")
-                engineRow
+                versionRows
             }
         }
     }
 
-    /// Which engine this app drives. Worth stating plainly: the app is a shell
-    /// over the CLI, so "which huske" decides what actually records — and a Mac
-    /// with a uv tool *and* a Homebrew install has two that drift apart.
+    /// Which app and which engine, as two separate numbers. Worth stating
+    /// plainly: the app is a shell over the CLI, so "which huske" decides what
+    /// actually records — and the two update separately (the app from its
+    /// download, the engine from uv or Homebrew), so app 0.13.0 can drive
+    /// engine 0.18.0. A Mac with a uv tool *and* a Homebrew install also has
+    /// two engines that drift apart.
     @ViewBuilder
-    private var engineRow: some View {
-        if let url = model.binaryURL {
+    private var versionRows: some View {
+        if !model.isDemo {
             Divider().overlay(Theme.cardBorder)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("Engine")
-                        .font(.brandSans(12.5, .semibold))
-                        .foregroundStyle(Theme.fg)
-                    Text("huske \(model.binaryVersion ?? "…")")
-                        .font(.brandMono(11.5))
-                        .foregroundStyle(Theme.fgMuted)
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledRow("App version", explicit: false) {
+                    versionValue(model.versions.appLabel, behind: model.versions.skew == .appOlder)
                 }
-                Text(url.path)
-                    .font(.brandMono(11))
-                    .foregroundStyle(Theme.fgMuted)
-                    .textSelection(.enabled)
+                LabeledRow("Engine version", explicit: false) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        versionValue(
+                            model.engineVersionLabel, behind: model.versions.skew == .engineOlder)
+                        if let url = model.binaryURL {
+                            Text(url.path)
+                                .font(.brandMono(11))
+                                .foregroundStyle(Theme.fgMuted)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                if let explanation = model.versionSkewExplanation {
+                    FieldNote(explanation)
+                        .frame(maxWidth: Self.proseWidth, alignment: .leading)
+                }
                 if !model.shadowedEngines.isEmpty {
                     Text(
                         "Also installed, not in use: "
@@ -224,6 +234,24 @@ struct ConfigView: View {
                     .foregroundStyle(Theme.fgMuted)
                     .lineSpacing(2)
                 }
+            }
+        }
+    }
+
+    /// A version number; the older of the two carries a small up-arrow, the
+    /// same mark the sidebar uses, explained by the note under both rows.
+    private func versionValue(_ text: String, behind: Bool) -> some View {
+        HStack(spacing: 5) {
+            Text(text)
+                .font(.brandMono(11.5))
+                .foregroundStyle(Theme.fgMuted)
+                .textSelection(.enabled)
+            if behind {
+                Image(systemName: "arrow.up.circle")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.fgMuted)
+                    .help(model.versions.behindNote ?? "")
+                    .accessibilityLabel(model.versions.behindNote ?? "")
             }
         }
     }

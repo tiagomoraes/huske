@@ -6,6 +6,16 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Changed
+
+- **Huske.app shows its own version and the engine's as two numbers.** The app
+  and the `huske` engine update separately, but the sidebar showed only the
+  engine's version, so app 0.13.0 driving engine 0.18.0 read as "v0.18.0".
+  The sidebar, Configuration → This app, Settings and the Record screen now
+  label both ("App 0.13.0", "Engine 0.18.0"). When they differ, the older one
+  carries a small up-arrow, and Configuration and Settings say which one to
+  update.
+
 ## 0.18.0 - 2026-12-14
 
 ### Added

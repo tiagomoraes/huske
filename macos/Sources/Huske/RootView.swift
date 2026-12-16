@@ -186,11 +186,56 @@ struct SidebarView: View {
             if let update = model.appUpdate {
                 UpdateChip(release: update)
             }
-            Text(model.isDemo ? "demo session" : "v\(model.binaryVersion ?? "—")")
-                .font(.brandMono(10))
-                .foregroundStyle(Theme.fgFaint)
-                .help("huske engine version")
+            if model.isDemo {
+                Text("demo session")
+                    .font(.brandMono(10))
+                    .foregroundStyle(Theme.fgFaint)
+            } else {
+                SidebarVersions()
+            }
         }
+    }
+}
+
+/// The app's version and the engine's, labelled, one under the other.
+///
+/// They update separately, and the footer used to show only the engine's
+/// number, so app 0.13.0 over engine 0.18.0 read as "v0.18.0". When they
+/// differ, the older one carries a small up-arrow; the tooltip says which is
+/// behind and what to update.
+struct SidebarVersions: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let versions = model.versions
+        let skew = versions.skew
+        Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
+            row("App", versions.appLabel, behind: skew == .appOlder)
+            row("Engine", model.engineVersionLabel, behind: skew == .engineOlder)
+        }
+        .help(
+            model.versionSkewExplanation
+                ?? "Huske.app \(versions.appLabel), driving the huske engine \(model.engineVersionLabel)."
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ label: String, _ value: String, behind: Bool) -> some View {
+        GridRow {
+            Text(label)
+                .font(.brandSans(10.5))
+            HStack(spacing: 4) {
+                Text(value)
+                    .font(.brandMono(10))
+                if behind {
+                    Image(systemName: "arrow.up.circle")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(Theme.fgMuted)
+                        .accessibilityLabel(model.versions.behindNote ?? "")
+                }
+            }
+        }
+        .foregroundStyle(Theme.fgFaint)
     }
 }
 

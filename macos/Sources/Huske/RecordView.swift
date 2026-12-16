@@ -169,11 +169,19 @@ struct IdleView: View {
             .keyboardShortcut("r", modifiers: [.command])
             .padding(.bottom, 26)
 
+            // Both numbers, labelled: the app and the engine update separately.
             if let version = model.binaryVersion {
-                Text("huske \(version) · \(model.binaryURL?.path ?? "")")
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
-                    .padding(.bottom, 10)
+                Text(
+                    "App \(model.versions.appLabel) · engine \(version)"
+                        + (model.binaryURL.map { " · \($0.path)" } ?? "")
+                )
+                .font(.brandMono(10.5))
+                .foregroundStyle(Theme.fgFaint)
+                .help(
+                    model.versionSkewExplanation
+                        ?? "Huske.app \(model.versions.appLabel), driving the huske engine \(version)."
+                )
+                .padding(.bottom, 10)
             }
             // A rare repair, not a second call to action beside Start.
             Button("Recover orphaned audio from a previous crash…") {

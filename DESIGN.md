@@ -61,7 +61,10 @@ of any screen.
 
 - **Sidebar**: hidden title bar; ink-800/paper-100 rail, logo mark +
   *huske* wordmark (serif italic), nav rows with amber selection wash
-  (amber 14% bg, amber icon), live session badge at the bottom.
+  (amber 14% bg, amber icon), live session badge at the bottom. Under it, the
+  app's version and the engine's, always both and labelled ("App", "Engine"),
+  because they update separately. When they differ, a muted up-arrow marks
+  the older one; no colour, since a version gap is not an error.
 - **StatusPill** (name kept for call sites): *not* a pill — a state glyph
   + sentence-case sans text, no container. See "Quiet instrument" below.
 - **Meter**: sunken capsule track, spruce→amber→rec-red gradient by absolute

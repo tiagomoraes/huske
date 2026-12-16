@@ -77,6 +77,14 @@ enum ScreenRenderer {
         let configModel = makeConfigModel()
         configModel.pane = .configuration
         screens.append(("root-config", AnyView(RootView().environment(configModel))))
+        // The app and the engine update separately. The reported case: an
+        // older app over a newer engine, which the sidebar used to show as a
+        // bare "v0.18.0", as if the app were current too.
+        let appOlder = makeIdleModel()
+        appOlder._previewInject(
+            binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"),
+            version: "0.18.0", appVersion: "0.13.0")
+        screens.append(("root-versions-app-older", AnyView(RootView().environment(appOlder))))
         // Cloud sync owns the whole ADR 0009 publish story, so it stays under
         // the same headless design review as every other pane.
         let syncModel = makeConfigModel()
@@ -100,7 +108,8 @@ enum ScreenRenderer {
         emptyPhoneModel._previewInject(
             capabilities: EngineCapabilities(
                 version: "0.13.0", controlSocket: true, configCLI: true, devicesCLI: true),
-            binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"), version: "0.13.0")
+            binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"), version: "0.13.0",
+            appVersion: "0.13.0")
         emptyPhoneModel.phoneSync._previewInject(devices: [], recordings: [], listening: true)
         screens.append(("root-iphone-empty", AnyView(RootView().environment(emptyPhoneModel))))
 
@@ -118,6 +127,15 @@ enum ScreenRenderer {
             cleanupModel.pane = .configuration
             sized.append((name, AnyView(RootView().environment(cleanupModel)), CGSize(width: 1080, height: 2440)))
         }
+        // The app and engine the other way round, on the pane that says
+        // which one to upgrade. Tall, because the static render cannot scroll
+        // and the "This app" card sits at the top.
+        let engineOlder = makeConfigModel()
+        engineOlder.pane = .configuration
+        engineOlder._previewInject(appVersion: "0.18.0")
+        sized.append(
+            ("config-versions-engine-older", AnyView(RootView().environment(engineOlder)),
+             CGSize(width: 1080, height: 2440)))
         // Transcription models (`huske models`): the Model row on the
         // Configuration pane, and the picker sheet — one model in use, one
         // downloading, two that don't transcribe the configured language, a
@@ -172,6 +190,22 @@ enum ScreenRenderer {
         let calendarOn = makeConfigModel()
         calendarOn.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
         sized.append(("settings-calendar", AnyView(AppSettingsView().environment(calendarOn)),
+                      CGSize(width: 520, height: 1240)))
+        // Settings with an older app over a newer engine: both version rows
+        // and the note on which one to update. A grouped Form is AppKit, so
+        // review this one with `--live`.
+        let settingsAppOlder = makeConfigModel()
+        settingsAppOlder._previewInject(
+            version: "0.18.0", appVersion: "0.13.0",
+            candidates: [
+                EngineCandidate(
+                    url: URL(fileURLWithPath: "/opt/homebrew/bin/huske"),
+                    version: EngineVersion("0.18.0"), origin: "/opt/homebrew/bin"),
+                EngineCandidate(
+                    url: URL(fileURLWithPath: NSHomeDirectory() + "/.local/bin/huske"),
+                    version: EngineVersion("0.10.0"), origin: "~/.local/bin"),
+            ])
+        sized.append(("settings-versions-app-older", AnyView(AppSettingsView().environment(settingsAppOlder)),
                       CGSize(width: 520, height: 1240)))
 
         let args = CommandLine.arguments
@@ -287,8 +321,15 @@ enum ScreenRenderer {
         )
     }
 
+    /// App and engine on the same release, so the sidebar footer shows
+    /// fixed numbers rather than the host's dev build and installed engine.
+    private static func sameRelease(_ model: AppModel, _ version: String) -> AppModel {
+        model._previewInject(version: version, appVersion: version)
+        return model
+    }
+
     private static func makeActiveModel() -> AppModel {
-        let model = AppModel()
+        let model = sameRelease(AppModel(), "0.11.0")
         model.session.setPhaseForDemo(.active(attached: false))
         model.session.ingest(message: .state(demoSnapshot(now: Date())))
         model.session.ingest(
@@ -302,7 +343,7 @@ enum ScreenRenderer {
     }
 
     private static func makeIdleModel() -> AppModel {
-        let model = AppModel()
+        let model = sameRelease(AppModel(), "0.11.0")
         model._previewInject(
             capabilities: EngineCapabilities(
                 version: "0.11.0", controlSocket: true, configCLI: true, devicesCLI: true))
@@ -370,7 +411,7 @@ enum ScreenRenderer {
                 version: "0.14.0", controlSocket: true, configCLI: true, devicesCLI: true,
                 inboxCLI: true),
             binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"),
-            version: "0.14.0")
+            version: "0.14.0", appVersion: "0.14.0")
         let now = Date()
         typealias Recording = PhoneSyncCoordinator.Recording
         model.phoneSync._previewInject(
@@ -628,7 +669,7 @@ enum ScreenRenderer {
                 inboxCLI: true, llmCLI: true, languagesCLI: true,
                 modelsCLI: fixture == .modelCatalog),
             binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"),
-            version: "0.15.0",
+            version: "0.15.0", appVersion: "0.15.0",
             candidates: [
                 EngineCandidate(
                     url: URL(fileURLWithPath: "/opt/homebrew/bin/huske"),
