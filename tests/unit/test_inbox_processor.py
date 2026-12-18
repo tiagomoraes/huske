@@ -179,12 +179,36 @@ def test_silent_recording_is_done_with_no_transcripts(tmp_path: Path, engine: Fa
     cfg = make_cfg(tmp_path)
     store = InboxStore(cfg.inbox_root)
     _add(store, write_wav(tmp_path / "quiet.wav", silence(4.0)), item_id="quiet")
-    _one_shot(cfg)
+    workers: list[InlineWorker] = []
+    _one_shot(cfg, workers)
     item = store.get("quiet")
     assert item is not None
     assert item.state == "done"
     assert item.status["transcripts"] == []
     assert item.status["chunks_done"] == 1
+    # Pure-CPU silence pre-check skips the piece without ever spawning the ASR worker.
+    assert workers == []
+    assert engine.calls == 0
+
+
+def test_inbox_skips_silent_piece_and_only_submits_voiced_piece(
+    tmp_path: Path, engine: FakeEngine
+) -> None:
+    cfg = make_cfg(tmp_path, chunk_minutes=0.25)  # 15 s pieces
+    store = InboxStore(cfg.inbox_root)
+    audio = np.concatenate([silence(15.0), tone(10.0)])
+    _add(store, write_wav(tmp_path / "mixed.wav", audio), item_id="mixed")
+
+    workers: list[InlineWorker] = []
+    _one_shot(cfg, workers)
+    item = store.get("mixed")
+    assert item is not None
+    assert item.state == "done"
+    assert item.status["chunks_total"] == 2
+    assert item.status["chunks_done"] == 2
+    assert len(item.status["transcripts"]) == 1
+    assert len(workers) == 1
+    assert len(workers[0].submitted) == 1  # silent piece 1 never reached the worker
 
 
 def test_failure_then_automatic_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

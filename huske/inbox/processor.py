@@ -60,6 +60,7 @@ from huske.inbox.store import (
     session_id_for,
 )
 from huske.languages import normalize_language
+from huske.transcribe.speech_crop import wav_has_speech
 from huske.transcribe.worker import asr_job_fields, calendar_job_fields
 
 JOB_ID_PREFIX = "inbox:"
@@ -782,20 +783,28 @@ class InboxProcessor:
         a = self._active
         if a is None or a.inflight is not None:
             return []
-        if not self._pieces_left(a):
-            self._finish()
-            return []
-        piece, path = a.pieces[a.next_index]
-        a.next_index += 1
-        job_id = f"{JOB_ID_PREFIX}{a.item.id}:{piece.seq}"
-        a.inflight = job_id
-        a.inflight_seq = piece.seq
-        a.submitted = False
-        a.inflight_seconds = float(piece.duration_seconds)
-        a.submitted_at = None
-        a.progress = 0.0
-        self._dead_since = None
-        return [self._job(a, piece, path, job_id)]
+        while self._pieces_left(a):
+            piece, path = a.pieces[a.next_index]
+            a.next_index += 1
+            if self.cfg.asr_skip_silence and not wav_has_speech(path):
+                a.results[piece.seq] = None
+                self._emit(
+                    "info",
+                    f"inbox: {a.item.label} — chunk {piece.seq}/{len(a.pieces)}: skipped (silence)",
+                )
+                self._write_progress(a)
+                continue
+            job_id = f"{JOB_ID_PREFIX}{a.item.id}:{piece.seq}"
+            a.inflight = job_id
+            a.inflight_seq = piece.seq
+            a.submitted = False
+            a.inflight_seconds = float(piece.duration_seconds)
+            a.submitted_at = None
+            a.progress = 0.0
+            self._dead_since = None
+            return [self._job(a, piece, path, job_id)]
+        self._finish()
+        return []
 
     @staticmethod
     def _pieces_left(a: _Active) -> bool:

@@ -205,16 +205,23 @@ class CaptureCoordinator:
         self._mic_active = False
         self._sys_active = False
 
-        # Voice-activity gate for speech-gated segmentation. Computed once per
-        # mixer tick on the combined mic+system signal and forwarded to the
-        # chunker so it can split on real pauses (see chunker.rotator). None
-        # when speech-gating is off — the sink then treats every block as
-        # speech (legacy fixed-interval rotation).
-        self._vad = None
+        # Per-source voice-activity gates for speech-gated segmentation.
+        # Tracking mic and system noise floors independently ensures a noisy
+        # room microphone never masks a quiet remote speaker on the digital
+        # system channel (or vice versa). None when speech-gating is off.
+        self._mic_vad = None
+        self._sys_vad = None
         if getattr(cfg, "speech_gated", False):
             from huske.capture.vad import EnergyVAD
 
-            self._vad = EnergyVAD(block_seconds=_MIXER_BLOCK_SECONDS)
+            self._mic_vad = EnergyVAD(
+                sample_rate=cfg.sample_rate,
+                block_seconds=_MIXER_BLOCK_SECONDS,
+            )
+            self._sys_vad = EnergyVAD(
+                sample_rate=cfg.sample_rate,
+                block_seconds=_MIXER_BLOCK_SECONDS,
+            )
 
     # ------------------------------------------------------------------ status
 
@@ -909,7 +916,9 @@ class CaptureCoordinator:
                     continue
                 sys_part = self._sys_buf.take(avail)
                 if sys_part.size:
-                    is_speech = self._vad.is_speech(sys_part) if self._vad is not None else True
+                    is_speech = (
+                        self._sys_vad.is_speech(sys_part) if self._sys_vad is not None else True
+                    )
                     with self._pause_lock:
                         if self._paused.is_set():
                             continue
@@ -954,19 +963,19 @@ class CaptureCoordinator:
         if self._sys_active:
             sys_part = _pad_to_length(sys_part, mic_part.shape[0])
 
-        # One speech verdict per tick on the combined signal, so both per-source
-        # WAVs rotate together and a chunk stays open while either source has
-        # activity. Computed on the mixer thread (single-threaded — the VAD's
-        # adaptive state needs no lock).
+        # One speech verdict per tick across the active sources so both
+        # per-source WAVs rotate together, while each source keeps its own
+        # adaptive noise floor. Computed on the mixer thread (single-threaded
+        # — no lock needed on the VAD instances).
         is_speech = True
-        if self._vad is not None:
-            if self._sys_active and sys_part.size == mic_part.size:
-                combined = mic_part + sys_part
-            elif self._sys_active and sys_part.size:
-                combined = sys_part if not mic_part.size else mic_part
-            else:
-                combined = mic_part
-            is_speech = self._vad.is_speech(combined)
+        if self._mic_vad is not None and self._sys_vad is not None:
+            mic_speech = self._mic_vad.is_speech(mic_part) if mic_part.size else False
+            sys_speech = (
+                self._sys_vad.is_speech(sys_part)
+                if self._sys_active and sys_part.size
+                else False
+            )
+            is_speech = mic_speech or sys_speech
 
         with self._pause_lock:
             if self._paused.is_set():

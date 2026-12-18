@@ -41,7 +41,8 @@ from huske.recovery.scanner import (
 from huske.screenshots import ScreenshotCapturer
 from huske.session import RecordingSession
 from huske.sync.worker import SyncStatus
-from huske.transcribe.worker import TranscriptionWorker, chunk_to_job
+from huske.transcribe.speech_crop import chunk_has_speech
+from huske.transcribe.worker import TranscriptionWorker, chunk_to_job, cleanup_chunk_audio
 
 _HEARTBEAT_TIMEOUT_SECONDS = 5.0
 # How often the engine re-reads its processes' memory for the snapshot.
@@ -476,6 +477,36 @@ def run_session(
     def _pump_asr() -> None:
         """Move backlog jobs onto the worker when the LLM is not holding Metal."""
         while True:
+            # Drop completely silent live chunks in pure CPU before acquiring
+            # the Metal gate or respawning an idle-recycled ASR subprocess.
+            skipped_live: dict[str, Any] | None = None
+            with pending_lock:
+                if asr_backlog:
+                    head = asr_backlog[0]
+                    if (
+                        not is_inbox_job_id(head.get("job_id"))
+                        and head.get("skip_silence", True)
+                        and not head.get("_speech_checked")
+                    ):
+                        skipped_live = asr_backlog.popleft()
+            if skipped_live is not None:
+                if not chunk_has_speech(skipped_live.get("audio_paths") or {}):
+                    seq = int(skipped_live["chunk_seq"])
+                    cleanup_chunk_audio(
+                        skipped_live.get("audio_paths") or {},
+                        keep_audio=bool(skipped_live.get("keep_audio", False)),
+                        keep_audio_format=str(skipped_live.get("keep_audio_format", "wav")),
+                    )
+                    with pending_lock:
+                        pending_chunks.discard(seq)
+                    state.update(queue_depth=_pending_count())
+                    log.info("chunk_skipped_silence", chunk_seq=seq)
+                    on_event("info", f"chunk {seq:03d} skipped (silence)")
+                    continue
+                skipped_live["_speech_checked"] = True
+                with pending_lock:
+                    asr_backlog.appendleft(skipped_live)
+
             with pending_lock:
                 has_job = bool(asr_backlog)
             if not metal_gate.try_begin_asr(has_job):
@@ -1031,6 +1062,9 @@ def run_session(
                 on_event("error", "drain timed out")
                 break
             _pump_asr()
+            with pending_lock:
+                if not pending_chunks:
+                    break
             result = worker.poll_result(timeout=0.1)
             if result is not None and result.get("event") == "idle_recycle":
                 result = None
