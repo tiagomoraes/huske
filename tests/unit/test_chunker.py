@@ -321,3 +321,124 @@ def test_gated_max_cap_rotates_unbroken_speech(gated_cfg: RuntimeConfig) -> None
     rot.finalize_current(now=start + timedelta(seconds=2.5))
     assert len(finalized) >= 2
     assert [c.chunk_seq for c in finalized] == sorted(c.chunk_seq for c in finalized)
+
+
+def test_gated_prepends_pre_roll_and_keeps_sources_aligned(gated_cfg: RuntimeConfig) -> None:
+    """Idle blocks just before speech onset are flushed into the new chunk."""
+    finalized: list[AudioChunk] = []
+    rot = ChunkRotator(
+        cfg=gated_cfg,
+        session_id="20260507T091500_aaaa1111",
+        on_finalized=finalized.append,
+        pre_roll_seconds=0.3,
+        trailing_silence_seconds=0.5,
+    )
+    start = datetime(2026, 5, 7, 9, 0, 0).astimezone()
+    # 1.0 s of idle silence (10 blocks x 0.1 s) — only last 0.3 s kept in pre-roll.
+    for i in range(10):
+        when = start + timedelta(seconds=i * 0.1)
+        rot.write_block(_block(gated_cfg.block_size, 1, 0.0), source="microphone", now=when, is_speech=False)
+        rot.write_block(_block(gated_cfg.block_size, 1, 0.0), source="system", now=when, is_speech=False)
+    # 0.5 s of speech starting at t=1.0 s.
+    for i in range(5):
+        when = start + timedelta(seconds=1.0 + i * 0.1)
+        rot.write_block(_block(gated_cfg.block_size, 1, 0.2), source="microphone", now=when, is_speech=True)
+        rot.write_block(_block(gated_cfg.block_size, 1, 0.1), source="system", now=when, is_speech=True)
+    rot.finalize_current(now=start + timedelta(seconds=1.5))
+
+    assert len(finalized) == 1
+    chunk = finalized[0]
+    # Start time was backdated by the 0.3 s pre-roll (t=0.7 s).
+    assert chunk.start_time == start + timedelta(seconds=0.7)
+    mic_frames = sf.info(str(chunk.audio_paths["microphone"])).frames
+    sys_frames = sf.info(str(chunk.audio_paths["system"])).frames
+    assert mic_frames == sys_frames
+    assert mic_frames == gated_cfg.block_size * 8  # 3 pre-roll + 5 speech blocks
+
+
+def test_gated_trims_trailing_silence_on_split(gated_cfg: RuntimeConfig) -> None:
+    """Closing on a long silence truncates the dead tail instead of keeping all of it."""
+    finalized: list[AudioChunk] = []
+    rot = ChunkRotator(
+        cfg=gated_cfg,
+        session_id="20260507T091500_aaaa1111",
+        on_finalized=finalized.append,
+        pre_roll_seconds=0.0,
+        trailing_silence_seconds=1.0,
+    )
+    start = datetime(2026, 5, 7, 9, 0, 0).astimezone()
+    blk = _block(gated_cfg.block_size, 1, 0.1)
+    # 1.0 s speech + 6.0 s silence (> silence_split_seconds=5.0).
+    for i in range(10):
+        when = start + timedelta(seconds=i * 0.1)
+        rot.write_block(blk, source="microphone", now=when, is_speech=True)
+        rot.write_block(blk, source="system", now=when, is_speech=True)
+    for i in range(60):
+        when = start + timedelta(seconds=1.0 + i * 0.1)
+        rot.write_block(blk, source="microphone", now=when, is_speech=False)
+        rot.write_block(blk, source="system", now=when, is_speech=False)
+
+    assert len(finalized) == 1
+    chunk = finalized[0]
+    assert chunk.actual_duration_seconds == pytest.approx(2.0, abs=0.15)
+    assert sf.info(str(chunk.audio_paths["microphone"])).frames == pytest.approx(
+        2.0 * gated_cfg.sample_rate, abs=gated_cfg.block_size
+    )
+    assert sf.info(str(chunk.audio_paths["microphone"])).frames == sf.info(
+        str(chunk.audio_paths["system"])
+    ).frames
+    assert chunk.end_time is not None
+    assert (chunk.end_time - chunk.start_time).total_seconds() == pytest.approx(2.0, abs=0.15)
+
+
+def test_gated_discards_brief_false_trigger_without_finalizing(gated_cfg: RuntimeConfig) -> None:
+    """A lone brief blip (< min_speech_seconds) is deleted and never queued."""
+    finalized: list[AudioChunk] = []
+    events: list[tuple[str, str]] = []
+    rot = ChunkRotator(
+        cfg=gated_cfg,
+        session_id="20260507T091500_aaaa1111",
+        on_finalized=finalized.append,
+        on_event=lambda sev, msg: events.append((sev, msg)),
+        pre_roll_seconds=0.0,
+        min_speech_seconds=0.3,
+    )
+    start = datetime(2026, 5, 7, 9, 0, 0).astimezone()
+    blk = _block(gated_cfg.block_size, 1, 0.1)
+    # One 0.1 s blip followed by 6.0 s of silence.
+    rot.write_block(blk, now=start, is_speech=True)
+    for i in range(60):
+        rot.write_block(blk, now=start + timedelta(seconds=0.1 + i * 0.1), is_speech=False)
+
+    assert finalized == []
+    assert rot.current_chunk_seq == 0
+    assert list(gated_cfg.audio_root.rglob("*.wav")) == []
+    assert any("discarded" in msg for _, msg in events)
+
+
+def test_gated_cap_during_silence_goes_idle_instead_of_opening_silent_chunk(
+    gated_cfg: RuntimeConfig,
+) -> None:
+    """Reaching chunk_minutes while silent finalizes and stays idle until speech returns."""
+    cfg = gated_cfg.model_copy(
+        update={"chunk_minutes": 2.0 / 60.0, "silence_split_seconds": 10.0}
+    )
+    finalized: list[AudioChunk] = []
+    rot = ChunkRotator(
+        cfg=cfg,
+        session_id="20260507T091500_aaaa1111",
+        on_finalized=finalized.append,
+        pre_roll_seconds=0.0,
+        trailing_silence_seconds=0.5,
+    )
+    start = datetime(2026, 5, 7, 9, 0, 0).astimezone()
+    blk = _block(cfg.block_size, 1, 0.1)
+    # 0.5 s speech, then 2.5 s silence crossing the 2.0 s cap.
+    for i in range(5):
+        rot.write_block(blk, now=start + timedelta(seconds=i * 0.1), is_speech=True)
+    for i in range(25):
+        rot.write_block(blk, now=start + timedelta(seconds=0.5 + i * 0.1), is_speech=False)
+    rot.finalize_current(now=start + timedelta(seconds=3.0))
+
+    assert len(finalized) == 1
+    assert rot.chunk_started_at is None

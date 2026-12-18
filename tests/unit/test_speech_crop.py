@@ -138,3 +138,105 @@ def test_worker_transcribes_whole_when_disabled() -> None:
     segs = _transcribe_source(engine, audio, "microphone", skip_silence=False)
     assert engine.calls == [audio.size]
     assert segs[0].start == 1.0 and segs[0].source == "microphone"
+
+
+def test_loud_stationary_noises_above_minus_42db_are_discarded() -> None:
+    """Steady white, fan, pink, brown noise, hum, and hiss above -42 dBFS produce no spans."""
+    from scipy.signal import butter, lfilter
+
+    rng = np.random.default_rng(99)
+    dur = 30.0
+    n = round(dur * SR)
+
+    white = (rng.standard_normal(n) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+
+    b_fan, a_fan = butter(2, 1200.0 / (SR / 2))
+    fan = lfilter(b_fan, a_fan, rng.standard_normal(n))
+    fan = (fan / np.sqrt(np.mean(fan**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+
+    b_pink, a_pink = butter(1, 500.0 / (SR / 2))
+    pink = lfilter(b_pink, a_pink, rng.standard_normal(n))
+    pink = (pink / np.sqrt(np.mean(pink**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+
+    b_brown, a_brown = butter(1, 150.0 / (SR / 2))
+    brown = lfilter(b_brown, a_brown, rng.standard_normal(n))
+    brown = (brown / np.sqrt(np.mean(brown**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+
+    t = np.arange(n, dtype=np.float64) / SR
+    hum = (0.04 * np.sin(2 * np.pi * 60.0 * t)).astype(np.float32)
+
+    b_hi, a_hi = butter(4, 4500.0 / (SR / 2), btype="high")
+    hiss = lfilter(b_hi, a_hi, rng.standard_normal(n))
+    hiss = (hiss / np.sqrt(np.mean(hiss**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+
+    for label, sig in [
+        ("white", white),
+        ("fan", fan),
+        ("pink", pink),
+        ("brown", brown),
+        ("hum", hum),
+        ("hiss", hiss),
+    ]:
+        plan = plan_speech_crop(sig, SR)
+        assert plan is not None and plan.spans == (), f"{label} noise should be skipped"
+
+
+def test_speech_over_loud_fan_noise_is_kept_and_fan_stretches_dropped() -> None:
+    from scipy.signal import butter, lfilter
+
+    rng = np.random.default_rng(17)
+    n = SR * 60
+    b, a = butter(2, 1200.0 / (SR / 2))
+    fan = lfilter(b, a, rng.standard_normal(n))
+    fan = (fan / np.sqrt(np.mean(fan**2)) * 10 ** (-35.0 / 20.0)).astype(np.float32)
+
+    # 4 s of harmonic voice at -22 dBFS placed at t=25..29 s.
+    t = np.arange(SR * 4, dtype=np.float64) / SR
+    voice = (
+        0.06 * np.sin(2 * np.pi * 220.0 * t)
+        + 0.04 * np.sin(2 * np.pi * 440.0 * t)
+        + 0.02 * np.sin(2 * np.pi * 660.0 * t)
+    ).astype(np.float32)
+    audio = fan.copy()
+    audio[SR * 25 : SR * 29] += voice
+
+    plan = plan_speech_crop(audio, SR)
+    assert plan is not None
+    assert len(plan.spans) == 1
+    assert plan.kept_seconds < 10.0  # >50 s of fan noise cropped out
+    assert plan.spans[0].start / SR == pytest.approx(25.0 - PAD_BEFORE_SECONDS, abs=0.1)
+    assert plan.spans[0].end / SR == pytest.approx(29.0 + PAD_AFTER_SECONDS, abs=0.1)
+
+
+def test_scattered_short_clicks_never_merge_into_voiced_span() -> None:
+    """Repeated 30 ms blips spaced 0.4 s apart must not accumulate into a fake span."""
+    audio = _noise(20.0, -70.0)
+    for sec in np.arange(1.0, 19.0, 0.4):
+        a = round(float(sec) * SR)
+        b = a + round(0.03 * SR)
+        audio[a:b] += _tone(0.03, level_db=-20.0)[: b - a]
+    plan = plan_speech_crop(audio, SR)
+    assert plan is not None and plan.spans == ()
+
+
+def test_wav_and_chunk_has_speech(tmp_path: Any) -> None:
+    import soundfile as sf
+
+    from huske.transcribe.speech_crop import chunk_has_speech, wav_has_speech
+
+    silent_48k = tmp_path / "silent.wav"
+    sf.write(str(silent_48k), np.zeros(48000 * 3, dtype=np.float32), 48000, subtype="PCM_16")
+    assert wav_has_speech(silent_48k) is False
+
+    voiced_48k = tmp_path / "voiced.wav"
+    t = np.arange(48000 * 3, dtype=np.float32) / 48000
+    sig = (0.15 * np.sin(2 * np.pi * 220.0 * t)).astype(np.float32)
+    sf.write(str(voiced_48k), sig, 48000, subtype="PCM_16")
+    assert wav_has_speech(voiced_48k) is True
+
+    # Missing file fails open so normal error paths still run.
+    assert wav_has_speech(tmp_path / "missing.wav") is True
+
+    assert chunk_has_speech({"microphone": silent_48k, "system": silent_48k}) is False
+    assert chunk_has_speech({"microphone": silent_48k, "system": voiced_48k}) is True
+    assert chunk_has_speech({}) is False

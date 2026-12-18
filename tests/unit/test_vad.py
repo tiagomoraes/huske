@@ -71,3 +71,54 @@ def test_hangover_bridges_micro_gaps() -> None:
     # One 0.2 s silent block right after speech — within the hangover window.
     short_gap = np.zeros(round(sr * 0.2), dtype=np.float32)
     assert vad.is_speech(short_gap) is True
+
+
+def test_loud_broadband_and_fan_noise_are_not_speech() -> None:
+    from scipy.signal import butter, lfilter
+
+    sr = 48000
+    rng = np.random.default_rng(7)
+    n = sr * 5
+
+    white = (rng.standard_normal(n) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+    assert _speech_fraction(white, sr) == 0.0
+
+    b_fan, a_fan = butter(2, 1200.0 / (sr / 2))
+    fan = lfilter(b_fan, a_fan, rng.standard_normal(n))
+    fan = (fan / np.sqrt(np.mean(fan**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+    assert _speech_fraction(fan, sr) < 0.02
+
+    t = np.arange(n, dtype=np.float64) / sr
+    hum = (0.04 * np.sin(2 * np.pi * 60.0 * t)).astype(np.float32)
+    assert _speech_fraction(hum, sr) == 0.0
+
+    b_hi, a_hi = butter(4, 4500.0 / (sr / 2), btype="high")
+    hiss = lfilter(b_hi, a_hi, rng.standard_normal(n))
+    hiss = (hiss / np.sqrt(np.mean(hiss**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+    assert _speech_fraction(hiss, sr) == 0.0
+
+
+def test_speech_on_top_of_steady_fan_noise_is_detected() -> None:
+    from scipy.signal import butter, lfilter
+
+    sr = 48000
+    rng = np.random.default_rng(11)
+    b, a = butter(2, 1200.0 / (sr / 2))
+    fan = lfilter(b, a, rng.standard_normal(sr * 4))
+    fan = (fan / np.sqrt(np.mean(fan**2)) * 10 ** (-35.0 / 20.0)).astype(np.float32)
+
+    # 2 s fan-only, then 2 s harmonic voice at -22 dBFS over the fan.
+    t = np.arange(sr * 2, dtype=np.float64) / sr
+    voice = (
+        0.06 * np.sin(2 * np.pi * 200.0 * t)
+        + 0.04 * np.sin(2 * np.pi * 400.0 * t)
+        + 0.02 * np.sin(2 * np.pi * 600.0 * t)
+    ).astype(np.float32)
+    audio = fan.copy()
+    audio[sr * 2 :] += voice
+
+    vad = EnergyVAD(sample_rate=sr, block_seconds=0.05)
+    flags = [vad.is_speech(blk) for blk in _blocks(audio, sr, 0.05)]
+    mid = len(flags) // 2
+    assert sum(flags[:mid]) / mid < 0.05  # fan-only stretch stays silent
+    assert sum(flags[mid:]) / (len(flags) - mid) > 0.8  # voice detected cleanly
