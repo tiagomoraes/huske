@@ -722,7 +722,7 @@ enum ScreenRenderer {
                  "apple": \(appleJSON), "providers": \(providersJSON)}
                 """
         }
-        let vocabulary = #""vocabulary": ["Kubernetes", "OKR", "Huske", "Marta Ribeiro"], "vocabulary_replacements": {"cube ernetes": "Kubernetes", "okay are": "OKR"}"#
+        let vocabulary = #""vocabulary": ["Kubernetes", "OKR", "Huske", "Marta Ribeiro", "Parakeet", "Whisper", "OpenRouter", "LangGraph", "Vercel", "SwiftUI", "PyAV", "Keychain"], "vocabulary_replacements": {"cube ernetes": "Kubernetes", "okay are": "OKR", "open router": "OpenRouter"}"#
         let json = """
             {"path": "\(home)/.config/huske/config.toml", "exists": true,
              "file": {\(fileKeys)},

@@ -446,10 +446,10 @@ final class ModelsBridgeTests: XCTestCase {
     func testDictionaryNoteFollowsTheModel() throws {
         XCTAssertEqual(
             ModelWords.dictionaryNote(try Self.model(Self.turbo)),
-            "One per line, most important first. Whisper also hears these words more readily.")
+            "Most important first; drag to reorder. Whisper also hears these more readily.")
         XCTAssertEqual(
             ModelWords.dictionaryNote(try Self.model(Self.parakeetV3)),
-            "One per line, most important first.")
+            "Most important first — press Return to add, drag to reorder.")
     }
 
     func testBaseCode() {

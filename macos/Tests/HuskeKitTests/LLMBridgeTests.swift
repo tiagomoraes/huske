@@ -373,12 +373,80 @@ final class CleanupWordsTests: XCTestCase {
         XCTAssertEqual(CleanupWords.vocabulary(fromLines: "\n \n"), [])
     }
 
+    func testParseWordsSplitsCommasAndLinesAndDedupesCaseInsensitively() {
+        XCTAssertEqual(
+            CleanupWords.parseWords("  Kubernetes ,  Extra   High\nOKR\r\nokr, Huske,  "),
+            ["Kubernetes", "Extra High", "OKR", "Huske"])
+        XCTAssertEqual(CleanupWords.parseWords(" , \n  "), [])
+    }
+
+    func testAddingWordsPreservesOrderUpdatesCasingAndHighlightsExisting() {
+        let base = ["Kubernetes", "langfuse", "OKR"]
+        let added = CleanupWords.addingWords("Whisper, OpenRouter", to: base)
+        XCTAssertEqual(added.words, ["Kubernetes", "langfuse", "OKR", "Whisper", "OpenRouter"])
+        XCTAssertNil(added.highlighted)
+
+        let recased = CleanupWords.addingWords("LangFuse", to: base)
+        XCTAssertEqual(recased.words, ["Kubernetes", "LangFuse", "OKR"])
+        XCTAssertEqual(recased.highlighted, "LangFuse")
+
+        let duplicate = CleanupWords.addingWords("OKR", to: base)
+        XCTAssertEqual(duplicate.words, base)
+        XCTAssertEqual(duplicate.highlighted, "OKR")
+    }
+
+    func testReplacingAndMovingWords() {
+        let base = ["Kubernetes", "OKR", "Huske"]
+        XCTAssertEqual(
+            CleanupWords.replacingWord(at: 1, with: "  Extra   High ", in: base),
+            ["Kubernetes", "Extra High", "Huske"])
+        XCTAssertEqual(
+            CleanupWords.replacingWord(at: 1, with: "   ", in: base),
+            ["Kubernetes", "Huske"])
+        // Colliding with another entry removes the duplicate copy.
+        XCTAssertEqual(
+            CleanupWords.replacingWord(at: 2, with: "okr", in: base),
+            ["Kubernetes", "okr"])
+        XCTAssertEqual(
+            CleanupWords.movingWord(from: 2, to: 0, in: base),
+            ["Huske", "Kubernetes", "OKR"])
+        XCTAssertEqual(CleanupWords.movingWord(from: 1, to: 1, in: base), base)
+        XCTAssertEqual(CleanupWords.movingWord(from: 9, to: 0, in: base), base)
+    }
+
     func testReplacementRowsSkipHalfTypedOnes() {
         XCTAssertEqual(
             CleanupWords.replacements(fromRows: [
                 (" cube ernetes ", "Kubernetes "), ("okay are", ""), ("", "OKR"), ("dash board", "dashboard"),
             ]),
             ["cube ernetes": "Kubernetes", "dash board": "dashboard"])
+    }
+
+    func testUpsertingUpdatingAndRemovingCorrections() {
+        let initial = ["cube ernetes": "Kubernetes", "okay are": "OKR"]
+        XCTAssertNil(CleanupWords.upsertingCorrection(heard: " ", written: "OKR", in: initial))
+        XCTAssertNil(CleanupWords.upsertingCorrection(heard: "x", written: "", in: initial))
+
+        let inserted = CleanupWords.upsertingCorrection(
+            heard: " open   router ", written: " OpenRouter ", in: initial)
+        XCTAssertEqual(inserted?.key, "open router")
+        XCTAssertEqual(inserted?.table["open router"], "OpenRouter")
+
+        // Case-insensitive overwrite keeps one entry with the latest spelling.
+        let overwritten = CleanupWords.upsertingCorrection(
+            heard: "Cube Ernetes", written: "K8s", in: initial)
+        XCTAssertEqual(overwritten?.key, "Cube Ernetes")
+        XCTAssertNil(overwritten?.table["cube ernetes"])
+        XCTAssertEqual(overwritten?.table["Cube Ernetes"], "K8s")
+
+        let renamed = CleanupWords.updatingCorrection(
+            oldKey: "okay are", heard: "oh kay are", written: "OKRs", in: initial)
+        XCTAssertEqual(renamed?.key, "oh kay are")
+        XCTAssertNil(renamed?.table["okay are"])
+        XCTAssertEqual(renamed?.table["oh kay are"], "OKRs")
+
+        let removed = CleanupWords.removingCorrection(key: "okay are", from: initial)
+        XCTAssertEqual(removed, ["cube ernetes": "Kubernetes"])
     }
 
     func testSecondsAndSentences() {
