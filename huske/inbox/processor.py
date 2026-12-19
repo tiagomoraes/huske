@@ -60,7 +60,6 @@ from huske.inbox.store import (
     session_id_for,
 )
 from huske.languages import normalize_language
-from huske.transcribe.speech_crop import wav_has_speech
 from huske.transcribe.worker import asr_job_fields, calendar_job_fields
 
 JOB_ID_PREFIX = "inbox:"
@@ -783,6 +782,10 @@ class InboxProcessor:
         a = self._active
         if a is None or a.inflight is not None:
             return []
+        # Lazy like the rest of huske/inbox: `huske inbox add|status|retry`
+        # import this module and must not pull numpy just to stage a file.
+        from huske.transcribe.speech_crop import wav_has_speech
+
         while self._pieces_left(a):
             piece, path = a.pieces[a.next_index]
             a.next_index += 1

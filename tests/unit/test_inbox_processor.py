@@ -662,3 +662,31 @@ def test_calendar_metadata_off_adds_nothing(tmp_path: Path, engine: FakeEngine) 
     assert item is not None
     for path in [Path(p) for p in item.status["transcripts"]]:
         assert "meeting_title" not in _frontmatter(path)
+
+
+def test_inbox_cli_imports_without_numpy() -> None:
+    """`huske inbox add|status|retry` must stage files with only the light deps.
+
+    The macOS interop contract runs the real inbox CLI on a Python with just
+    pydantic, typer and pyyaml; a module-level numpy import anywhere on this
+    path breaks phone-recording staging there.
+    """
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys\n"
+        "for name in ('numpy', 'soundfile', 'soxr'):\n"
+        "    sys.modules[name] = None\n"
+        "import huske.cli\n"
+        "import huske.inbox.runner\n"
+        "import huske.inbox.processor\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
