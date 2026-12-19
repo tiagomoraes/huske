@@ -111,10 +111,11 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   can't be told the language, so Huske uses it to catch stretches that slip
   into English, and the app suggests Whisper large-v3-turbo when the language
   must be locked.
-- **Dictionary** — "Words" (one per line, most important first → `vocabulary`)
-  and "Corrections" (heard as → write as → `vocabulary_replacements`).
-  Corrections apply to every transcript. With Parakeet, a switch lets it
-  listen for the words while transcribing (`parakeet_word_boost`; slower).
+- **Dictionary** — "Words" (reorderable pills, most important first →
+  `vocabulary`) and "Corrections" (heard as → write as →
+  `vocabulary_replacements`). Corrections apply to every transcript. With
+  Parakeet, a switch lets it listen for the words while transcribing
+  (`parakeet_word_boost`; slower).
 - **Calls** (engines with `call_names`): "Name who's talking" in Google Meet,
   Microsoft Teams and Discord calls (ADR 0015), the Accessibility permission
   it needs, and "Your names", how call apps show you. While names are on and
