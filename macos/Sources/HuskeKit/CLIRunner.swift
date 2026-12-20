@@ -10,7 +10,15 @@ public struct CLIResult: Sendable {
     public let stderr: String
 }
 
+/// Thrown instead of running anything while `CLIRunner.offline` is set.
+public struct CLIRunnerOfflineError: Error, Equatable {}
+
 public enum CLIRunner {
+    /// Set by the offscreen screen renderer: every fixture is fed by hand,
+    /// and a view's task must not reach the installed engine (its real
+    /// account, catalog and status would replace the fixtures in the render).
+    nonisolated(unsafe) public static var offline = false
+
     /// How long a child gets after SIGTERM before SIGKILL. `huske inbox
     /// process` uses it to put its recording back in the queue and stop its
     /// worker (up to about 5 s).
@@ -44,7 +52,8 @@ public enum CLIRunner {
     static func run(
         binary: URL, arguments: [String], stdin: Data? = nil, timeout: TimeInterval, killGrace: TimeInterval
     ) async throws -> CLIResult {
-        try await withCheckedThrowingContinuation { continuation in
+        if offline { throw CLIRunnerOfflineError() }
+        return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     // The engine's environment, plus where the bundled Apple
@@ -97,6 +106,7 @@ public enum CLIRunner {
         arguments: [String],
         onLine: @escaping @Sendable (String) -> Void
     ) async throws -> CLIResult {
+        if offline { throw CLIRunnerOfflineError() }
         let running = RunningProcess()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -171,6 +181,7 @@ public enum CLIRunner {
         arguments: [String],
         onLine: @escaping @Sendable (String) -> Void
     ) async throws -> Int32 {
+        if offline { throw CLIRunnerOfflineError() }
         let engine = EngineProcess(binary: binary, arguments: arguments)
         engine.onOutputLine = onLine
         return try await withCheckedThrowingContinuation { continuation in

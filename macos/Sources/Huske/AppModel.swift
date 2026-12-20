@@ -257,6 +257,8 @@ final class AppModel {
     // MARK: binary management
 
     func refreshBinary() {
+        // The screen renderer's models are fixtures: no engine of this Mac's.
+        guard !CLIRunner.offline else { return }
         let override = UserDefaults.standard.string(forKey: Self.binaryOverrideKey)
         // Enumerate once and derive both the choice and the shadow list — each
         // candidate costs a `huske --version` subprocess, so don't probe twice.

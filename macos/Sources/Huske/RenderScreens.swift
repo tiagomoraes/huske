@@ -25,6 +25,8 @@ enum ScreenRenderer {
         let outDir = URL(fileURLWithPath: args[flagIndex + 1], isDirectory: true)
         // A render must not open the Accessibility guide on its own.
         AccessibilityAccess.offersOnItsOwn = false
+        // Fixtures only: no view's task may call the installed engine.
+        CLIRunner.offline = true
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         // `scripts/smoke-launch.sh` checks this line: the renderer started.
         print("render-screens: started")
