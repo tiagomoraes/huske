@@ -979,7 +979,9 @@ enum ScreenRenderer {
             downloads: ["whisper-medium": .init(bytes: 640_500_000, total: 1_525_000_000)],
             tries: ["whisper-large-v3-turbo-q4": sample],
             compaction: .init(
-                id: "whisper-base", download: .init(bytes: 61_000_000, total: 144_000_000)))
+                id: "whisper-base", download: .init(bytes: 61_000_000, total: 144_000_000)),
+            // Download and Use: the choice waits for the weights.
+            fetching: .init(id: "whisper-medium", custom: false))
         // Recording right now: the sheet says the choice waits for the next one.
         model.session.setPhaseForDemo(.active(attached: false))
         model.session.ingest(message: .state(demoSnapshot(now: Date())))

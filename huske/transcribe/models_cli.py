@@ -73,6 +73,13 @@ def _find(value: str, cfg: RuntimeConfig) -> ModelSpec:
     return catalog.with_cached_bits(with_models_root(lookup_online(value), cfg.models_root))
 
 
+def _layout_code(problem: str) -> str:
+    """Machine reason for a ``layout_problem``: ``needs_conversion`` (a
+    transformers Whisper fine-tune ``huske models convert`` can fix) or
+    ``unloadable``."""
+    return "needs_conversion" if "huske models convert" in problem else "unloadable"
+
+
 def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str, Any]:
     family = FAMILIES.get(spec.family)
     return {
@@ -264,8 +271,7 @@ def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -
     if not spec.in_catalog:
         problem = catalog.layout_problem(spec)
         if problem:
-            code = "needs_conversion" if "huske models convert" in problem else "unloadable"
-            _err(problem, json_output, code=code, repo=spec.repo)
+            _err(problem, json_output, code=_layout_code(problem), repo=spec.repo)
             return 2
     updates: dict[str, Any] = {"asr_model": spec.id, **catalog.legacy_settings(spec)}
     try:
@@ -388,7 +394,10 @@ def run_download(model: str | None, *, json_output: bool, config_path: Path | No
     if not spec.in_catalog:
         problem = catalog.layout_problem(spec)
         if problem:
-            _err(problem, json_output, event="error", id=spec.id)
+            # Same codes as `use`: the app downloads before it chooses, so this
+            # is where it first hears that a fine-tune needs converting.
+            _err(problem, json_output, event="error", id=spec.id,
+                 code=_layout_code(problem), repo=spec.repo)
             return 2
     if is_downloaded(spec):
         if json_output:

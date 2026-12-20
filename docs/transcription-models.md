@@ -34,7 +34,9 @@ is the same as `huske models use mlx-community/whisper-large-v3-turbo`. A
 fine; the link is stored as `owner/name`, and Huske always uses the repo's
 main branch.
 
-In Huske.app: Settings → Transcription → **Model** → Change…
+In Huske.app: Settings → Transcription → **Model** → Change… A model that
+isn't on this Mac offers **Download and Use**: Huske downloads it and switches
+only when it's done, so no recording waits on a download.
 
 The choice is stored as `asr_model` in `~/.config/huske/config.toml` and applies
 from the next recording (a running session keeps its model). `huske run

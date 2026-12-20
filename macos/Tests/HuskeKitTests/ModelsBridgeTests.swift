@@ -242,6 +242,20 @@ final class ModelsBridgeTests: XCTestCase {
         XCTAssertEqual(
             ModelsBridge.parseDownloadLine(#"{"error": "'nope' is not a model Huske knows"}"#),
             .failed("'nope' is not a model Huske knows"), "a refusal before any event")
+        let refusal = ModelsBridge.parseDownloadLine(
+            #"{"error": "someone/whisper-pt is a transformers checkpoint; convert it first", "#
+                + #""event": "error", "id": "someone/whisper-pt", "code": "needs_conversion", "#
+                + #""repo": "someone/whisper-pt"}"#)
+        XCTAssertEqual(
+            refusal,
+            .failed(
+                "someone/whisper-pt is a transformers checkpoint; convert it first",
+                code: "needs_conversion", repo: "someone/whisper-pt"))
+        XCTAssertEqual(refusal?.needsConversion, true, "the app offers Convert and Use from it")
+        XCTAssertEqual(
+            ModelsBridge.finalEvent(refusal, status: 2, stderr: "").needsConversion, true,
+            "the reason survives to the final event")
+        XCTAssertFalse(ModelDownloadEvent.failed("download failed: timeout").needsConversion)
         XCTAssertNil(ModelsBridge.parseDownloadLine("Fetching 4 files:  25%|██▌       | 1/4"))
         XCTAssertNil(ModelsBridge.parseDownloadLine(#"{"event": "something-new"}"#))
     }

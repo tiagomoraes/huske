@@ -37,6 +37,20 @@ final class ModelsStore {
 
     /// The id or repo a `models use` is running for.
     private(set) var choosing: String?
+
+    /// A model being downloaded so it can be chosen (one at a time). The
+    /// choice waits for the weights, so a recording never starts on a model
+    /// that isn't on this Mac.
+    struct Fetch: Equatable {
+        var id: String
+        /// Typed into "Another model" rather than a catalog row.
+        var custom: Bool
+    }
+
+    private(set) var fetching: Fetch?
+
+    /// A choice is under way: its download, or `models use` itself.
+    var isChoosing: Bool { choosing != nil || fetching != nil }
     /// A refusal for a catalog row, by id.
     private(set) var useErrors: [String: String] = [:]
     /// A refusal for the "Another model" field, verbatim.
@@ -219,8 +233,70 @@ final class ModelsStore {
         compactTask?.cancel()
     }
 
+    // MARK: download, then use
+
+    /// Choose `id`, downloading it first when it isn't on this Mac: the
+    /// config changes only once the weights are here, so the next recording
+    /// never waits on a download, or fails on one. Cancelling keeps the
+    /// current model. A folder, or a model already downloaded, costs one quick
+    /// `models download` that answers "already".
+    func downloadAndUse(_ id: String, custom: Bool = false, binary: URL?, config: ConfigStore) {
+        let id = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let binary, !id.isEmpty, !isChoosing, downloadTasks[id] == nil else { return }
+        fetching = Fetch(id: id, custom: custom)
+        if custom {
+            customError = nil
+            convertible = nil
+            conversionError = nil
+        } else {
+            useErrors[id] = nil
+        }
+        downloads[id] = Download()
+        downloadErrors[id] = nil
+        downloadTasks[id] = Task {
+            var fetched = false
+            do {
+                let final = try await ModelsBridge.download(binary: binary, id: id) { event in
+                    guard case .progress(let bytes, let total) = event else { return }
+                    Task { @MainActor in
+                        guard self.downloads[id] != nil else { return }
+                        self.downloads[id] = Download(bytes: bytes, total: total)
+                    }
+                }
+                switch final {
+                case .done:
+                    fetched = true
+                case .failed(let message, _, let repo):
+                    self.record(downloadError: CleanupWords.sentence(message), for: id, custom: custom)
+                    // A transformers fine-tune: offer to convert it instead.
+                    if custom, final.needsConversion { self.convertible = repo ?? id }
+                case .progress:
+                    break  // never final
+                }
+            } catch is CancellationError {
+                // Stopped on request: the current model stays.
+            } catch {
+                self.record(downloadError: AppModel.describe(error), for: id, custom: custom)
+            }
+            self.downloads[id] = nil
+            self.downloadTasks[id] = nil
+            self.fetching = nil
+            if fetched {
+                await self.use(id, custom: custom, binary: binary, config: config)
+            } else {
+                await self.refresh(binary: binary)
+            }
+        }
+    }
+
+    private func record(downloadError error: String, for id: String, custom: Bool) {
+        if custom { customError = error } else { downloadErrors[id] = error }
+    }
+
     // MARK: download
 
+    /// Fetch `id` without choosing it: the model already in use, so the next
+    /// recording doesn't wait for it.
     func download(_ id: String, binary: URL?) {
         guard let binary, downloadTasks[id] == nil else { return }
         downloads[id] = Download()
@@ -234,7 +310,7 @@ final class ModelsStore {
                         self.downloads[id] = Download(bytes: bytes, total: total)
                     }
                 }
-                if case .failed(let message) = final {
+                if case .failed(let message, _, _) = final {
                     self.downloadErrors[id] = CleanupWords.sentence(message)
                 }
             } catch is CancellationError {
@@ -291,7 +367,8 @@ final class ModelsStore {
         tries: [String: ModelTryResult] = [:],
         customDraft: String? = nil,
         customError: String? = nil,
-        compaction: Compaction? = nil
+        compaction: Compaction? = nil,
+        fetching: Fetch? = nil
     ) {
         if let catalog { self.catalog = catalog }
         self.downloads.merge(downloads) { $1 }
@@ -299,5 +376,6 @@ final class ModelsStore {
         if let customDraft { self.customDraft = customDraft }
         if let customError { self.customError = customError }
         if let compaction { self.compaction = compaction }
+        if let fetching { self.fetching = fetching }
     }
 }

@@ -215,7 +215,17 @@ public struct ModelTryResult: Equatable, Sendable {
 public enum ModelDownloadEvent: Equatable, Sendable {
     case progress(bytes: Int64, total: Int64?)
     case done(already: Bool)
-    case failed(String)
+    /// The engine's words; `code` is its machine reason for a refusal
+    /// (`needs_conversion`, `unloadable`, as `models use` gives them) and
+    /// `repo` the repo it is about. Both nil from older engines.
+    case failed(String, code: String? = nil, repo: String? = nil)
+
+    /// A transformers Whisper fine-tune: `huske models convert` makes it
+    /// loadable.
+    public var needsConversion: Bool {
+        if case .failed(_, "needs_conversion"?, _) = self { return true }
+        return false
+    }
 
     /// 0…1 when the total is known.
     public var fraction: Double? {
@@ -325,6 +335,8 @@ public enum ModelsBridge {
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return nil }
         let error = string(obj["error"])
+        let code = string(obj["code"])
+        let repo = string(obj["repo"])
         switch string(obj["event"]) {
         case "progress":
             return .progress(
@@ -334,10 +346,10 @@ public enum ModelsBridge {
             if let error { return .failed(error) }
             return .done(already: bool(obj["already"]) ?? false)
         case "error":
-            return .failed(error ?? "the download failed")
+            return .failed(error ?? "the download failed", code: code, repo: repo)
         default:
             // Refused before it started (unknown id): `{"error": …}`, no event.
-            return error.map { .failed($0) }
+            return error.map { .failed($0, code: code, repo: repo) }
         }
     }
 
@@ -433,7 +445,9 @@ public enum ModelsBridge {
         }
         try Task.checkCancellation()
         if let folder = path.value { return folder }
-        if case .failed(let message) = finalEvent(last.value, status: result.status, stderr: result.stderr) {
+        if case .failed(let message, _, _) = finalEvent(
+            last.value, status: result.status, stderr: result.stderr
+        ) {
             throw ModelsBridgeError.failed(message)
         }
         throw ModelsBridgeError.failed("the conversion stopped without a result")
@@ -446,8 +460,8 @@ public enum ModelsBridge {
         switch last {
         case .done(let already)?:
             return .done(already: already)
-        case .failed(let error)?:
-            return .failed(error)
+        case .failed(let error, let code, let repo)?:
+            return .failed(error, code: code, repo: repo)
         case .progress?, nil:
             if status == 0 { return .done(already: false) }
             let said = stderr.split(separator: "\n")

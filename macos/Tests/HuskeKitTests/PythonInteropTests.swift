@@ -382,7 +382,7 @@ final class PythonInteropTests: XCTestCase {
         let event = unknown.stdout.split(separator: "\n").compactMap {
             ModelsBridge.parseDownloadLine(String($0))
         }.last
-        guard case .failed(let message)? = event else {
+        guard case .failed(let message, _, _)? = event else {
             return XCTFail("expected a refusal, got \(String(describing: event))")
         }
         XCTAssertFalse(message.isEmpty)

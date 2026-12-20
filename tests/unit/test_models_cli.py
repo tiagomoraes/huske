@@ -224,6 +224,21 @@ def test_use_of_a_transformers_whisper_says_it_needs_conversion(
     assert payload["code"] == "needs_conversion" and payload["repo"] == "someone/whisper-large-v3-pt"
 
 
+def test_download_of_a_transformers_whisper_says_it_needs_conversion(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Huske.app downloads before it chooses, so the refusal carries the same
+    # code `use` gives: the app offers Convert and Use from it.
+    monkeypatch.setattr(
+        catalog, "layout_problem",
+        lambda spec, files=None: f"{spec.repo} is a transformers checkpoint; convert it first: "
+        f"huske models convert {spec.repo}",
+    )
+    code, payload = _run(env, "models", "download", "someone/whisper-large-v3-pt", "--json")
+    assert code == 2 and payload["event"] == "error"
+    assert payload["code"] == "needs_conversion" and payload["repo"] == "someone/whisper-large-v3-pt"
+
+
 def test_use_takes_a_pasted_link(env: dict[str, Any]) -> None:
     link = "https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/main"
     code, payload = _run(env, "models", "use", link, "--json")

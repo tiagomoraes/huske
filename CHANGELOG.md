@@ -58,6 +58,17 @@ This project uses semantic versioning after the first public release.
 - **Updated app icons and `DESIGN.md`** for both macOS and iOS on the unified
   48-unit Still Water pill grid.
 
+### Fixed
+
+- **Choosing a transcription model that isn't on this Mac downloads it
+  first.** Its row offers **Download and Use** instead of Use: the progress
+  shows in the row, and Huske switches only when the download finishes, so
+  the next recording no longer stalls, or fails, fetching the model. Cancel
+  keeps the current model. **Use the 4-bit build** and **Another model** work
+  the same way, and the separate Download link is left only on the model in
+  use. `huske models download --json` now marks a fine-tune that needs
+  converting with `code: "needs_conversion"`, as `huske models use` does.
+
 ## 0.18.0 - 2026-12-14
 
 ### Added

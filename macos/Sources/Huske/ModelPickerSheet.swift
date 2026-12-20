@@ -4,7 +4,8 @@ import SwiftUI
 /// "Transcription model": every model the engine knows, as a grouped list,
 /// chosen with one plain button. The catalog, its order, the facts and the
 /// evidence all come from `huske models` (ADR 0006); this sheet only lays
-/// them out and runs `use`, `download` and `try`.
+/// them out and runs `use`, `download` and `try`. A model that isn't on this
+/// Mac is downloaded before it is chosen, never on the next recording.
 struct ModelPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
@@ -125,8 +126,9 @@ struct ModelPickerSheet: View {
 // MARK: - one model
 
 /// A model as a Form row: what it is and the evidence on the left, with its
-/// smaller actions as links under the facts; the one main action (Use, or
-/// the state that replaces it) on the right.
+/// smaller actions as links under the facts; the one main action on the
+/// right: Use, or Download and Use when it isn't on this Mac, or the state
+/// that replaces it.
 private struct ModelRow: View {
     @Environment(AppModel.self) private var model
     let item: TranscriptionModel
@@ -224,14 +226,17 @@ private struct ModelRow: View {
 
     // MARK: smaller actions
 
-    /// Try, Download and the compact build, as links under the facts.
+    /// Try and the compact build, as links under the facts, and Download
+    /// for the model in use when it isn't here yet (a fresh install's
+    /// default, or one chosen from the command line): every other row
+    /// downloads as part of Download and Use.
     @ViewBuilder
     private var actions: some View {
         let store = model.models
         let canTry = item.runtimeAvailable && store.trying != item.id
         let canDownload =
-            store.downloads[item.id] == nil && !item.downloaded && item.runtimeAvailable
-            && store.trying != item.id
+            item.inUse && store.downloads[item.id] == nil && !item.downloaded
+            && item.runtimeAvailable && store.trying != item.id
         let compact = compactAction
         if canTry || canDownload || compact != nil {
             HStack(spacing: 14) {
@@ -250,7 +255,7 @@ private struct ModelRow: View {
                     Button(item.sizeMB.map { "Download (\(ModelWords.size(mb: $0)))" } ?? "Download") {
                         store.download(item.id, binary: model.binaryURL)
                     }
-                    .help("Fetch it now instead of on first use.")
+                    .help("Fetch it now, so the next recording doesn't wait for it.")
                 }
                 compact
             }
@@ -265,20 +270,21 @@ private struct ModelRow: View {
     /// on this Mac.
     private var compactAction: AnyView? {
         let store = model.models
-        let busy = store.choosing != nil || model.config.pendingWrites > 0
+        let busy = store.isChoosing || model.config.pendingWrites > 0
         guard item.quantizable, item.runtimeAvailable, store.compaction?.id != item.id else { return nil }
         if let compactID = item.compactID, let compact = store.catalog?.model(id: compactID) {
-            guard !compact.inUse else { return nil }
+            guard !compact.inUse, store.downloads[compactID] == nil else { return nil }
+            let size = compact.sizeMB.map { ModelWords.size(mb: $0) }
             return AnyView(
-                Button("Use the 4-bit Build") {
-                    Task {
-                        await store.use(compactID, binary: model.binaryURL, config: model.config)
-                    }
+                Button(compact.downloaded ? "Use the 4-bit Build" : "Download and Use the 4-bit Build") {
+                    choose(compact)
                 }
                 .disabled(busy)
                 .help(
-                    "Switch to \(compact.name): about a third of the memory"
-                        + (compact.sizeMB.map { ", \(ModelWords.size(mb: $0)) to download." } ?? ".")))
+                    compact.downloaded || size == nil
+                        ? "Switch to \(compact.name): about a third of the memory."
+                        : "Downloads \(compact.name) (\(size!)), about a third of the memory, "
+                            + "then switches to it."))
         }
         return AnyView(
             Button("Make a 4-bit Copy") {
@@ -320,11 +326,32 @@ private struct ModelRow: View {
 
     // MARK: compact copy
 
-    /// Progress of a 4-bit copy of this model, or why it failed.
+    /// Progress of a 4-bit copy of this model, or of its published 4-bit
+    /// build on the way to being chosen, or why either failed.
     @ViewBuilder
     private var compactArea: some View {
         let store = model.models
-        if let job = store.compaction, job.id == item.id {
+        if let compactID = item.compactID, let download = store.downloads[compactID] {
+            HStack(spacing: 8) {
+                StateRing(kind: .progress(download.fraction), size: 10)
+                Text("Downloading the 4-bit build")
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
+                if let fraction = download.fraction {
+                    Text("\(Int((fraction * 100).rounded(.down)))%")
+                        .font(.figures(12))
+                        .foregroundStyle(Theme.ink)
+                }
+                Button("Stop") { store.cancelDownload(compactID) }
+                    .buttonStyle(.link)
+                    .font(.ui(12))
+                    .help("Stop downloading and keep the current model.")
+            }
+            .padding(.top, 6)
+        } else if let compactID = item.compactID, let error = store.downloadErrors[compactID] {
+            FieldNote("Couldn't download the 4-bit build. \(error)", color: Theme.err)
+                .padding(.top, 2)
+        } else if let job = store.compaction, job.id == item.id {
             HStack(spacing: 8) {
                 let downloading = job.stage == "download" && job.download.fraction != nil
                 StateRing(kind: .progress(downloading ? job.download.fraction : nil), size: 10)
@@ -396,18 +423,16 @@ private struct ModelRow: View {
                         .foregroundStyle(Theme.ink2)
                 }
                 .padding(.vertical, 3)
-            } else {
-                Button("Use") {
-                    Task {
-                        await store.use(item.id, binary: model.binaryURL, config: model.config)
-                    }
-                }
-                // `models use` writes the config file itself; let queued
-                // `config set` writes land first.
-                .disabled(
-                    !item.runtimeAvailable || store.choosing != nil || model.config.pendingWrites > 0)
+            } else if store.downloads[item.id] == nil {
+                Button(item.downloaded ? "Use" : "Download and Use") { choose(item) }
+                    // `models use` writes the config file itself; let queued
+                    // `config set` writes land first.
+                    .disabled(
+                        !item.runtimeAvailable || store.isChoosing || model.config.pendingWrites > 0)
+                    .help(useHelp)
             }
             if let download = store.downloads[item.id] {
+                let choosing = store.fetching?.id == item.id
                 HStack(spacing: 6) {
                     StateRing(kind: .progress(download.fraction), size: 11)
                     if let fraction = download.fraction {
@@ -420,11 +445,33 @@ private struct ModelRow: View {
                             .foregroundStyle(Theme.ink2)
                     }
                 }
+                .padding(.vertical, 3)
+                .help(choosing ? "Downloading. Huske switches to it when it's done." : "Downloading.")
                 Button("Cancel") { store.cancelDownload(item.id) }
                     .buttonStyle(.link)
                     .font(.ui(12))
-                    .help("Stop downloading. The next try picks up where it stopped.")
+                    .help(
+                        choosing
+                            ? "Stop downloading and keep the current model. The next try picks up where it stopped."
+                            : "Stop downloading. The next try picks up where it stopped.")
             }
+        }
+    }
+
+    private var useHelp: String {
+        if item.downloaded { return "Use it from the next recording." }
+        let size = item.sizeMB.map { " (\(ModelWords.size(mb: $0)))" } ?? ""
+        return "Downloads it\(size), then uses it from the next recording. "
+            + "Until then, the current model stays."
+    }
+
+    /// Use a model on this Mac; download one that isn't, then use it.
+    private func choose(_ target: TranscriptionModel) {
+        let store = model.models
+        if target.downloaded {
+            Task { await store.use(target.id, binary: model.binaryURL, config: model.config) }
+        } else {
+            store.downloadAndUse(target.id, binary: model.binaryURL, config: model.config)
         }
     }
 }
@@ -473,11 +520,20 @@ private struct AnotherModelSection: View {
                     text: Binding(get: { store.customDraft }, set: { store.customDraft = $0 }),
                     prompt: "owner/model-name"
                 ) { use(draft) }
-                if store.choosing != nil, store.choosing == draft {
+                if let fetch = store.fetching, fetch.custom {
+                    let fraction = store.downloads[fetch.id]?.fraction
+                    StateRing(kind: .progress(fraction), size: 11)
+                    Text(fraction.map { "\(Int(($0 * 100).rounded(.down)))%" } ?? "Downloading")
+                        .font(fraction == nil ? .ui(12) : .figures(12))
+                        .foregroundStyle(fraction == nil ? Theme.ink2 : Theme.ink)
+                    Button("Cancel") { store.cancelDownload(fetch.id) }
+                        .help("Stop downloading and keep the current model.")
+                } else if store.choosing != nil, store.choosing == draft {
                     ProgressView().controlSize(.small)
                 } else {
                     Button("Use") { use(draft) }
-                        .disabled(draft.isEmpty || store.choosing != nil || model.config.pendingWrites > 0)
+                        .disabled(draft.isEmpty || store.isChoosing || model.config.pendingWrites > 0)
+                        .help("Downloads it first if it isn't on this Mac, then uses it from the next recording.")
                 }
             }
             if store.convertible != nil {
@@ -505,11 +561,11 @@ private struct AnotherModelSection: View {
         return "New models of the \(named) famil\(labels.count == 1 ? "y" : "ies") work without an app update."
     }
 
+    /// Download first (a folder, or a repo already here, answers at once),
+    /// then use: the engine checks the repo before it fetches anything.
     private func use(_ value: String) {
         guard !value.isEmpty, model.config.pendingWrites == 0 else { return }
-        Task {
-            await model.models.use(value, custom: true, binary: model.binaryURL, config: model.config)
-        }
+        model.models.downloadAndUse(value, custom: true, binary: model.binaryURL, config: model.config)
     }
 }
 
