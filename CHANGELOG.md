@@ -27,10 +27,16 @@ This project uses semantic versioning after the first public release.
   and the screenshot and cleanup switches moved behind the **ⓘ** button.
 - **Transcripts lists conversations, not chunks.** The pieces of one
   recording read as one document, set in New York with speaker names and
-  times from the start. Search is in the toolbar.
-- **The menu bar extra is a small glass window.** It shows the time, the
-  meeting, the last line transcribed, and Pause and Stop, or Record and
-  today's meetings when idle.
+  times from the start. Search, **Original / Cleaned**, **Copy Text** and the
+  **⋯** menu are in the window toolbar. In a cleaned transcript, a dotted
+  underline marks each word cleanup changed; hover it to see what was heard.
+- **The iPhone pane is plain rows**, not boxes: paired iPhones, recordings on
+  the way and recent ones. A recording that couldn't be transcribed says so in
+  a sentence, with **Try Again**; the engine's own error is behind **Copy
+  Details**.
+- **The menu bar extra is a small glass window.** It shows the meeting's
+  title, the time, the last line transcribed, and Pause and Stop, or Record
+  and today's meetings when idle.
 - **Settings tabs are native grouped forms**, with one row per setting and
   its explanation under it. Silence and chunk lengths are now menus of preset
   durations.

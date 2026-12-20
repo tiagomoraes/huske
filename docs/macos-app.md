@@ -22,7 +22,7 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   last few lines transcribed (in New York, with who said them and "Transcribed
   up to 25:02"). Switch the microphone from the menu beside the title without
   restarting. The **ⓘ** button opens the session details: per-source levels,
-  the current chunk and transcription queue, memory, the activity log, and the
+  the current piece and transcription queue, memory, the activity log, and the
   mid-session switches for periodic screenshots and transcript cleanup.
   Engine warnings show as notices with the fix beside them.
 - **Attach** — if a session is already recording (started by `huske run` in a
@@ -32,11 +32,13 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   recording (same session, meeting and source) read as one document, with its
   title, length and first words in the list. The document is set in New York
   with who spoke and when (counted from the start of the conversation).
-  Search lives in the toolbar; a raw-Markdown view, Show in Finder, and
-  open-in-editor are in the **⋯** menu and each row's context menu. A
-  cleaned-up transcript says which model cleaned it ("Cleaned up with Apple
-  Intelligence") and has a **Cleaned / Original** switch that shows the
-  untouched transcript from the sibling `.asr.txt`.
+  Search, **Copy Text** and the **⋯** menu live in the window toolbar; a
+  raw-Markdown view, Show in Finder, and open-in-editor are in the **⋯** menu
+  and each row's context menu. A cleaned-up transcript says which model
+  cleaned it ("Cleaned up with Apple Intelligence"), marks each word cleanup
+  changed with a dotted underline (hover it to see what was heard), and has
+  an **Original / Cleaned** switch in the toolbar that shows the untouched
+  transcript from the sibling `.asr.txt`.
 - **Sync** (Settings → Sync) — configures a private Git repository, branch, and automatic
   transcript publishing without requiring a terminal. **Connect GitHub** signs
   in with the Huske Sync GitHub App (a code entered on GitHub, no SSH), lists
@@ -52,8 +54,10 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   The pane answers "why isn't it syncing": whether your iPhone can reach this
   Mac right now (and what to do when it can't, e.g. turn on Local Network
   access), when each paired iPhone was last in contact, and what looks like
-  an earlier pairing left behind by an iPhone that paired again. **Copy details** copies that
-  state with the recent log; **Show log** reveals
+  an earlier pairing left behind by an iPhone that paired again. A recording
+  that couldn't be transcribed says why in a sentence, with **Try Again**.
+  The **⋯** menu on the reachability row has **Copy Details**, which copies
+  that state with the recent log, and **Show Log**, which reveals
   `~/Library/Application Support/Huske/PhoneSync/sync.log` — a small rotating
   log (under 400 KB) of states, recording IDs, sizes and errors, never titles,
   audio or transcript text. An iPhone can only reach the Mac while Huske runs,
@@ -71,8 +75,8 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   Recording covers audio, calls, chunking, storage and extras; Transcription
   serves transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
-- **Menu bar extra** — a small glass window: while recording, the elapsed
-  time, what is being recorded, the last line transcribed, Pause and Stop,
+- **Menu bar extra** — a small glass window: while recording, the meeting's
+  title, the elapsed time, the last line transcribed, Pause and Stop,
   and the screenshot and cleanup switches; when idle, **Record**. The main
   window can be closed while recording continues. With a calendar connected it
   also shows the meeting happening now (or next) and the rest of today, each
