@@ -59,7 +59,7 @@ struct CalendarSettingsSection: View {
             }
             HStack {
                 Spacer()
-                Button("Check again") {
+                Button("Check Again") {
                     calendar.recheckAccess()
                     if calendar.access.canRead { Task { await calendar.connect() } }
                 }

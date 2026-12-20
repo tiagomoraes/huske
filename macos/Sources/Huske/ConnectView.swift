@@ -134,7 +134,7 @@ struct ConnectView: View {
         }
         HStack {
             Spacer()
-            Button("Use an SSH key instead") {
+            Button("Use an SSH Key Instead") {
                 manualRequested = true
             }
             .buttonStyle(.link)
@@ -161,7 +161,7 @@ struct ConnectView: View {
             Button("Cancel") {
                 model.github.cancelLogin()
             }
-            Button("Copy code and open GitHub") {
+            Button("Copy Code and Open GitHub") {
                 model.github.copyCodeAndOpenGitHub(code)
             }
             .buttonStyle(.borderedProminent)
@@ -225,7 +225,7 @@ struct ConnectView: View {
         if let shared {
             ForEach(shared.usable) { repo in
                 LabeledContent {
-                    Button("Publish here") {
+                    Button("Publish Here") {
                         choosingRepository = false
                         model.useGitHubRepository(repo.fullName)
                     }
@@ -253,14 +253,14 @@ struct ConnectView: View {
 
         HStack(spacing: 8) {
             if choosingRepository {
-                Button("Keep the current repository") { choosingRepository = false }
+                Button("Keep the Current Repository") { choosingRepository = false }
                     .buttonStyle(.link)
             }
             Spacer()
             if github.loadingShared || github.working {
                 ProgressView().controlSize(.small)
             }
-            Button("Check again") {
+            Button("Check Again") {
                 Task { await model.github.loadShared(binary: model.binaryURL) }
             }
             .disabled(github.loadingShared)
@@ -309,14 +309,14 @@ struct ConnectView: View {
         ) { config.set("sync_branch", to: .string($0)) }
         HStack(spacing: 8) {
             if model.github.supported != false {
-                Button("Connect GitHub instead") {
+                Button("Connect GitHub Instead") {
                     manualRequested = false
                     model.github.connect(binary: model.binaryURL)
                 }
                 .buttonStyle(.link)
             }
             Spacer()
-            Button("Create a private repository…") { openURL(Self.newRepositoryURL) }
+            Button("Create a Private Repository…") { openURL(Self.newRepositoryURL) }
         }
     }
 
@@ -338,7 +338,7 @@ struct ConnectView: View {
                 if model.syncRunning {
                     ProgressView().controlSize(.small)
                 }
-                Button("Sync now") { model.syncNow() }
+                Button("Sync Now") { model.syncNow() }
                     .disabled(model.syncRunning)
             }
         } label: {
@@ -381,7 +381,7 @@ struct ConnectView: View {
             .foregroundStyle(Theme.ink2)
             .fixedSize(horizontal: false, vertical: true)
             LabeledContent {
-                Button("Deployment guide") { openURL(Self.serviceGuideURL) }
+                Button("Deployment Guide") { openURL(Self.serviceGuideURL) }
             } label: {
                 Text("Search over MCP")
                 // `.init` picks the LocalizedStringKey overload so the

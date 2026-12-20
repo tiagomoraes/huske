@@ -123,11 +123,11 @@ struct GeneralSettings: View {
                             ProgressView().controlSize(.small)
                         }
                         if let update = model.appUpdate {
-                            Button("Release notes") { openURL(update.pageURL) }
+                            Button("Release Notes") { openURL(update.pageURL) }
                             Button("Download") { openURL(update.downloadURL ?? update.pageURL) }
                                 .buttonStyle(.borderedProminent)
                         } else {
-                            Button("Check now") { model.checkForAppUpdatesNow() }
+                            Button("Check Now") { model.checkForAppUpdatesNow() }
                                 .disabled(model.appUpdateChecking)
                         }
                     }
@@ -147,7 +147,7 @@ struct GeneralSettings: View {
                         .textSelection(.enabled)
                 }
                 LabeledContent {
-                    Button("Engine settings…") { model.settingsTab = .engine }
+                    Button("Engine Settings…") { model.settingsTab = .engine }
                 } label: {
                     Text("Engine")
                     Text(EngineInUseSection.versionLabel(model))

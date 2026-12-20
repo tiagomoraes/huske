@@ -325,7 +325,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.start",
-                    title: "Start recording",
+                    title: "Start Recording",
                     symbol: "record.circle",
                     section: .session,
                     shortcut: "⌘R",
@@ -338,7 +338,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.stop",
-                    title: "Stop recording",
+                    title: "Stop Recording",
                     symbol: "stop.circle",
                     section: .session,
                     shortcut: "⌘.",
@@ -348,7 +348,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.pause-resume",
-                    title: snapshot.paused ? "Resume recording" : "Pause recording",
+                    title: snapshot.paused ? "Resume Recording" : "Pause Recording",
                     symbol: snapshot.paused ? "play.circle" : "pause.circle",
                     section: .session,
                     action: { session.pauseResume() }))
@@ -357,7 +357,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.screenshots",
-                    title: snapshot.screenshotsEnabled ? "Turn screenshots off" : "Turn screenshots on",
+                    title: snapshot.screenshotsEnabled ? "Turn Screenshots Off" : "Turn Screenshots On",
                     symbol: "camera",
                     section: .session,
                     action: { session.toggleScreenshots() }))
@@ -365,7 +365,7 @@ struct CommandPaletteOverlay: View {
                 PaletteCommand(
                     id: "session.distill",
                     title: snapshot.distillEnabled
-                        ? "Turn transcript cleanup off" : "Turn transcript cleanup on",
+                        ? "Turn Transcript Cleanup Off" : "Turn Transcript Cleanup On",
                     symbol: "sparkles",
                     section: .session,
                     action: { session.toggleDistill() }))
@@ -385,7 +385,7 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "navigate.search-transcripts",
-                title: "Search transcripts",
+                title: "Search Transcripts",
                 symbol: "magnifyingglass",
                 section: .navigate,
                 action: { [model] in model.focusTranscriptSearch() }))
@@ -395,7 +395,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.doctor",
-                    title: "Check setup",
+                    title: "Check Setup",
                     symbol: "stethoscope",
                     section: .tools,
                     action: { [model] in
@@ -407,7 +407,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.recover",
-                    title: "Recover audio",
+                    title: "Recover Audio",
                     symbol: "bandage",
                     section: .tools,
                     action: { [model] in model.runRecover() }))
@@ -415,7 +415,7 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "tools.open-transcripts",
-                title: "Open transcripts folder",
+                title: "Open Transcripts Folder",
                 symbol: "folder",
                 section: .tools,
                 action: { [model] in
@@ -437,7 +437,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "settings.\(tab.rawValue)",
-                    title: "\(tab.title) settings",
+                    title: "\(tab.title) Settings",
                     symbol: tab.symbol,
                     section: .tools,
                     action: { [model] in model.showSettings(tab) }))

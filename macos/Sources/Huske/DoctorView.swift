@@ -51,7 +51,7 @@ struct DoctorView: View {
             }
         } header: {
             SettingsSectionHeader(
-                title: "Check setup",
+                title: "Check Setup",
                 detail: "Audio devices, permissions, models and write paths.",
                 count: summary)
         }
@@ -127,6 +127,6 @@ struct CheckRow: View {
     /// plain words, but leave package names ("parakeet-mlx") as they are.
     static func displayName(_ name: String) -> String {
         guard !name.contains(where: { $0 == "-" || $0 == "_" || $0 == "." }) else { return name }
-        return StatusPill.sentenceCase(name)
+        return Sentence.capitalized(name)
     }
 }

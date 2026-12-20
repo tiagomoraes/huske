@@ -65,7 +65,7 @@ struct ModelPickerSheet: View {
                 set: { if !$0 { confirmTry = nil } }),
             presenting: confirmTry
         ) { item in
-            Button("Download and try") {
+            Button("Download and Try") {
                 store.tryModel(item.id, binary: model.binaryURL)
             }
             Button("Cancel", role: .cancel) {}
@@ -268,7 +268,7 @@ private struct ModelRow: View {
         if let compactID = item.compactID, let compact = store.catalog?.model(id: compactID) {
             guard !compact.inUse else { return nil }
             return AnyView(
-                Button("Use the 4-bit build") {
+                Button("Use the 4-bit Build") {
                     Task {
                         await store.use(compactID, binary: model.binaryURL, config: model.config)
                     }
@@ -279,7 +279,7 @@ private struct ModelRow: View {
                         + (compact.sizeMB.map { ", \(ModelWords.size(mb: $0)) to download." } ?? ".")))
         }
         return AnyView(
-            Button("Make a 4-bit copy") {
+            Button("Make a 4-bit Copy") {
                 store.makeCompact(item.id, binary: model.binaryURL, config: model.config)
             }
             .disabled(busy || store.compaction != nil)
@@ -529,7 +529,7 @@ private struct ConvertRow: View {
                     Button("Cancel") { store.cancelConversion() }
                 }
             } else {
-                Button("Convert and use") {
+                Button("Convert and Use") {
                     store.convertAndUse(binary: model.binaryURL, config: model.config)
                 }
             }

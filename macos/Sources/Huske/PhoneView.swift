@@ -306,7 +306,7 @@ struct PhoneReceivingGroup: View {
                 }
                 .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 .help("Copy what Huske knows about receiving from your iPhone, with its recent log")
-                Button("Show log") { phone.showLog() }
+                Button("Show Log") { phone.showLog() }
                     .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                     .help("Show the sync log in the Finder")
             }
@@ -353,9 +353,9 @@ struct LoginOfferRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                Button("Open at login") { phone.acceptOpenAtLogin() }
+                Button("Open at Login") { phone.acceptOpenAtLogin() }
                     .buttonStyle(SecondaryButtonStyle())
-                Button("No thanks") { phone.declineOpenAtLogin() }
+                Button("No Thanks") { phone.declineOpenAtLogin() }
                     .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
             }
             if let error = model.loginItemError {
@@ -774,7 +774,7 @@ struct PairPhoneSheet: View {
                 Text("This code expired.")
                     .font(.ui(13))
                     .foregroundStyle(Theme.ink2)
-                Button("Show a new code") { model.phoneSync.renewInvite() }
+                Button("Show a New Code") { model.phoneSync.renewInvite() }
                     .buttonStyle(LinkButtonStyle(fontSize: 13))
             }
         } else {

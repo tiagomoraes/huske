@@ -435,7 +435,7 @@ struct ConfigView: View {
                     Button("Change…") { store.pickerVisible = true }
                 }
             } else if store.loadError != nil {
-                Button("Try again") {
+                Button("Try Again") {
                     Task { await store.refresh(binary: model.binaryURL) }
                 }
             } else {

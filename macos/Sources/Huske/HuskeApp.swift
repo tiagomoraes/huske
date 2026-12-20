@@ -71,12 +71,15 @@ struct HuskeApp: App {
             }
         }
 
+        // A small glass window rather than a menu: the session's time, what
+        // is being recorded, the last line written down, and its controls.
         MenuBarExtra {
-            MenuBarContent()
+            MenuBarPopover()
                 .environment(model)
         } label: {
             menuBarLabel
         }
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()

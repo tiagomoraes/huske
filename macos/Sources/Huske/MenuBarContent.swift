@@ -2,112 +2,7 @@ import AppKit
 import HuskeKit
 import SwiftUI
 
-// MARK: - menu (the `.menu` style MenuBarExtra)
-
-/// Quick controls in the system menu bar: mirrors the Python helper's menu,
-/// plus a shortcut back into the app.
-struct MenuBarContent: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Group {
-            statusLine
-            if let phoneLine = MenuBarWords.phoneLine(model.phoneSync.activeRecordings) {
-                Text(phoneLine)
-            }
-            Divider()
-            agenda
-            if model.session.isBusy, let snap = model.session.snapshot {
-                Button(snap.paused ? "Resume recording" : "Pause recording") {
-                    model.session.pauseResume()
-                }
-                Button(snap.screenshotsEnabled ? "Turn screenshots off" : "Turn screenshots on") {
-                    model.session.toggleScreenshots()
-                }
-                Button(snap.distillEnabled ? "Turn transcript cleanup off" : "Turn transcript cleanup on") {
-                    model.session.toggleDistill()
-                }
-                Divider()
-                Button("Stop recording") {
-                    model.session.requestStop()
-                }
-                .disabled(snap.stopping)
-            } else {
-                Button("Start recording") {
-                    model.startRecording()
-                }
-                .disabled(model.binaryMissing)
-            }
-            Divider()
-            Button("Open transcripts folder") {
-                MenuBarWords.openTranscripts(model)
-            }
-            Button("Open Huske") {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "main")
-            }
-            Divider()
-            Button("Quit Huske") {
-                NSApp.terminate(nil)
-            }
-        }
-    }
-
-    // MARK: agenda (ADR 0016)
-
-    /// The meeting happening now (or next), then the rest of today. Hidden
-    /// until a calendar is connected.
-    @ViewBuilder
-    private var agenda: some View {
-        let calendar = model.calendar
-        if let next = calendar.nextMeeting {
-            Text(MenuBarWords.nextLine(next, now: calendar.now))
-            meetingActions(next)
-            ForEach(calendar.laterToday.prefix(6)) { meeting in
-                Menu(MenuBarWords.laterLine(meeting)) {
-                    meetingActions(meeting)
-                }
-            }
-            Divider()
-        } else if calendar.enabled, calendar.access.canRead {
-            Text("No more meetings today")
-            Divider()
-        }
-    }
-
-    @ViewBuilder
-    private func meetingActions(_ meeting: MeetingEvent) -> some View {
-        let recording = model.calendar.recordingState == .recording
-        if meeting.hasCallLink {
-            if recording {
-                Button("Join") { model.calendar.perform(.join, on: meeting) }
-            } else {
-                Button("Join and record") { model.calendar.perform(.joinAndRecord, on: meeting) }
-                Button("Join") { model.calendar.perform(.join, on: meeting) }
-            }
-        }
-        if !recording {
-            Button(model.calendar.recordingState == .paused ? "Resume recording" : "Record") {
-                model.calendar.perform(.record, on: meeting)
-            }
-            .disabled(model.binaryMissing)
-        }
-    }
-
-    @ViewBuilder
-    private var statusLine: some View {
-        if let snap = model.session.snapshot, model.session.isBusy {
-            Text(
-                "\(MenuBarWords.state(snap)) · chunk \(String(format: "%03d", snap.currentChunkSeq)) "
-                    + "· queue \(snap.queueDepth)")
-        } else {
-            Text("Not recording")
-        }
-    }
-}
-
-/// Words and small actions both menu bar faces share.
+/// Words and small actions for the menu bar popover.
 @MainActor
 enum MenuBarWords {
     static func state(_ snap: ControlSnapshot) -> String {
@@ -414,7 +309,7 @@ struct MenuBarPopover: View {
         HStack(spacing: 8) {
             if meeting.hasCallLink {
                 if state != .recording {
-                    Button("Join and record") {
+                    Button("Join and Record") {
                         model.calendar.perform(.joinAndRecord, on: meeting)
                         close()
                     }
@@ -472,12 +367,12 @@ struct MenuBarPopover: View {
         let state = model.calendar.recordingState
         if meeting.hasCallLink {
             if state != .recording {
-                Button("Join and record") { model.calendar.perform(.joinAndRecord, on: meeting) }
+                Button("Join and Record") { model.calendar.perform(.joinAndRecord, on: meeting) }
             }
             Button("Join") { model.calendar.perform(.join, on: meeting) }
         }
         if state != .recording {
-            Button(state == .paused ? "Resume recording" : "Record") {
+            Button(state == .paused ? "Resume Recording" : "Record") {
                 model.calendar.perform(.record, on: meeting)
             }
             .disabled(model.binaryMissing)

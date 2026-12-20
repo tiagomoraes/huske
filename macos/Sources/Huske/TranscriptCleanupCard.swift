@@ -298,7 +298,7 @@ struct TranscriptCleanupSections: View {
         let primary = !status.keyRequired || status.keyPresent
         return LabeledContent {
             if status.consent {
-                Button("Stop sending") { setConsent(false) }
+                Button("Stop Sending") { setConsent(false) }
                     .disabled(busy)
             } else if primary {
                 Button("Allow") { setConsent(true) }
@@ -359,7 +359,7 @@ struct TranscriptCleanupSections: View {
                 if cleanup.testing {
                     ProgressView().controlSize(.small)
                 }
-                Button("Try it") {
+                Button("Try It") {
                     Task { await cleanup.runTest(binary: model.binaryURL) }
                 }
                 .disabled(cleanup.testing || model.config.pendingWrites > 0 || status?.ready != true)

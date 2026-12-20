@@ -199,7 +199,7 @@ struct IdleView: View {
             .frame(maxWidth: .infinity)
             Spacer(minLength: 24)
             // A rare repair, so a quiet link rather than a second action.
-            Button("Recover audio left by a crash…") { model.runRecover() }
+            Button("Recover Audio Left by a Crash…") { model.runRecover() }
                 .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink3, hoverTint: Theme.ink2))
                 .help("Transcribe audio a previous session recorded but never finished")
                 .frame(maxWidth: .infinity)
@@ -291,7 +291,9 @@ struct LaunchingView: View {
 /// ("loading model…"); on screen they read as sentences.
 enum Sentence {
     static func capitalized(_ text: String) -> String {
-        guard let first = text.first else { return text }
+        guard let first = text.first, first.isLowercase else { return text }
+        // "iPhone", "iCloud": a lowercase first letter that is the name.
+        if text.hasPrefix("iP") || text.hasPrefix("iC") { return text }
         return first.uppercased() + text.dropFirst()
     }
 }

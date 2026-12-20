@@ -192,7 +192,7 @@ struct EngineSetupActions: View {
     }
 
     private var checkAgainButton: some View {
-        Button("Check again") {
+        Button("Check Again") {
             model.refreshBinary()
             Task { await model.bootstrap() }
         }
@@ -226,7 +226,7 @@ struct EngineRepairActions: View {
                                 ? AnyButtonStyle(SecondaryButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
                         .help("Drop the pinned path and use the newest engine Huske can find")
                 }
-                Button("Check again") {
+                Button("Check Again") {
                     model.refreshBinary()
                     Task { await model.bootstrap() }
                 }
@@ -312,7 +312,7 @@ struct EngineSwitchRow: View {
                     .textSelection(.enabled)
             }
             Spacer(minLength: 12)
-            Button("Use this engine") { model.useEngine(candidate) }
+            Button("Use This Engine") { model.useEngine(candidate) }
                 .buttonStyle(
                     prominent ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle()))
         }

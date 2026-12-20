@@ -309,7 +309,7 @@ struct TranscriptsView: View {
         Button {
             visibleLimit += Self.pageSize
         } label: {
-            Text("Show older")
+            Text("Show Older")
                 .font(.ui(12))
                 .foregroundStyle(Theme.ink3)
                 .frame(maxWidth: .infinity)
@@ -874,19 +874,6 @@ struct SegmentedStandIn: View {
         }
         .padding(3)
         .background(Capsule().fill(Theme.well))
-    }
-}
-
-/// Kept for screens that still use the older name; same as `IconButton`.
-struct IconAction: View {
-    let symbol: String
-    let help: String
-    var active = false
-    var tint: Color?
-    let action: () -> Void
-
-    var body: some View {
-        IconButton(symbol: symbol, help: help, active: active, action: action)
     }
 }
 

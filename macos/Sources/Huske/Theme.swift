@@ -117,92 +117,6 @@ private struct MotionModifier<V: Equatable>: ViewModifier {
 
 // MARK: - shared chrome
 
-/// A soft group on the canvas: a well, no border. Content groups are told
-/// apart by space and by the well itself, never by a box drawn around them.
-struct Card<Content: View>: View {
-    var padding: CGFloat = 16
-    /// Stretch to the row's height — for cards side by side in an HStack
-    /// that is `fixedSize(vertical:)`, so their bottoms line up.
-    var fillsHeight = false
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(
-                maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil,
-                alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                    .fill(Theme.well)
-            )
-    }
-}
-
-/// A group's title: sentence case, the interface face, one weight step up.
-struct SectionLabel: View {
-    let text: String
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.ui(13, .semibold))
-            .foregroundStyle(Theme.ink)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A state, in plain words beside one small glyph — never a pill. Live
-/// states (`pulsing`) get a filled dot that breathes; a resting state
-/// (faint colour) gets a hollow ring. Text is sentence case.
-struct StatusPill: View {
-    let text: String
-    let color: Color
-    var pulsing = false
-    /// Slightly smaller type for tight spots.
-    var compact = false
-
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var resting: Bool { color == Theme.ink3 || color == Theme.ink2 }
-
-    var body: some View {
-        HStack(spacing: compact ? 6 : 7) {
-            Group {
-                if resting {
-                    Circle().strokeBorder(Theme.ink3, lineWidth: 1.25)
-                } else {
-                    Circle().fill(color)
-                        .padding(1)
-                        .opacity(pulsing && !reduceMotion ? (pulse ? 1.0 : 0.35) : 1.0)
-                        .animation(
-                            pulsing && !reduceMotion
-                                ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
-                                : .default,
-                            value: pulse
-                        )
-                        .onAppear { pulse = true }
-                }
-            }
-            .frame(width: compact ? 7 : 8, height: compact ? 7 : 8)
-            Text(Self.sentenceCase(text))
-                .font(.ui(compact ? 12.5 : 13.5, .medium))
-                .foregroundStyle(resting ? Theme.ink2 : Theme.ink)
-                .monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// "recording" → "Recording"; leaves "Receiving 42%" and "iPhone" alone.
-    static func sentenceCase(_ text: String) -> String {
-        guard let first = text.first, first.isLowercase else { return text }
-        if text.hasPrefix("iP") { return text }
-        return first.uppercased() + text.dropFirst()
-    }
-}
-
 /// The state ring (shared with the iPhone app): a small circle that fills as
 /// a recording moves through the pipeline. Hairline = waiting, ink2 = held,
 /// ink arc = work happening now (proportional when known), check = done,
@@ -244,53 +158,6 @@ struct StateRing: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-}
-
-/// A pane's title, set in the content (the toolbar carries no title): large,
-/// calm, and the first thing read. In the Settings window the tab already
-/// names the page, so only the explanation and the actions remain.
-struct PaneHeader<Trailing: View>: View {
-    let title: String
-    var subtitle: String?
-    @ViewBuilder var trailing: Trailing
-    @Environment(\.settingsEmbedded) private var embedded
-
-    init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = trailing()
-    }
-
-    var body: some View {
-        HStack(alignment: embedded ? .center : .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                if !embedded {
-                    Text(title)
-                        .font(.ui(24, .semibold))
-                        .kerning(-0.35)
-                        .foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.ui(13))
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 12)
-            trailing
-        }
-        // Just under the toolbar in the main window; a little more air under
-        // the Settings window's tab bar.
-        .padding(.top, embedded ? 20 : 14)
-    }
-}
-
-extension PaneHeader where Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil) {
-        self.init(title, subtitle: subtitle) { EmptyView() }
     }
 }
 
@@ -461,21 +328,6 @@ extension ToggleStyle where Self == TrailingSwitchStyle {
     static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
 }
 
-/// A hairline between rows in a list card: inset to the text on the left
-/// and to the card's padding on the right, never touching the card's edge.
-struct RowDivider: View {
-    var leading: CGFloat = 16
-    var trailing: CGFloat = 16
-
-    var body: some View {
-        Rectangle()
-            .fill(Theme.hairline)
-            .frame(height: 1)
-            .padding(.leading, leading)
-            .padding(.trailing, trailing)
-    }
-}
-
 enum ControlSizeVariant {
     case regular, large, small
 
@@ -513,11 +365,6 @@ enum ControlSizeVariant {
 }
 
 extension View {
-    /// Tabular figures for timers and dB readouts.
-    func meterFigure(size: CGFloat = 12, weight: Font.Weight = .medium) -> some View {
-        font(.figures(size, weight))
-    }
-
     /// Pointing-hand cursor over clickable custom controls. Pass a binding to
     /// also receive hover — tracked by AppKit, so it stays correct while
     /// scrolling and is never blocked by overlays (unlike `.onHover`).

@@ -608,30 +608,6 @@ struct SettingsFootnote: View {
 
 // MARK: - kept for screens outside Settings
 
-/// A setting's name and its one plain line of explanation (Record and
-/// iPhone panes).
-struct SettingLabel: View {
-    let title: String
-    var subtitle: String?
-    var subtitleColor: Color = Theme.ink2
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-            if let subtitle, !subtitle.isEmpty {
-                // Subtitles are authored literals and may carry Markdown code spans.
-                Text(.init(subtitle))
-                    .font(.ui(11.5))
-                    .foregroundStyle(subtitleColor)
-                    .lineSpacing(1.5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 /// One plain explanatory line under a control.
 struct FieldNote: View {
     let text: String

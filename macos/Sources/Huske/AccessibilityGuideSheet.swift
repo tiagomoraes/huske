@@ -106,14 +106,14 @@ struct AccessibilityGuideSheet: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
             } else {
-                Button("Turn this off") {
+                Button("Turn This Off") {
                     model.config.set("call_names", to: .bool(false))
                     access.guideVisible = false
                 }
                 .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
                 .help("Stop naming who's talking. Settings › Recording › Calls turns it back on.")
                 Spacer()
-                Button("Not now") { access.guideVisible = false }
+                Button("Not Now") { access.guideVisible = false }
                     .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button("Open System Settings") { access.ask() }
