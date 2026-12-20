@@ -26,19 +26,18 @@ struct ConnectView: View {
                     subtitle:
                         "Keep a private copy of your transcripts on GitHub, where your AI tools can read them."
                 )
-                .padding(.top, 30)
 
                 Card {
                     VStack(alignment: .leading, spacing: 13) {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "lock.shield")
-                                .foregroundStyle(Theme.amber)
+                                .foregroundStyle(Theme.accent)
                             Text(
                                 "Only transcript Markdown is synced. Audio, screenshots, "
                                     + "logs, configuration, and credentials stay on this Mac."
                             )
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                         }
 
@@ -63,7 +62,7 @@ struct ConnectView: View {
                     Card {
                         Label {
                             Text(error)
-                                .font(.brandSans(12))
+                                .font(.ui(12))
                                 .textSelection(.enabled)
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -82,8 +81,8 @@ struct ConnectView: View {
                             )
                             .foregroundStyle(model.syncSucceeded == true ? Theme.ok : Theme.err)
                             Text(message)
-                                .font(.brandMono(11))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.code(11))
+                                .foregroundStyle(Theme.ink2)
                                 .textSelection(.enabled)
                         }
                     }
@@ -96,7 +95,7 @@ struct ConnectView: View {
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.bg)
+        .background(Theme.canvas)
         .task {
             guard !rendering else { return }
             if model.config.snapshot == nil, model.capabilities?.configCLI == true {
@@ -146,8 +145,8 @@ struct ConnectView: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Asking GitHub for a sign-in code…")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
             }
         case .waiting(let code):
             waitingForApproval(code)
@@ -170,8 +169,8 @@ struct ConnectView: View {
                         + "private repository you share with it. It can't see, create, or delete "
                         + "anything else."
             )
-            .font(.brandSans(12.5))
-            .foregroundStyle(Theme.fg)
+            .font(.ui(12.5))
+            .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 14) {
                 Button("Connect GitHub") {
@@ -190,13 +189,13 @@ struct ConnectView: View {
     private func waitingForApproval(_ code: GitHubDeviceCode) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Enter this code on GitHub, then approve Huske Sync.")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
             Text(code.userCode)
-                .font(.brandSans(26, .semibold))
+                .font(.ui(26, .semibold))
                 .monospacedDigit()
                 .tracking(2)
-                .foregroundStyle(Theme.fg)
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             HStack(spacing: 14) {
                 Button("Copy code and open GitHub") {
@@ -211,8 +210,8 @@ struct ConnectView: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Waiting for your approval on GitHub…")
-                    .font(.brandSans(11))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(11))
+                    .foregroundStyle(Theme.ink2)
             }
         }
     }
@@ -225,8 +224,8 @@ struct ConnectView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(Theme.ok)
                 Text("Connected to GitHub as @\(github.status?.login ?? "")")
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 Button("Disconnect") {
                     choosingRepository = false
@@ -241,12 +240,12 @@ struct ConnectView: View {
             {
                 HStack(spacing: 10) {
                     Text("Publishing to \(repository)")
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink)
                     if let url = URL(string: "https://github.com/\(repository)") {
                         Link("Open on GitHub", destination: url)
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.amber)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.accent)
                     }
                     Spacer()
                     Button("Change") {
@@ -267,8 +266,8 @@ struct ConnectView: View {
         let shared = github.shared
         VStack(alignment: .leading, spacing: 10) {
             Text("Choose where your transcripts go:")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
 
             step(
                 1, "Create a private repository for them.",
@@ -287,10 +286,10 @@ struct ConnectView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 10))
-                                .foregroundStyle(Theme.fgMuted)
+                                .foregroundStyle(Theme.ink2)
                             Text(repo.fullName)
-                                .font(.brandSans(12.5))
-                                .foregroundStyle(Theme.fg)
+                                .font(.ui(12.5))
+                                .foregroundStyle(Theme.ink)
                             Spacer()
                             Button("Publish here") {
                                 choosingRepository = false
@@ -307,8 +306,8 @@ struct ConnectView: View {
             if let shared {
                 ForEach(shared.publicOnes) { repo in
                     Text("\(repo.fullName) is public, so Huske won't publish there.")
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(11))
+                        .foregroundStyle(Theme.ink2)
                 }
                 if shared.sharesEverything, let settings = shared.installationSettingsUrl,
                     let url = URL(string: settings)
@@ -321,12 +320,12 @@ struct ConnectView: View {
                                 "Huske Sync can see all your repositories. It only needs the "
                                     + "one with your transcripts."
                             )
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fg)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             Link("Limit access on GitHub…", destination: url)
-                                .font(.brandSans(12))
-                                .foregroundStyle(Theme.amber)
+                                .font(.ui(12))
+                                .foregroundStyle(Theme.accent)
                         }
                     }
                 }
@@ -352,17 +351,17 @@ struct ConnectView: View {
     private func step(_ number: Int, _ text: String, link: String, url: URL?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(number).")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text)
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let url {
                     Link(link, destination: url)
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.amber)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.accent)
                 }
             }
         }
@@ -392,8 +391,8 @@ struct ConnectView: View {
                 "Uses this Mac's Git sign-in: an SSH key added to your GitHub "
                     + "account, or the HTTPS URL after `gh auth login`.")
         )
-        .font(.brandSans(11))
-        .foregroundStyle(Theme.fgMuted)
+        .font(.ui(11))
+        .foregroundStyle(Theme.ink2)
         .fixedSize(horizontal: false, vertical: true)
 
         LabeledRow("Branch", explicit: config.isExplicit("sync_branch")) {
@@ -406,8 +405,8 @@ struct ConnectView: View {
 
         HStack(spacing: 14) {
             Link("Create a private repository…", destination: Self.newRepositoryURL)
-                .font(.brandSans(12, .medium))
-                .foregroundStyle(Theme.amber)
+                .font(.ui(12, .medium))
+                .foregroundStyle(Theme.accent)
             if model.github.supported != false {
                 Button("Connect GitHub instead") {
                     manualRequested = false
@@ -457,8 +456,8 @@ struct ConnectView: View {
     private func notice(_ text: String, color: Color) -> some View {
         Label {
             Text(text)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
@@ -480,8 +479,8 @@ struct ConnectView: View {
                         + "this one, and turn off any setting that lets the vendor train "
                         + "on your content."
                 )
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 // `.init` picks the LocalizedStringKey overload so the
                 // Markdown code spans render as code, not as backticks.
@@ -492,8 +491,8 @@ struct ConnectView: View {
                             + "small SQLite index, and exposes `search`, `fetch`, `recap`, "
                             + "`overview`, and `sync_status`.")
                 )
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 Link(
                     "VPS deployment guide →",
@@ -502,8 +501,8 @@ struct ConnectView: View {
                             "https://github.com/tiagomoraes/huske/tree/develop/services/huske_mcp"
                     )!
                 )
-                .font(.brandSans(12, .medium))
-                .foregroundStyle(Theme.amber)
+                .font(.ui(12, .medium))
+                .foregroundStyle(Theme.accent)
             }
         }
     }
@@ -517,11 +516,11 @@ struct ConnectView: View {
     private func settingLabel(_ title: String, _ subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
             Text(subtitle)
-                .font(.brandSans(11))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(11))
+                .foregroundStyle(Theme.ink2)
         }
     }
 }

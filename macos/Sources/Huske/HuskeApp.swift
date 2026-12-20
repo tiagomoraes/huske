@@ -8,7 +8,6 @@ struct HuskeApp: App {
     @State private var model: AppModel
 
     init() {
-        BrandFonts.registerAll()
         if ScreenRenderer.runIfRequested() {
             exit(0)
         }
@@ -25,7 +24,6 @@ struct HuskeApp: App {
         Window("Huske", id: "main") {
             RootView()
                 .environment(model)
-                .tint(Theme.amber)
                 .frame(minWidth: 880, minHeight: 580)
                 .task {
                     delegate.model = model
@@ -34,7 +32,9 @@ struct HuskeApp: App {
                     await model.bootstrapFromWindow()
                 }
         }
-        .windowStyle(.hiddenTitleBar)
+        // A unified toolbar with no title: the sidebar names where you are,
+        // and the toolbar carries the one control that matters (Record).
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1080, height: 720)
         .commands {
             // Where macOS users look for it, right under About.
@@ -55,6 +55,15 @@ struct HuskeApp: App {
                     .disabled(!model.session.isBusy)
             }
             CommandGroup(after: .sidebar) {
+                ForEach(Pane.allCases) { pane in
+                    Button(pane.title) {
+                        model.pane = pane
+                        model.windowOpener?()
+                    }
+                    .keyboardShortcut(pane.shortcut, modifiers: [.command])
+                    .disabled(model.binaryMissing)
+                }
+                Divider()
                 Button("Command Palette…") { model.paletteVisible.toggle() }
                     .keyboardShortcut("k", modifiers: [.command])
                     .disabled(model.binaryMissing)
@@ -70,9 +79,8 @@ struct HuskeApp: App {
         }
 
         Settings {
-            AppSettingsView()
+            SettingsView()
                 .environment(model)
-                .tint(Theme.amber)
         }
     }
 

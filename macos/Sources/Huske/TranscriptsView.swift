@@ -22,12 +22,12 @@ struct TranscriptsView: View {
             listPane
                 .frame(width: 302)
             Rectangle()
-                .fill(Theme.divider)
+                .fill(Theme.hairline)
                 .frame(width: 1)
             detailPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Theme.bg)
+        .background(Theme.canvas)
         .onAppear {
             model.transcripts.refreshIfStale()
             autoSelectIfNeeded()
@@ -71,8 +71,8 @@ struct TranscriptsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 Text("Transcripts")
-                    .font(.brandSans(17, .semibold))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(17, .semibold))
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 IconAction(symbol: "arrow.clockwise", help: "Rescan the transcripts folder") {
                     model.transcripts.refresh()
@@ -108,26 +108,26 @@ struct TranscriptsView: View {
                     showDay: false)
             }
         }
-        .background(Theme.bgSubtle.opacity(0.35))
+        .background(Theme.well.opacity(0.35))
     }
 
     private var searchField: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11))
-                .foregroundStyle(searchFocused ? Theme.amber : Theme.fgMuted)
+                .foregroundStyle(searchFocused ? Theme.accent : Theme.ink2)
             if screenRendering {
                 // ImageRenderer draws AppKit text fields as placeholders;
                 // stand in with the prompt for offscreen renders.
                 Text("Search transcripts  ⌘F")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-            TextField("", text: $query, prompt: Text("Search transcripts  ⌘F").font(.brandSans(12)).foregroundStyle(Theme.fgFaint))
+            TextField("", text: $query, prompt: Text("Search transcripts  ⌘F").font(.ui(12)).foregroundStyle(Theme.ink3))
                 .textFieldStyle(.plain)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .focused($searchFocused)
                 .onChange(of: query) { _, newValue in
                     scheduleSearch(newValue)
@@ -145,7 +145,7 @@ struct TranscriptsView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(Theme.fgFaint)
+                        .foregroundStyle(Theme.ink3)
                 }
                 .buttonStyle(.plain)
                 .pointingCursor()
@@ -156,12 +156,12 @@ struct TranscriptsView: View {
         .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.65))
+                .fill(Theme.field)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
                 .strokeBorder(
-                    searchFocused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                    searchFocused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
         .animation(Theme.easeFast, value: searchFocused)
     }
@@ -191,8 +191,8 @@ struct TranscriptsView: View {
                 LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
                     ForEach(Self.window(sections, limit: visibleLimit), id: \.0) { title, entries in
                         Text(title)
-                            .font(.brandSans(12.5, .medium))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12.5, .medium))
+                            .foregroundStyle(Theme.ink2)
                             .padding(.horizontal, 16)
                             .padding(.top, 14)
                             .padding(.bottom, 5)
@@ -265,11 +265,11 @@ struct TranscriptsView: View {
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 Text("\(hidden) older chunk\(hidden == 1 ? "" : "s")")
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.ui(11.5))
+                    .foregroundStyle(Theme.ink3)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Theme.fgFaint)
+                    .foregroundStyle(Theme.ink3)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 12)
@@ -293,13 +293,13 @@ struct TranscriptsView: View {
             Spacer()
             Image(systemName: "text.document")
                 .font(.system(size: 26))
-                .foregroundStyle(Theme.fgFaint)
+                .foregroundStyle(Theme.ink3)
             Text("No transcripts yet")
-                .font(.brandSans(13, .semibold))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(13, .semibold))
+                .foregroundStyle(Theme.ink)
             Text("Finished chunks land here as Markdown,\norganized by day.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
             Spacer()
@@ -312,16 +312,16 @@ struct TranscriptsView: View {
             Spacer()
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 20))
-                .foregroundStyle(Theme.fgFaint)
+                .foregroundStyle(Theme.ink3)
             Text("No matches for “\(query.trimmingCharacters(in: .whitespaces))”")
-                .font(.brandSans(12.5, .semibold))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5, .semibold))
+                .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
             Text("Search is plain text across every transcript.")
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(11.5))
+                .foregroundStyle(Theme.ink2)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -339,10 +339,10 @@ struct TranscriptsView: View {
                 Spacer()
                 Image(systemName: "text.line.first.and.arrowtriangle.forward")
                     .font(.system(size: 22))
-                    .foregroundStyle(Theme.fgFaint)
+                    .foregroundStyle(Theme.ink3)
                 Text("Select a transcript")
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink3)
                 Spacer()
             }
             .frame(maxWidth: .infinity)
@@ -406,18 +406,18 @@ struct TranscriptRowView: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(String(entry.timeString.prefix(5)))
-                    .font(.brandMono(11.5, selected ? .medium : .regular))
-                    .foregroundStyle(selected ? Theme.amber : Theme.fgFaint)
+                    .font(.figures(11.5, selected ? .medium : .regular))
+                    .foregroundStyle(selected ? Theme.ink : Theme.ink3)
                 VStack(alignment: .leading, spacing: 2) {
                     // What was said is the title; the plumbing (chunk, session)
                     // stays in the file name and the context menu.
                     Text(glance?.excerpt ?? "Part \(entry.chunkSeq)")
-                        .font(.brandSerif(13.5))
-                        .foregroundStyle(glance?.excerpt == nil ? Theme.fgMuted : Theme.fg)
+                        .font(.reading(13.5))
+                        .foregroundStyle(glance?.excerpt == nil ? Theme.ink2 : Theme.ink)
                         .lineLimit(2)
                     Text(subtitle)
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgFaint)
+                        .font(.ui(11))
+                        .foregroundStyle(Theme.ink3)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -428,8 +428,8 @@ struct TranscriptRowView: View {
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
                     .fill(
                         selected
-                            ? Theme.amber.opacity(0.14)
-                            : (hovering ? Theme.divider.opacity(0.6) : Color.clear))
+                            ? Theme.selection
+                            : (hovering ? Theme.selection.opacity(0.55) : Color.clear))
             )
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
         }
@@ -499,7 +499,7 @@ struct TranscriptDetailView: View {
                 VStack {
                     Spacer()
                     Text("Could not read this transcript")
-                        .font(.brandSans(13))
+                        .font(.ui(13))
                         .foregroundStyle(Theme.err)
                     Spacer()
                 }
@@ -536,12 +536,12 @@ struct TranscriptDetailView: View {
         let document = displayingOriginal ? (original ?? cleaned) : cleaned
         return VStack(alignment: .leading, spacing: 0) {
             detailHeader(cleaned, shown: document)
-            Rectangle().fill(Theme.divider).frame(height: 1)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
             if showRaw {
                 ScrollView {
                     Text(document.rawBody)
-                        .font(.brandMono(12))
-                        .foregroundStyle(Theme.fg)
+                        .font(.code(12))
+                        .foregroundStyle(Theme.ink)
                         .lineSpacing(3)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -551,8 +551,8 @@ struct TranscriptDetailView: View {
                 VStack {
                     Spacer()
                     Text("(no speech detected in this chunk)")
-                        .font(.brandSans(13))
-                        .foregroundStyle(Theme.fgFaint)
+                        .font(.ui(13))
+                        .foregroundStyle(Theme.ink3)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -584,9 +584,9 @@ struct TranscriptDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(document.heading ?? entry.filename)
-                    .font(.brandSans(17, .semibold))
+                    .font(.ui(17, .semibold))
                     .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
+                    .foregroundStyle(Theme.ink)
                 Spacer()
                 HStack(spacing: 2) {
                     IconAction(
@@ -642,15 +642,15 @@ struct TranscriptDetailView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "calendar")
                 .font(.system(size: 11))
-                .foregroundStyle(Theme.fgFaint)
+                .foregroundStyle(Theme.ink3)
             Text(title)
-                .font(.brandSerif(14))
-                .foregroundStyle(Theme.fg)
+                .font(.reading(14))
+                .foregroundStyle(Theme.ink)
                 .lineLimit(1)
             if !attendees.isEmpty {
                 Text("with " + Self.attendeeList(attendees))
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -677,13 +677,13 @@ struct TranscriptDetailView: View {
                     ? "Showing the original, before cleanup"
                     : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: postprocessedBy))"
             )
-            .font(.brandSans(12))
-            .foregroundStyle(Theme.fgMuted)
+            .font(.ui(12))
+            .foregroundStyle(Theme.ink2)
             if original != nil {
                 Button(displayingOriginal ? "Show cleaned up" : "Show original") {
                     showOriginal = !displayingOriginal
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 .help(
                     displayingOriginal
                         ? "Back to the cleaned-up transcript"
@@ -724,14 +724,14 @@ struct IconAction: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint ?? (active ? Theme.amber : Theme.fgMuted))
+                .foregroundStyle(tint ?? (active ? Theme.ink : Theme.ink2))
                 .frame(width: 27, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                         .fill(
                             active
-                                ? Theme.amber.opacity(0.13)
-                                : (hovering ? Theme.divider.opacity(0.7) : Color.clear))
+                                ? Theme.selection
+                                : (hovering ? Theme.selection.opacity(0.55) : Color.clear))
                 )
                 .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM))
         }
@@ -751,14 +751,14 @@ struct MetaChip: View {
             Image(systemName: symbol)
                 .font(.system(size: 8.5))
             Text(text)
-                .font(.brandMono(10.5))
+                .font(.figures(11))
         }
-        .foregroundStyle(Theme.fgMuted)
+        .foregroundStyle(Theme.ink2)
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.65))
+                .fill(Theme.field)
         )
     }
 }
@@ -770,14 +770,14 @@ struct RunRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(run.time)
-                    .font(.brandMono(11))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.figures(11.5))
+                    .foregroundStyle(Theme.ink3)
                 sourceBadge
             }
             .frame(width: 74, alignment: .trailing)
             Text(run.text)
-                .font(.brandSerif(15))
-                .foregroundStyle(run.source == .micEcho ? Theme.fgMuted : Theme.fg)
+                .font(.reading(15))
+                .foregroundStyle(run.source == .micEcho ? Theme.ink2 : Theme.ink)
                 .lineSpacing(5)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -788,7 +788,7 @@ struct RunRow: View {
     /// name the call app showed, or "remote" for other system audio. No chip.
     private var sourceBadge: some View {
         Text(label)
-            .font(.brandSans(11, .medium))
+            .font(.ui(11, .medium))
             .foregroundStyle(color)
             .lineLimit(2)
             .multilineTextAlignment(.trailing)
@@ -808,10 +808,10 @@ struct RunRow: View {
 
     private var color: Color {
         switch run.source {
-        case .mic: return Theme.fgMuted
+        case .mic: return Theme.ink2
         case .system: return Theme.info
-        case .micEcho: return Theme.fgFaint
-        case .unknown: return Theme.fgFaint
+        case .micEcho: return Theme.ink3
+        case .unknown: return Theme.ink3
         }
     }
 }

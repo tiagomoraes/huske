@@ -34,15 +34,15 @@ struct ModelPickerSheet: View {
                             Button("Try again") {
                                 Task { await store.refresh(binary: model.binaryURL) }
                             }
-                            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                         }
                         .padding(.vertical, 18)
                     } else {
                         HStack(spacing: 8) {
                             StateRing(kind: .progress(nil), size: 10)
                             Text("Asking the engine for its models…")
-                                .font(.brandSans(12.5))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.ui(12.5))
+                                .foregroundStyle(Theme.ink2)
                         }
                         .padding(.vertical, 18)
                     }
@@ -68,7 +68,7 @@ struct ModelPickerSheet: View {
             .padding(.vertical, 14)
         }
         .frame(width: 680)
-        .background(Theme.bg)
+        .background(Theme.canvas)
         .task {
             guard !rendering else { return }
             await store.refresh(binary: model.binaryURL)
@@ -99,27 +99,27 @@ struct ModelPickerSheet: View {
     }
 
     private var hairline: some View {
-        Rectangle().fill(Theme.divider).frame(height: 1)
+        Rectangle().fill(Theme.hairline).frame(height: 1)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Transcription model")
-                .font(.brandSans(20, .semibold))
+                .font(.ui(20, .semibold))
                 .kerning(-0.2)
-                .foregroundStyle(Theme.fg)
+                .foregroundStyle(Theme.ink)
             Text(subtitle)
-                .font(.brandSans(13))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             if model.session.isBusy {
                 HStack(spacing: 7) {
                     Circle()
-                        .fill(Theme.recordRed)
+                        .fill(Theme.signal)
                         .frame(width: 6, height: 6)
                     Text("The current recording keeps its model; the next one uses your choice.")
-                        .font(.brandSans(12.5))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 5)
             }
@@ -156,8 +156,8 @@ private struct ModelRow: View {
                     .opacity(dim ? Self.dimmed : 1)
                 if let notCovered {
                     Text(notCovered)
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink)
                 }
                 description(names: names)
                     .opacity(dim ? Self.dimmed : 1)
@@ -178,13 +178,13 @@ private struct ModelRow: View {
 
     private var title: Text {
         let name = Text(item.name)
-            .font(.brandSans(13.5, .medium))
-            .foregroundColor(Theme.fg)
+            .font(.ui(13.5, .medium))
+            .foregroundColor(Theme.ink)
         guard item.recommended else { return name }
         return name
             + Text("  ·  Recommended")
-                .font(.brandSans(12.5))
-                .foregroundColor(Theme.fgMuted)
+                .font(.ui(12.5))
+                .foregroundColor(Theme.ink2)
     }
 
     @ViewBuilder
@@ -192,20 +192,20 @@ private struct ModelRow: View {
         VStack(alignment: .leading, spacing: 4) {
             if !item.summary.isEmpty {
                 Text(item.summary)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !item.inCatalog {
                 Text(item.repo)
-                    .font(.brandMono(11.5))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.code(11.5))
+                    .foregroundStyle(Theme.ink2)
                     .textSelection(.enabled)
             }
             if let note = ModelWords.rowNote(item, names: names) {
                 Text(note)
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -215,21 +215,21 @@ private struct ModelRow: View {
                     .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
                     .joined(separator: " · ")
             )
-            .font(.brandSans(11.5))
-            .foregroundStyle(Theme.fgMuted)
+            .font(.ui(11.5))
+            .foregroundStyle(Theme.ink2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 1)
             if let measured = item.measured {
                 Text("Measured: \(measured)")
-                    .font(.brandSans(11))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(11))
+                    .foregroundStyle(Theme.ink2)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !item.runtimeAvailable {
                 Text("This engine can't run \(item.familyLabel) models; updating it adds them.")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
             }
         }
     }
@@ -243,10 +243,10 @@ private struct ModelRow: View {
             HStack(spacing: 8) {
                 StateRing(kind: .progress(nil), size: 10)
                 Text(item.downloaded ? "Transcribing a short sample…" : "Downloading, then transcribing a sample…")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
                 Button("Stop") { store.cancelTry() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
             }
             .padding(.top, 6)
         } else {
@@ -272,7 +272,7 @@ private struct ModelRow: View {
                     confirmTry = item
                 }
             }
-            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
             .disabled(store.trying != nil)
             .help("Transcribes a short made-up sample in your language — nothing you recorded.")
         }
@@ -290,20 +290,20 @@ private struct ModelRow: View {
                 StateRing(kind: .progress(downloading ? job.download.fraction : nil), size: 10)
                 if downloading, let fraction = job.download.fraction {
                     Text("Downloading the original")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                     Text("\(Int((fraction * 100).rounded(.down)))%")
-                        .font(.brandSans(12))
+                        .font(.ui(12))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.fg)
+                        .foregroundStyle(Theme.ink)
                 } else {
                     Text(item.downloaded || job.stage == "quantize"
                          ? "Writing the 4-bit copy…" : "Downloading the original…")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 }
                 Button("Stop") { store.cancelCompact() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
             }
             .padding(.top, 6)
         } else if let error = store.compactErrors[item.id] {
@@ -327,7 +327,7 @@ private struct ModelRow: View {
                             await store.use(compactID, binary: model.binaryURL, config: model.config)
                         }
                     }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                     .disabled(busy)
                     .help(
                         "Switch to \(compact.name): about a third of the memory"
@@ -337,7 +337,7 @@ private struct ModelRow: View {
                 Button("Make a 4-bit copy") {
                     store.makeCompact(item.id, binary: model.binaryURL, config: model.config)
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 .disabled(busy || store.compaction != nil)
                 .help(
                     (item.downloaded ? "Writes" : "Downloads the original, then writes")
@@ -356,7 +356,7 @@ private struct ModelRow: View {
         let store = model.models
         if let error = store.useErrors[item.id] {
             Text(verbatim: CleanupWords.sentence(error))
-                .font(.brandSans(12))
+                .font(.ui(12))
                 .foregroundStyle(Theme.err)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -375,18 +375,18 @@ private struct ModelRow: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.fgMuted)
+                        .foregroundStyle(Theme.ink2)
                     Text("In use")
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink)
                 }
                 .padding(.vertical, 4)
             } else if store.choosing == item.id {
                 HStack(spacing: 6) {
                     StateRing(kind: .progress(nil), size: 10)
                     Text("Choosing…")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 }
                 .padding(.vertical, 4)
             } else {
@@ -406,23 +406,23 @@ private struct ModelRow: View {
                     StateRing(kind: .progress(download.fraction), size: 11)
                     if let fraction = download.fraction {
                         Text("\(Int((fraction * 100).rounded(.down)))%")
-                            .font(.brandSans(12))
+                            .font(.ui(12))
                             .monospacedDigit()
-                            .foregroundStyle(Theme.fg)
+                            .foregroundStyle(Theme.ink)
                     } else {
                         Text("Downloading")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                     }
                     Button("Cancel") { store.cancelDownload(item.id) }
-                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.ink2, hoverTint: Theme.ink))
                         .help("Stop downloading; the next try picks up where it stopped.")
                 }
             } else if !item.downloaded, item.runtimeAvailable, store.trying != item.id {
                 Button(item.sizeMB.map { "Download (\(ModelWords.size(mb: $0)))" } ?? "Download") {
                     store.download(item.id, binary: model.binaryURL)
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 .help("Fetch it now instead of on first use.")
             }
             tryButton
@@ -443,8 +443,8 @@ private struct TrySampleView: View {
             speed
             if !result.text.isEmpty {
                 Text(ModelWords.excerpt(result.text))
-                    .font(.brandSerif(13))
-                    .foregroundStyle(Theme.fg)
+                    .font(.reading(13))
+                    .foregroundStyle(Theme.ink)
                     .lineSpacing(3)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -454,9 +454,9 @@ private struct TrySampleView: View {
 
     private var speed: Text {
         ModelWords.tryPieces(result).reduce(Text("")) { line, piece in
-            line + Text(piece.text).font(.brandSans(11.5, piece.number ? .medium : .regular))
+            line + Text(piece.text).font(.ui(11.5, piece.number ? .medium : .regular))
         }
-        .foregroundColor(Theme.fgMuted)
+        .foregroundColor(Theme.ink2)
     }
 }
 
@@ -470,11 +470,11 @@ private struct AnotherModelSection: View {
         let draft = store.customDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 7) {
             Text("Another model")
-                .font(.brandSans(13.5, .medium))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(13.5, .medium))
+                .foregroundStyle(Theme.ink)
             Text("A Hugging Face repo (owner/name) or its link, or a folder on this Mac.")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
             HStack(spacing: 8) {
                 ModelRepoField(
                     text: Binding(get: { store.customDraft }, set: { store.customDraft = $0 }),
@@ -494,15 +494,15 @@ private struct AnotherModelSection: View {
                 ConvertRow()
             } else if let error = store.customError {
                 Text(verbatim: error)
-                    .font(.brandSans(12))
+                    .font(.ui(12))
                     .foregroundStyle(Theme.err)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 460, alignment: .leading)
             }
             Text(familiesLine)
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(11.5))
+                .foregroundStyle(Theme.ink2)
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -537,21 +537,21 @@ private struct ConvertRow: View {
         let store = model.models
         VStack(alignment: .leading, spacing: 6) {
             Text("This is a Whisper fine-tune in a format Huske converts once: it downloads the original and keeps a copy for this Mac.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 460, alignment: .leading)
             HStack(spacing: 8) {
                 if let progress = store.conversion {
                     StateRing(kind: .progress(progress.fraction), size: 10)
                     Text(progress.fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "Starting")
-                        .font(.brandSans(12))
+                        .font(.ui(12))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.fg)
+                        .foregroundStyle(Theme.ink)
                     Button("Cancel") { store.cancelConversion() }
                         .buttonStyle(.plain)
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 } else {
                     Button("Convert and use") {
                         store.convertAndUse(binary: model.binaryURL, config: model.config)
@@ -561,7 +561,7 @@ private struct ConvertRow: View {
             }
             if let error = store.conversionError {
                 Text(verbatim: error)
-                    .font(.brandSans(12))
+                    .font(.ui(12))
                     .foregroundStyle(Theme.err)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -586,18 +586,18 @@ private struct ModelRepoField: View {
         Group {
             if rendering {
                 Text(text.isEmpty ? prompt : text)
-                    .font(.brandMono(11.5))
-                    .foregroundStyle(text.isEmpty ? Theme.fgFaint : Theme.fg)
+                    .font(.code(11.5))
+                    .foregroundStyle(text.isEmpty ? Theme.ink3 : Theme.ink)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField(
                     "", text: $text,
-                    prompt: Text(prompt).font(.brandMono(11.5)).foregroundStyle(Theme.fgFaint)
+                    prompt: Text(prompt).font(.code(11.5)).foregroundStyle(Theme.ink3)
                 )
                 .textFieldStyle(.plain)
-                .font(.brandMono(11.5))
-                .foregroundStyle(Theme.fg)
+                .font(.code(11.5))
+                .foregroundStyle(Theme.ink)
                 .focused($focused)
                 .onSubmit(onSubmit)
             }
@@ -606,11 +606,11 @@ private struct ModelRepoField: View {
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.5))
+                .fill(Theme.field)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
         .animation(Theme.easeFast, value: focused)
     }

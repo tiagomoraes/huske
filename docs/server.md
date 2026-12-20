@@ -32,7 +32,7 @@ store a GitHub token.
 
 ## 2. Configure Huske.app
 
-Open **Cloud sync**, paste the repository URL, leave the branch as `main`, and
+Open **Settings → Sync**, paste the repository URL, leave the branch as `main`, and
 press **Sync now**. Once the initial push works, enable automatic sync.
 
 Terminal equivalent:
@@ -44,7 +44,7 @@ huske config set sync_enabled true
 huske sync
 ```
 
-Or, without SSH, use the Huske Sync GitHub App: **Cloud sync → Connect GitHub**
+Or, without SSH, use the Huske Sync GitHub App: **Settings → Sync → Connect GitHub**
 in Huske.app, or `huske sync login` then `huske sync use you/huske-transcripts`.
 The VPS still reads the repository with its own read-only deploy key.
 

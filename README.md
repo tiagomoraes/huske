@@ -79,7 +79,7 @@ it about your day.
   auto-recovers orphaned audio.
 - **Native macOS app** — huske's face: live level meters, start/stop/pause,
   a ⌘K command palette, mid-session toggles, a transcript browser with search,
-  a Doctor pane, an engine-validated settings editor, and open-at-login +
+  a setup check, an engine-validated Settings window, and open-at-login +
   record-on-open switches, plus a menu bar extra. It also attaches to sessions
   started from the terminal or at login. Built from source in `macos/`; see
   [docs/macos-app.md](docs/macos-app.md).
@@ -197,7 +197,7 @@ See [quickstart.md](specs/001-huske-recorder/quickstart.md) for the full setup.
 
 ### Run on login (macOS)
 
-The easiest way is in **Huske.app → Configuration → This app**: switch on
+The easiest way is in **Huske.app → Settings → General**: switch on
 *Open Huske at login* and *Start recording when Huske opens* — your Mac
 records from the moment you sign in, with the app as the UI.
 

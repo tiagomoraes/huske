@@ -1,22 +1,27 @@
 import HuskeKit
 import SwiftUI
 
+/// The Engine tab: which engine Huske drives, and a check of everything it
+/// needs (audio devices, permissions, models, write paths).
 struct DoctorView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         PaneScroll {
             VStack(alignment: .leading, spacing: 14) {
+                EngineInUseCard()
+                    .padding(.top, 20)
+
                 PaneHeader(
-                    "Doctor",
-                    subtitle: "Validates audio devices, permissions, models, and write paths."
+                    "Check setup",
+                    subtitle: "Check that audio devices, permissions, models and write paths all work."
                 ) {
                     if model.doctorRunning {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Listening to the mic for a second…")
-                                .font(.brandSans(11.5))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.ui(11.5))
+                                .foregroundStyle(Theme.ink2)
                         }
                     } else {
                         Button {
@@ -29,12 +34,11 @@ struct DoctorView: View {
                         .keyboardShortcut(.defaultAction)
                     }
                 }
-                .padding(.top, 30)
 
                 if let error = model.doctorError {
                     Card {
                         Label {
-                            Text(error).font(.brandSans(12.5))
+                            Text(error).font(.ui(12.5))
                         } icon: {
                             Image(systemName: "xmark.octagon.fill")
                         }
@@ -53,7 +57,7 @@ struct DoctorView: View {
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.bg)
+        .background(Theme.canvas)
     }
 
     private var emptyState: some View {
@@ -61,14 +65,14 @@ struct DoctorView: View {
             HStack(spacing: 12) {
                 Image(systemName: "stethoscope")
                     .font(.system(size: 20))
-                    .foregroundStyle(Theme.fgFaint)
+                    .foregroundStyle(Theme.ink3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("No results yet")
-                        .font(.brandSans(13, .semibold))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(13, .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text("Run the checks after installing, changing audio devices, or granting permissions.")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 }
             }
         }
@@ -110,14 +114,14 @@ struct DoctorView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "mic")
                             .font(.system(size: 10))
-                            .foregroundStyle(Theme.fgMuted)
+                            .foregroundStyle(Theme.ink2)
                         Text(device.name)
-                            .font(.brandSans(12.5))
-                            .foregroundStyle(Theme.fg)
+                            .font(.ui(12.5))
+                            .foregroundStyle(Theme.ink)
                         Spacer()
                         Text(Self.deviceFormat(channels: device.channels, sampleRate: device.sampleRate))
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                     }
                 }
             }
@@ -155,16 +159,16 @@ struct CheckRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(Self.displayName(check.name))
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink)
                     Text(check.detail)
-                        .font(.brandSans(12.5))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink2)
                         .textSelection(.enabled)
                 }
                 if !check.ok, let hint = check.hint {
                     Text(hint)
-                        .font(.brandSans(12))
+                        .font(.ui(12))
                         .foregroundStyle(Theme.warn)
                         .textSelection(.enabled)
                 }

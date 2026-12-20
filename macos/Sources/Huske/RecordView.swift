@@ -31,7 +31,7 @@ struct RecordView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.bg)
+        .background(Theme.canvas)
     }
 }
 
@@ -80,7 +80,7 @@ struct EngineUnusableView: View {
     private var detail: Text {
         let path = model.engineFailurePath ?? "?"
         let reason = model.engineFailureReason ?? "It would not start."
-        return Text(path).font(.brandMono(12)) + Text("\n\(reason)")
+        return Text(path).font(.code(12)) + Text("\n\(reason)")
     }
 
     private var footnote: String {
@@ -112,11 +112,11 @@ struct EngineProblemLayout<Actions: View>: View {
             LogoMark(size: 60)
             VStack(spacing: 10) {
                 Text(title)
-                    .font(.brandSans(22, .semibold))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(22, .semibold))
+                    .foregroundStyle(Theme.ink)
                 detail
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink2)
                     .lineSpacing(3)
                     .multilineTextAlignment(.center)
                     .textSelection(.enabled)
@@ -125,8 +125,8 @@ struct EngineProblemLayout<Actions: View>: View {
             actions
             Spacer()
             Text(footnote)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 520)
                 .padding(.bottom, 24)
@@ -146,13 +146,13 @@ struct IdleView: View {
             LogoMark(size: 64)
                 .padding(.bottom, 26)
             Text("Ready to record")
-                .font(.brandSans(24, .semibold))
+                .font(.ui(24, .semibold))
                 .kerning(-0.3)
-                .foregroundStyle(Theme.fg)
+                .foregroundStyle(Theme.ink)
                 .padding(.bottom, 8)
             Text("Microphone and system audio, transcribed on this Mac as you go.")
-                .font(.brandSans(13))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink2)
                 .padding(.bottom, 30)
 
             Button {
@@ -160,7 +160,7 @@ struct IdleView: View {
             } label: {
                 HStack(spacing: 9) {
                     Circle()
-                        .fill(Theme.fgOnRed)
+                        .fill(Theme.onSignal)
                         .frame(width: 9, height: 9)
                     Text("Start recording")
                 }
@@ -171,20 +171,20 @@ struct IdleView: View {
 
             if let version = model.binaryVersion {
                 Text("huske \(version) · \(model.binaryURL?.path ?? "")")
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.code(10.5))
+                    .foregroundStyle(Theme.ink3)
                     .padding(.bottom, 10)
             }
             // A rare repair, not a second call to action beside Start.
             Button("Recover orphaned audio from a previous crash…") {
                 model.runRecover()
             }
-            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
 
             Spacer()
             Text("The first chunk takes ~30 s while the speech model warms up.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
                 .padding(.bottom, 22)
         }
         .padding(32)
@@ -204,17 +204,17 @@ struct LaunchingView: View {
                 .controlSize(.large)
                 .padding(.bottom, 6)
             Text("Starting session")
-                .font(.brandSans(20, .semibold))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(20, .semibold))
+                .foregroundStyle(Theme.ink)
             Text(status)
-                .font(.brandMono(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.code(12))
+                .foregroundStyle(Theme.ink2)
                 .lineLimit(2)
                 .frame(maxWidth: 520)
                 .multilineTextAlignment(.center)
             Text("Loading the speech model onto the GPU — usually ~30 seconds.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
             Button("Cancel") { model.session.cancelLaunch() }
                 .buttonStyle(SecondaryButtonStyle())
                 .padding(.top, 10)
@@ -237,11 +237,11 @@ struct FailedView: View {
                 .font(.system(size: 30))
                 .foregroundStyle(Theme.err)
             Text("The session ended unexpectedly")
-                .font(.brandSans(20, .semibold))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(20, .semibold))
+                .foregroundStyle(Theme.ink)
             Text(message)
-                .font(.brandMono(11.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.code(11.5))
+                .foregroundStyle(Theme.ink2)
                 .frame(maxWidth: 560)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
@@ -249,9 +249,9 @@ struct FailedView: View {
             HStack(spacing: 10) {
                 Button("Dismiss") { model.session.dismissFailure() }
                     .buttonStyle(SecondaryButtonStyle())
-                Button("Run Doctor") {
+                Button("Check Setup") {
                     model.session.dismissFailure()
-                    model.pane = .doctor
+                    model.showSettings(.engine)
                     model.runDoctor()
                 }
                 .buttonStyle(SecondaryButtonStyle())
@@ -277,9 +277,15 @@ struct ActiveSessionView: View {
     let attached: Bool
 
     var body: some View {
+        PaneScroll {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-                .padding(.top, 30)
+                .padding(.top, 20)
             if !snapshot.warnings.isEmpty {
                 WarningBanner(warnings: snapshot.warnings)
             }
@@ -306,14 +312,14 @@ struct ActiveSessionView: View {
             } else if snapshot.paused {
                 StatusPill(text: "paused", color: Theme.warn)
             } else if snapshot.recording {
-                StatusPill(text: "recording", color: Theme.recordRed, pulsing: true)
+                StatusPill(text: "recording", color: Theme.signal, pulsing: true)
             } else {
-                StatusPill(text: "idle", color: Theme.fgFaint)
+                StatusPill(text: "idle", color: Theme.ink3)
             }
 
             if attached {
-                Text("attached · started outside the app")
-                    .font(.brandMono(10.5))
+                Text("Attached, started outside the app")
+                    .font(.ui(11.5, .medium))
                     .foregroundStyle(Theme.info)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -356,8 +362,8 @@ struct SessionClock: View {
     let startedAt: Date?
     let endedAt: Date?
     /// Overridable so the compact transport in the sidebar can share this.
-    var font: Font = .brandMono(13, .medium)
-    var tint: Color = Theme.fgMuted
+    var font: Font = .figures(13, .medium)
+    var tint: Color = Theme.ink2
 
     @ViewBuilder
     var body: some View {
@@ -408,8 +414,8 @@ struct WarningBanner: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.warn)
                     Text(key == "call_names" ? Self.callNamesMessage : message)
-                        .font(.brandSans(12.5))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if key == "call_names" {
                         Spacer(minLength: 8)
@@ -510,10 +516,10 @@ struct MicrophoneMenu: View {
                 Image(systemName: "mic")
                     .font(.system(size: 10))
                 Text(snapshot.inputDeviceName ?? "Microphone")
-                    .font(.brandSans(12))
+                    .font(.ui(12))
                     .lineLimit(1)
             }
-            .foregroundStyle(Theme.fgMuted)
+            .foregroundStyle(Theme.ink2)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -531,14 +537,14 @@ struct MeterRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(label)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
                 .frame(width: 92, alignment: .leading)
             MeterBar(level: meter.level, peak: meter.peak)
                 .frame(height: 9)
             Text(db <= -119 ? "  —  " : String(format: "%5.1f dB", db))
-                .font(.brandMono(11))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.figures(11))
+                .foregroundStyle(Theme.ink2)
                 .frame(width: 62, alignment: .trailing)
         }
     }
@@ -552,15 +558,15 @@ struct MeterBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Theme.bgSunken)
+                    .fill(Theme.field)
                 Capsule()
                     .fill(
                         LinearGradient(
                             stops: [
                                 .init(color: Theme.ok, location: 0.0),
                                 .init(color: Theme.ok, location: 0.55),
-                                .init(color: Theme.amber, location: 0.78),
-                                .init(color: Theme.recordRed, location: 0.95),
+                                .init(color: Theme.warn, location: 0.78),
+                                .init(color: Theme.signal, location: 0.95),
                             ],
                             startPoint: .leading,
                             endPoint: .trailing
@@ -575,7 +581,7 @@ struct MeterBar: View {
                     )
                 if peak > 0.01 {
                     RoundedRectangle(cornerRadius: 1)
-                        .fill(Theme.fg.opacity(0.8))
+                        .fill(Theme.ink.opacity(0.8))
                         .frame(width: 2)
                         .offset(x: max(0, geo.size.width * peak - 2))
                 }
@@ -612,21 +618,21 @@ struct ChunkCard: View {
                 SectionLabel("Current chunk")
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(String(format: "%03d", snapshot.currentChunkSeq))
-                        .font(.brandMono(28, .semibold))
-                        .foregroundStyle(Theme.fg)
+                        .font(.figures(28, .semibold))
+                        .foregroundStyle(Theme.ink)
                     if let started = snapshot.chunkStartedAt {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(SessionClock.format(context.date.timeIntervalSince(started)))
-                                .font(.brandMono(14))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.figures(14))
+                                .foregroundStyle(Theme.ink2)
                         }
                     } else {
                         Text("waiting for speech")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgFaint)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink3)
                     }
                 }
-                Rectangle().fill(Theme.divider).frame(height: 1)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
                 HStack(spacing: 6) {
                     if snapshot.queueDepth > 0 {
                         ProgressView().controlSize(.mini)
@@ -636,13 +642,13 @@ struct ChunkCard: View {
                             ? "transcriptions up to date"
                             : "\(snapshot.queueDepth) transcription\(snapshot.queueDepth == 1 ? "" : "s") pending"
                     )
-                    .font(.brandSans(12))
-                    .foregroundStyle(snapshot.queueDepth > 0 ? Theme.fg : Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(snapshot.queueDepth > 0 ? Theme.ink : Theme.ink2)
                 }
                 if snapshot.asrRssMb > 0 || snapshot.distillRssMb > 0 {
                     Text(memoryCaption(snapshot))
-                        .font(.brandMono(11))
-                        .foregroundStyle(Theme.fgFaint)
+                        .font(.figures(11))
+                        .foregroundStyle(Theme.ink3)
                 }
                 if let name = snapshot.lastSavedName {
                     LastSavedLink(name: name, path: snapshot.lastSavedPath)
@@ -666,7 +672,7 @@ struct LastSavedLink: View {
                 Image(systemName: "text.document")
                     .font(.system(size: 10))
                 Text(name)
-                    .font(.brandMono(11))
+                    .font(.code(11))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -703,7 +709,7 @@ struct ExtrasCard: View {
                     SettingLabel(
                         title: "Transcript cleanup",
                         subtitle: distillSubtitle,
-                        subtitleColor: snapshot.warnings["distill"] != nil ? Theme.warn : Theme.fgMuted)
+                        subtitleColor: snapshot.warnings["distill"] != nil ? Theme.warn : Theme.ink2)
                         .lineLimit(3)
                 }
                 .toggleStyle(.trailingSwitch)
@@ -711,7 +717,7 @@ struct ExtrasCard: View {
                     "Clean up each finished transcript with a language model. "
                         + "Choose where it runs in Configuration.")
 
-                Rectangle().fill(Theme.divider).frame(height: 1)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
 
                 Button {
                     model.session.send(.openTranscripts)
@@ -756,19 +762,15 @@ struct EventFeed: View {
                 if rendering {
                     rows
                 } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            rows
-                        }
-                        .frame(minHeight: 90, maxHeight: 170)
-                        .onChange(of: model.session.eventLog.count) {
-                            if let last = model.session.eventLog.last {
-                                withAnimation(Theme.ease) {
-                                    proxy.scrollTo(last.id, anchor: .bottom)
-                                }
-                            }
-                        }
+                    // Anchored to the bottom so new events stay in view.
+                    // Not `ScrollViewReader.scrollTo`: AppKit forwards that to
+                    // every enclosing scroll view, so each new event yanked
+                    // the whole pane down to the feed.
+                    ScrollView {
+                        rows
                     }
+                    .defaultScrollAnchor(.bottom)
+                    .frame(minHeight: 90, maxHeight: 170)
                 }
             }
         }
@@ -793,15 +795,15 @@ struct EventRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(timeText)
-                .font(.brandMono(10))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.figures(11))
+                .foregroundStyle(Theme.ink3)
             Circle()
                 .fill(color)
                 .frame(width: 5, height: 5)
                 .offset(y: -1)
             Text(event.message)
-                .font(.brandSans(12))
-                .foregroundStyle(event.severity == .info ? Theme.fgMuted : Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(event.severity == .info ? Theme.ink2 : Theme.ink)
                 .textSelection(.enabled)
         }
     }
@@ -813,7 +815,7 @@ struct EventRow: View {
 
     private var color: Color {
         switch event.severity {
-        case .info: return Theme.fgFaint
+        case .info: return Theme.ink3
         case .warn: return Theme.warn
         case .error: return Theme.err
         }

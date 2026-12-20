@@ -122,7 +122,7 @@ struct TranscriptCleanupCard: View {
     }
 
     private var hairline: some View {
-        Rectangle().fill(Theme.divider).frame(height: 1)
+        Rectangle().fill(Theme.hairline).frame(height: 1)
     }
 
     // MARK: provider
@@ -255,8 +255,8 @@ struct TranscriptCleanupCard: View {
                 if saved && !replacingKey {
                     HStack(spacing: 8) {
                         Text("Saved in your Keychain")
-                            .font(.brandSans(12.5))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12.5))
+                            .foregroundStyle(Theme.ink2)
                         Button("Replace") { replacingKey = true }
                             .buttonStyle(SecondaryButtonStyle(size: .small))
                         Button("Remove") {
@@ -326,8 +326,8 @@ struct TranscriptCleanupCard: View {
                 if status.consent {
                     HStack(spacing: 8) {
                         Text("Allowed to send transcripts to \(host)")
-                            .font(.brandSans(12.5))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12.5))
+                            .foregroundStyle(Theme.ink2)
                         Button("Stop sending") {
                             Task {
                                 await cleanup.setCloudConsent(
@@ -343,8 +343,8 @@ struct TranscriptCleanupCard: View {
                             + "\(host). Audio never leaves this Mac. Until you allow it, "
                             + "transcripts stay raw."
                     )
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     allowButton(host, primary: !status.keyRequired || status.keyPresent, busy: busy)
@@ -391,12 +391,12 @@ struct TranscriptCleanupCard: View {
                 if cleanup.testing {
                     StateRing(kind: .progress(nil), size: 10)
                     Text("Cleaning up a short sample…")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 } else {
                     Text("Cleans up two made-up lines — nothing from your transcripts.")
-                        .font(.brandSans(11.5))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(11.5))
+                        .foregroundStyle(Theme.ink2)
                 }
             }
             if let test = cleanup.test {
@@ -427,7 +427,7 @@ struct CleanupStatusLine: View {
     var body: some View {
         if let status {
             if status.ready {
-                line(.done, status.detail, Theme.fgMuted, hint: nil, offerRecheck: false)
+                line(.done, status.detail, Theme.ink2, hint: nil, offerRecheck: false)
             } else {
                 let appleDown = status.backend == "apple" && status.apple?.available == false
                 let detail = appleDown ? (status.apple?.detail ?? status.detail) : status.detail
@@ -439,14 +439,14 @@ struct CleanupStatusLine: View {
                 line(
                     status.awaitingSetup ? .waiting : .failed,
                     detail,
-                    inline ? Theme.fg : (status.awaitingSetup ? Theme.warn : Theme.err),
+                    inline ? Theme.ink : (status.awaitingSetup ? Theme.warn : Theme.err),
                     hint: hint,
                     offerRecheck: !inline)
             }
         } else if let error {
             line(.failed, error, Theme.err, hint: nil, offerRecheck: true)
         } else {
-            line(.progress(nil), "Checking…", Theme.fgMuted, hint: nil, offerRecheck: false)
+            line(.progress(nil), "Checking…", Theme.ink2, hint: nil, offerRecheck: false)
         }
     }
 
@@ -458,7 +458,7 @@ struct CleanupStatusLine: View {
                 .padding(.top, 2.5)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: CleanupWords.sentence(text))
-                    .font(.brandSans(12.5))
+                    .font(.ui(12.5))
                     .foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
                 if let hint, !hint.isEmpty {
@@ -466,7 +466,7 @@ struct CleanupStatusLine: View {
                 }
                 if offerRecheck {
                     Button(checking ? "Checking…" : "Check again", action: recheck)
-                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.ink2, hoverTint: Theme.ink))
                         .disabled(checking)
                         .padding(.top, 1)
                 }
@@ -484,8 +484,8 @@ struct CleanupSampleView: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(result.pairs.enumerated()), id: \.offset) { _, pair in
                 VStack(alignment: .leading, spacing: 4) {
-                    sampleLine("Before", pair.before, Theme.fgMuted)
-                    sampleLine("After", pair.after, Theme.fg)
+                    sampleLine("Before", pair.before, Theme.ink2)
+                    sampleLine("After", pair.after, Theme.ink)
                 }
             }
             summary
@@ -498,11 +498,11 @@ struct CleanupSampleView: View {
     private func sampleLine(_ label: String, _ text: String, _ color: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.brandSans(11, .medium))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(11, .medium))
+                .foregroundStyle(Theme.ink3)
                 .frame(width: Self.margin, alignment: .trailing)
             Text(text)
-                .font(.brandSerif(13.5))
+                .font(.reading(13.5))
                 .foregroundStyle(color)
                 .lineSpacing(3)
                 .textSelection(.enabled)
@@ -517,10 +517,10 @@ struct CleanupSampleView: View {
             words += ", kept \(result.keptRaw) as heard"
         }
         let sans = Text(words + (result.seconds == nil ? "" : " in "))
-            .font(.brandSans(11.5))
-        guard let seconds = result.seconds else { return sans.foregroundColor(Theme.fgMuted) }
-        return (sans + Text(CleanupWords.seconds(seconds)).font(.brandMono(11.5)))
-            .foregroundColor(Theme.fgMuted)
+            .font(.ui(11.5))
+        guard let seconds = result.seconds else { return sans.foregroundColor(Theme.ink2) }
+        return (sans + Text(CleanupWords.seconds(seconds)).font(.figures(11.5)))
+            .foregroundColor(Theme.ink2)
     }
 }
 
@@ -538,18 +538,18 @@ struct KeyField: View {
         Group {
             if rendering {
                 Text(prompt)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 SecureField(
                     "", text: $text,
-                    prompt: Text(prompt).font(.brandSans(12.5)).foregroundStyle(Theme.fgFaint)
+                    prompt: Text(prompt).font(.ui(12.5)).foregroundStyle(Theme.ink3)
                 )
                 .textFieldStyle(.plain)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .focused($focused)
                 .onSubmit(onSubmit)
             }
@@ -558,11 +558,11 @@ struct KeyField: View {
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.5))
+                .fill(Theme.field)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
         .animation(Theme.easeFast, value: focused)
     }

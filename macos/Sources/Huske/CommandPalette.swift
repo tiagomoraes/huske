@@ -14,7 +14,6 @@ import SwiftUI
 struct CommandPaletteOverlay: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.screenRendering) private var screenRendering
 
     @State private var query = ""
@@ -87,12 +86,12 @@ struct CommandPaletteOverlay: View {
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .fill(Theme.bgElevated)
+                .fill(Theme.raised)
         )
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 1)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
         .onExitCommand { handleEscape() }
@@ -102,7 +101,7 @@ struct CommandPaletteOverlay: View {
 
     private var hairline: some View {
         Rectangle()
-            .fill(Theme.divider)
+            .fill(Theme.hairline)
             .frame(height: 1)
     }
 
@@ -110,25 +109,25 @@ struct CommandPaletteOverlay: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.fgMuted)
+                .foregroundStyle(Theme.ink2)
             if screenRendering {
                 // ImageRenderer draws AppKit text fields as placeholders;
                 // stand in with the same prompt for offscreen renders.
                 Text("Type a command…")
-                    .font(.brandSans(14))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(14))
+                    .foregroundStyle(Theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField(
                     "",
                     text: $query,
                     prompt: Text("Type a command…")
-                        .font(.brandSans(14))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(14))
+                        .foregroundStyle(Theme.ink2)
                 )
                 .textFieldStyle(.plain)
-                .font(.brandSans(14))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(14))
+                .foregroundStyle(Theme.ink)
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
                 .onSubmit { runSelected() }
@@ -156,13 +155,13 @@ struct CommandPaletteOverlay: View {
 
     private var escChip: some View {
         Text("esc")
-            .font(.brandMono(10))
-            .foregroundStyle(Theme.fgMuted)
+            .font(.ui(10.5, .medium))
+            .foregroundStyle(Theme.ink2)
             .padding(.horizontal, 6)
             .padding(.vertical, 2.5)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.bgSunken.opacity(0.65))
+                    .fill(Theme.selection)
             )
     }
 
@@ -172,8 +171,8 @@ struct CommandPaletteOverlay: View {
         let rows = filtered.enumerated().map { PaletteRow(index: $0.offset, command: $0.element) }
         if rows.isEmpty {
             Text("No matching command")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink3)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 26)
         } else if screenRendering {
@@ -222,10 +221,9 @@ struct CommandPaletteOverlay: View {
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.brandMono(10, .medium))
-            .kerning(1.0)
-            .foregroundStyle(Theme.fgMuted)
+        Text(title)
+            .font(.ui(11.5, .semibold))
+            .foregroundStyle(Theme.ink2)
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .padding(.bottom, 4)
@@ -233,8 +231,8 @@ struct CommandPaletteOverlay: View {
 
     private var footer: some View {
         Text("↑↓ navigate · ↩ run · esc dismiss")
-            .font(.brandMono(10.5))
-            .foregroundStyle(Theme.fgFaint)
+            .font(.ui(11))
+            .foregroundStyle(Theme.ink3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -386,11 +384,11 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.doctor",
-                    title: "Run Doctor Checks",
+                    title: "Check Setup",
                     symbol: "stethoscope",
                     section: .tools,
                     action: { [model] in
-                        model.pane = .doctor
+                        model.showSettings(.engine)
                         model.runDoctor()
                     }))
         }
@@ -419,11 +417,20 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "tools.settings",
-                title: "Open App Settings",
+                title: "Open Settings",
                 symbol: "gearshape",
                 section: .tools,
                 shortcut: "⌘,",
-                action: { [openSettings] in openSettings() }))
+                action: { [model] in model.showSettings(model.settingsTab) }))
+        for tab in SettingsTab.allCases where tab != .general {
+            commands.append(
+                PaletteCommand(
+                    id: "settings.\(tab.rawValue)",
+                    title: "\(tab.title) Settings",
+                    symbol: tab.symbol,
+                    section: .tools,
+                    action: { [model] in model.showSettings(tab) }))
+        }
         return commands
     }
 
@@ -543,26 +550,26 @@ private struct PaletteRowView: View {
             HStack(spacing: 10) {
                 Image(systemName: command.symbol)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? Theme.amber : Theme.fgMuted)
+                    .foregroundStyle(selected ? Theme.ink : Theme.ink2)
                     .frame(width: 20)
                 Text(command.title)
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink)
                 if let subtitle = command.subtitle {
                     Text(subtitle)
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgFaint)
+                        .font(.ui(11))
+                        .foregroundStyle(Theme.ink3)
                 }
                 Spacer(minLength: 12)
                 if let shortcut = command.shortcut {
                     Text(shortcut)
-                        .font(.brandMono(10))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.figures(11))
+                        .foregroundStyle(Theme.ink2)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(
                             RoundedRectangle(cornerRadius: Theme.radiusXS, style: .continuous)
-                                .fill(Theme.bgSunken.opacity(0.5))
+                                .fill(Theme.selection)
                         )
                 }
             }
@@ -570,7 +577,7 @@ private struct PaletteRowView: View {
             .padding(.vertical, 7)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(selected ? Theme.amber.opacity(0.14) : Color.clear)
+                    .fill(selected ? Theme.selection : Color.clear)
             )
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
         }

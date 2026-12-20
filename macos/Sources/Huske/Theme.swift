@@ -1,68 +1,87 @@
-// huske's visual language — a 1:1 mirror of website/colors_and_type.css
-// (see DESIGN.md at the repo root; change them together).
-// Warm paper × terminal ink with a single saffron-amber signal. Amber is the
-// lantern (recording, focus, selection); spruce is quiet trust (ok-states);
-// mono type is the voice for timestamps, ids, and dB.
+// Huske's visual language, "Água parada" (still water). DESIGN.md at the repo
+// root is the source of truth and these names match its tokens.
+//
+// A cool near-white canvas, ink in three steps, and one signal red that
+// means "recording" and nothing else. Selection, focus and switches use the
+// person's own macOS accent colour. Content sits on wells, not in bordered
+// boxes. Glass belongs to controls (Glass.swift), never to content.
 
 import AppKit
 import SwiftUI
 
 enum Theme {
-    // MARK: brand palette
+    // MARK: surfaces
 
-    /// --brand-amber: the one signal color. Never decoration.
-    static let amber = dynamic(light: 0xD88A3A, dark: 0xD88A3A)
-    /// --brand-amber-700 (hover/pressed on light) / a lifted amber on dark.
-    static let amberPressed = dynamic(light: 0xB66E22, dark: 0xE49B54)
-    /// --rec-on: the active recording dot.
-    static let recordRed = dynamic(light: 0xC84A3A, dark: 0xC84A3A)
-    /// --ok: spruce-family calm green.
-    static let ok = dynamic(light: 0x5E8B6E, dark: 0x74A886)
-    static let warn = dynamic(light: 0xC99A4A, dark: 0xD9AC5E)
-    static let err = dynamic(light: 0xB8543D, dark: 0xD06A52)
-    static let info = dynamic(light: 0x5A7A95, dark: 0x7A9AB5)
+    /// The window's ground.
+    static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
+    /// A soft group on the canvas: cards, setting groups, the dictionary.
+    static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21)
+    /// Something lifted off a well: a chip, a stand-in control.
+    static let raised = dynamic(light: 0xFFFFFF, dark: 0x24272C)
+    /// Where people type: fields and consoles, one step off the well.
+    static let field = dynamic(light: 0xFFFFFF, dark: 0x111316)
+    /// The only line in the system: row separators and field edges.
+    static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34)
+    /// A selected row or a hovered one, by opacity: a neutral wash of ink.
+    static let selection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.085)
 
-    // MARK: surfaces (paper-50…ink-900 pairs from the token sheet)
+    // MARK: ink
 
-    static let bg = dynamic(light: 0xFBF8F1, dark: 0x0E1116)
-    static let bgElevated = dynamic(light: 0xFFFFFF, dark: 0x161A20)
-    static let bgSubtle = dynamic(light: 0xF4EFE3, dark: 0x161A20)
-    static let bgSunken = dynamic(light: 0xE8E1CF, dark: 0x0A0D11)
-    /// The sidebar rail — one neutral step off the content surface.
-    static let bgSidebar = dynamic(light: 0xF4EFE3, dark: 0x11151B)
-    static let cardBorder = dynamic(light: 0xD6CDB6, dark: 0x2A2F38)
-    static let divider = dynamic(light: 0xE8E1CF, dark: 0x20252D)
+    /// Text that matters.
+    static let ink = dynamic(light: 0x1C1E22, dark: 0xF2F3F5)
+    /// Secondary text: explanations, meta, labels beside values (6:1).
+    static let ink2 = dynamic(light: 0x5C6068, dark: 0xA3A8B0)
+    /// Tertiary marks: timecodes in a margin, hints, disabled (3:1, never
+    /// the only place something essential is said).
+    static let ink3 = dynamic(light: 0x8E929A, dark: 0x6E737B)
 
-    // MARK: text
+    // MARK: signal and accent
 
-    static let fg = dynamic(light: 0x0E1116, dark: 0xF4EFE3)
-    static let fgMuted = dynamic(light: 0x75767A, dark: 0x9CA0A8)
-    static let fgFaint = dynamic(light: 0xB8B5AC, dark: 0x5C6068)
-    /// --accent-fg: text on an amber fill is always ink.
-    static let fgOnAmber = Color(nsColor: NSColor(rgb: 0x0E1116))
-    static let fgOnRed = dynamic(light: 0xFBF8F1, dark: 0xF4EFE3)
+    /// The recording light. Red means "recording" and nothing else.
+    static let signal = dynamic(light: 0xE0452B, dark: 0xFF5B40)
+    static let onSignal = Color.white
+    /// The person's macOS accent colour: selection, focus, switches, links.
+    static let accent = Color.accentColor
+    static let onAccent = Color.white
 
-    // MARK: geometry (--radius-*: terminal-precise)
+    // MARK: states (each one reads at 4.5:1 or better on the canvas)
 
-    static let radiusXS: CGFloat = 2
-    static let radiusSM: CGFloat = 4
-    static let radiusMD: CGFloat = 6
-    static let radiusLG: CGFloat = 10
+    static let ok = dynamic(light: 0x2B7A52, dark: 0x5BC48F)
+    static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F)
+    /// Crimson, a different red from the signal: an error is not a recording.
+    static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D)
+    static let info = dynamic(light: 0x3B6EA8, dark: 0x7FA8D9)
 
-    // MARK: motion (--dur-*, --ease-standard)
+    // MARK: geometry (concentric: an inner radius is the outer minus its inset)
 
-    static let easeFast = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.12)
-    static let ease = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.2)
+    static let radiusXS: CGFloat = 4
+    static let radiusSM: CGFloat = 6
+    static let radiusMD: CGFloat = 8
+    static let radiusLG: CGFloat = 14
+
+    // MARK: motion (ease-out quint; 160 / 240 / 420 ms)
+
+    /// Hover and press.
+    static let easeFast = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
+    /// State changes inside a view.
+    static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)
+    /// Something arriving or settling: a transcript line, a pane.
+    static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
+    /// One shape becoming another (the record disc into the transport).
+    static let morph = Animation.smooth(duration: 0.42)
 
     // MARK: helpers
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+    private static func dynamic(
+        light: UInt32, dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil
+    ) -> Color {
         Color(
             nsColor: NSColor(
                 name: nil,
                 dynamicProvider: { appearance in
                     let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                     return NSColor(rgb: isDark ? dark : light)
+                        .withAlphaComponent(isDark ? (darkAlpha ?? alpha) : alpha)
                 }))
     }
 }
@@ -78,22 +97,28 @@ extension NSColor {
     }
 }
 
-// MARK: - type shorthands
-
-extension Text {
-    /// UI label / prose (IBM Plex Sans).
-    func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Text {
-        font(.brandSans(size, weight))
+extension View {
+    /// An animation that honours Reduce Motion: with it on, the change still
+    /// happens, as a short crossfade instead of movement.
+    func motion<V: Equatable>(_ animation: Animation, value: V) -> some View {
+        modifier(MotionModifier(animation: animation, value: value))
     }
+}
 
-    /// IBM Plex Mono — time, numbers that tick, file names. Never labels.
-    func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Text {
-        font(.brandMono(size, weight))
+private struct MotionModifier<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? .linear(duration: 0.12) : animation, value: value)
     }
 }
 
 // MARK: - shared chrome
 
+/// A soft group on the canvas: a well, no border. Content groups are told
+/// apart by space and by the well itself, never by a box drawn around them.
 struct Card<Content: View>: View {
     var padding: CGFloat = 16
     /// Stretch to the row's height — for cards side by side in an HStack
@@ -109,18 +134,12 @@ struct Card<Content: View>: View {
                 alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                    .fill(Theme.bgElevated)
-            )
-            // No outline: a soft surface on the paper, not a box in a box.
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                    .strokeBorder(Theme.cardBorder.opacity(0.35), lineWidth: 1)
+                    .fill(Theme.well)
             )
     }
 }
 
-/// A section label: sentence case, sans, muted (was a mono uppercase
-/// eyebrow — DESIGN.md "Quiet instrument").
+/// A group's title: sentence case, the interface face, one weight step up.
 struct SectionLabel: View {
     let text: String
 
@@ -128,8 +147,8 @@ struct SectionLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.brandSans(12.5, .medium))
-            .foregroundStyle(Theme.fgMuted)
+            .font(.ui(13, .semibold))
+            .foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -141,23 +160,23 @@ struct StatusPill: View {
     let text: String
     let color: Color
     var pulsing = false
-    /// Slightly smaller type for the sidebar rail.
+    /// Slightly smaller type for tight spots.
     var compact = false
 
     @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var resting: Bool { color == Theme.fgFaint || color == Theme.fgMuted }
+    private var resting: Bool { color == Theme.ink3 || color == Theme.ink2 }
 
     var body: some View {
         HStack(spacing: compact ? 6 : 7) {
             Group {
                 if resting {
-                    Circle().strokeBorder(Theme.fgFaint, lineWidth: 1.25)
+                    Circle().strokeBorder(Theme.ink3, lineWidth: 1.25)
                 } else {
                     Circle().fill(color)
                         .padding(1)
-                        .opacity(pulsing && !reduceMotion ? (pulse ? 1.0 : 0.3) : 1.0)
+                        .opacity(pulsing && !reduceMotion ? (pulse ? 1.0 : 0.35) : 1.0)
                         .animation(
                             pulsing && !reduceMotion
                                 ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
@@ -169,8 +188,8 @@ struct StatusPill: View {
             }
             .frame(width: compact ? 7 : 8, height: compact ? 7 : 8)
             Text(Self.sentenceCase(text))
-                .font(.brandSans(compact ? 12.5 : 13.5, .medium))
-                .foregroundStyle(resting ? Theme.fgMuted : Theme.fg)
+                .font(.ui(compact ? 12.5 : 13.5, .medium))
+                .foregroundStyle(resting ? Theme.ink2 : Theme.ink)
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)
@@ -185,9 +204,9 @@ struct StatusPill: View {
 }
 
 /// The state ring (shared with the iPhone app): a small circle that fills as
-/// a recording moves through the pipeline. Hairline = waiting, ink = held,
-/// amber arc = work happening now (proportional when known), check = done,
-/// err ring = failed.
+/// a recording moves through the pipeline. Hairline = waiting, ink2 = held,
+/// ink arc = work happening now (proportional when known), check = done,
+/// crimson ring = failed.
 struct StateRing: View {
     enum Kind: Equatable {
         case waiting
@@ -204,20 +223,20 @@ struct StateRing: View {
         ZStack {
             switch kind {
             case .waiting:
-                Circle().strokeBorder(Theme.fgFaint, lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink3, lineWidth: 1.25)
             case .held:
-                Circle().strokeBorder(Theme.fgMuted, lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink2, lineWidth: 1.25)
             case .progress(let fraction):
-                Circle().strokeBorder(Theme.fgFaint.opacity(0.7), lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink3.opacity(0.6), lineWidth: 1.25)
                 Circle()
                     .trim(from: 0, to: fraction.map { max(0.06, min($0, 1)) } ?? 0.28)
-                    .stroke(Theme.amber, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(1)
             case .done:
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.8, weight: .semibold))
-                    .foregroundStyle(Theme.fgMuted)
+                    .foregroundStyle(Theme.ink2)
             case .failed:
                 Circle().strokeBorder(Theme.err, lineWidth: 1.25)
                 Circle().fill(Theme.err).frame(width: size * 0.3, height: size * 0.3)
@@ -228,11 +247,14 @@ struct StateRing: View {
     }
 }
 
-/// In-window pane header (the app hides the system title bar).
+/// A pane's title, set in the content (the toolbar carries no title): large,
+/// calm, and the first thing read. In the Settings window the tab already
+/// names the page, so only the explanation and the actions remain.
 struct PaneHeader<Trailing: View>: View {
     let title: String
     var subtitle: String?
     @ViewBuilder var trailing: Trailing
+    @Environment(\.settingsEmbedded) private var embedded
 
     init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
@@ -241,21 +263,28 @@ struct PaneHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.brandSans(20, .semibold))
-                    .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
+        HStack(alignment: embedded ? .center : .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                if !embedded {
+                    Text(title)
+                        .font(.ui(24, .semibold))
+                        .kerning(-0.35)
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if let subtitle {
                     Text(subtitle)
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(13))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer()
+            Spacer(minLength: 12)
             trailing
         }
+        // Just under the toolbar in the main window; a little more air under
+        // the Settings window's tab bar.
+        .padding(.top, embedded ? 20 : 14)
     }
 }
 
@@ -265,137 +294,103 @@ extension PaneHeader where Trailing == EmptyView {
     }
 }
 
-// MARK: - buttons (one vocabulary, used everywhere)
+// MARK: - buttons (the system's own, one vocabulary everywhere)
 
-/// Primary action: amber fill, ink text. `huske`'s single accent.
-/// Hover is amber-700 (DESIGN.md); pressed darkens a step further.
-struct PrimaryButtonStyle: ButtonStyle {
+/// The one action a view is for: the system's prominent button in the
+/// person's accent colour. On macOS 26 that is the Liquid Glass capsule.
+struct PrimaryButtonStyle: PrimitiveButtonStyle {
     var size: ControlSizeVariant = .regular
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
+        SystemButton(configuration: configuration, kind: .primary, size: size)
+    }
+}
+
+/// Everything else a view offers: the system's bordered button.
+struct SecondaryButtonStyle: PrimitiveButtonStyle {
+    var size: ControlSizeVariant = .regular
+
+    func makeBody(configuration: Configuration) -> some View {
+        SystemButton(configuration: configuration, kind: .secondary, size: size)
+    }
+}
+
+/// Start and confirm-stop: the prominent button lit with the signal red.
+/// Reserved for recording, the one meaning red has.
+struct StopButtonStyle: PrimitiveButtonStyle {
+    var size: ControlSizeVariant = .regular
+
+    func makeBody(configuration: Configuration) -> some View {
+        SystemButton(configuration: configuration, kind: .record, size: size)
+    }
+}
+
+private struct SystemButton: View {
+    enum Kind { case primary, secondary, record }
+
+    let configuration: PrimitiveButtonStyleConfiguration
+    let kind: Kind
+    let size: ControlSizeVariant
+    /// ImageRenderer draws AppKit buttons as placeholders, so the offscreen
+    /// renderer gets a drawn capsule in the same place.
+    @Environment(\.screenRendering) private var rendering
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        if rendering {
+            standIn
+        } else {
+            switch kind {
+            case .primary:
+                Button(configuration).buttonStyle(.borderedProminent).controlSize(size.controlSize)
+            case .secondary:
+                Button(configuration).buttonStyle(.bordered).controlSize(size.controlSize)
+            case .record:
+                Button(configuration).buttonStyle(.borderedProminent).tint(Theme.signal)
+                    .controlSize(size.controlSize)
+            }
+        }
     }
 
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
+    private var standIn: some View {
+        configuration.label
+            .font(.ui(size.fontSize, kind == .secondary ? .regular : .medium))
+            .foregroundStyle(kind == .secondary ? Theme.ink : Color.white)
+            .padding(.horizontal, size.hPad)
+            .padding(.vertical, size.vPad)
+            .background(Capsule().fill(fill))
+            .opacity(isEnabled ? 1 : 0.45)
+    }
 
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .semibold))
-                .foregroundStyle(Theme.fgOnAmber)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(hovering || configuration.isPressed ? Theme.amberPressed : Theme.amber)
-                        .brightness(configuration.isPressed ? -0.05 : 0)
-                )
-                .overlay(
-                    // Ink hairline: keeps the fill crisp against paper/cards.
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .strokeBorder(Theme.fgOnAmber.opacity(0.16), lineWidth: 1)
-                )
-                .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
+    private var fill: Color {
+        switch kind {
+        case .primary: return Theme.accent
+        case .secondary: return Theme.selection
+        case .record: return Theme.signal
         }
     }
 }
 
-/// Secondary action: hairline border on an elevated fill; border-soft wash
-/// on hover (DESIGN.md), stronger when pressed.
-struct SecondaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
+/// A runtime choice between two button styles (SwiftUI's `buttonStyle`
+/// takes one concrete type, and a ternary needs both branches to agree).
+struct AnyButtonStyle: PrimitiveButtonStyle {
+    private let make: (Configuration) -> AnyView
 
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
+    init<S: PrimitiveButtonStyle>(_ style: S) {
+        make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
     }
 
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .medium))
-                .foregroundStyle(Theme.fg)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.bgElevated)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                                .fill(Theme.divider.opacity(washOpacity))
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .strokeBorder(Theme.cardBorder, lineWidth: 1)
-                )
-                .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
-        }
-
-        private var washOpacity: Double {
-            if configuration.isPressed { return 1.0 }
-            if hovering { return 0.55 }
-            return 0
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        make(configuration)
     }
 }
 
-/// Destructive fill — reserved for Stop (and the red Start Recording).
-struct StopButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .semibold))
-                .foregroundStyle(Theme.fgOnRed)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.recordRed)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                                .fill(Color.black.opacity(
-                                    configuration.isPressed ? 0.18 : (hovering ? 0.10 : 0)))
-                        )
-                )
-                .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
-        }
-    }
-}
-
-/// Ghost link: amber text that deepens and underlines on hover (the website's
-/// link treatment). For inline actions like "Open transcripts folder".
+/// An inline action in running text ("Open transcripts folder"): accent
+/// text that underlines on hover, with the pointing hand of a link.
 struct LinkButtonStyle: ButtonStyle {
     var fontSize: CGFloat = 12
-    var tint: Color = Theme.amber
-    /// Hover color; nil means the amber link default (amber-700).
+    var tint: Color = Theme.accent
+    /// Hover colour; nil means the tint itself, underlined.
     var hoverTint: Color?
 
     func makeBody(configuration: Configuration) -> some View {
@@ -412,13 +407,14 @@ struct LinkButtonStyle: ButtonStyle {
         @State private var hovering = false
 
         var body: some View {
-            let color = hovering || configuration.isPressed ? (hoverTint ?? Theme.amberPressed) : tint
+            let color = hovering ? (hoverTint ?? tint) : tint
             configuration.label
-                .font(.brandSans(fontSize, .medium))
+                .font(.ui(fontSize, .medium))
                 .foregroundStyle(color)
+                .opacity(configuration.isPressed ? 0.7 : 1)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(color.opacity(0.55))
+                        .fill(color.opacity(0.5))
                         .frame(height: 1)
                         .opacity(hovering ? 1 : 0)
                         .offset(y: 1.5)
@@ -473,7 +469,7 @@ struct RowDivider: View {
 
     var body: some View {
         Rectangle()
-            .fill(Theme.divider)
+            .fill(Theme.hairline)
             .frame(height: 1)
             .padding(.leading, leading)
             .padding(.trailing, trailing)
@@ -506,19 +502,33 @@ enum ControlSizeVariant {
         case .large: return 11
         }
     }
+
+    var controlSize: ControlSize {
+        switch self {
+        case .small: return .small
+        case .regular: return .regular
+        case .large: return .large
+        }
+    }
 }
 
 extension View {
-    /// Monospaced figures for timers and dB readouts.
+    /// Tabular figures for timers and dB readouts.
     func meterFigure(size: CGFloat = 12, weight: Font.Weight = .medium) -> some View {
-        font(.brandMono(size, weight))
+        font(.figures(size, weight))
     }
 
     /// Pointing-hand cursor over clickable custom controls. Pass a binding to
     /// also receive hover — tracked by AppKit, so it stays correct while
     /// scrolling and is never blocked by overlays (unlike `.onHover`).
     func pointingCursor(hovering: Binding<Bool>? = nil) -> some View {
-        modifier(PointerHoverModifier(hovering: hovering))
+        modifier(PointerHoverModifier(hovering: hovering, pointingHand: true))
+    }
+
+    /// Hover tracking with the arrow cursor kept: for native-feeling chrome
+    /// (sidebar rows, toolbar controls) where a pointing hand would be wrong.
+    func hoverTracking(_ hovering: Binding<Bool>) -> some View {
+        modifier(PointerHoverModifier(hovering: hovering, pointingHand: false))
     }
 }
 
@@ -528,12 +538,14 @@ private struct PointerHoverModifier: ViewModifier {
     /// offscreen screen renderer must not mount the tracking overlay.
     @Environment(\.screenRendering) private var screenRendering
     let hovering: Binding<Bool>?
+    let pointingHand: Bool
 
     func body(content: Content) -> some View {
         content.overlay {
             if !screenRendering {
                 PointerHoverView(
                     enabled: isEnabled,
+                    pointingHand: pointingHand,
                     onHover: hovering.map { binding in
                         { binding.wrappedValue = $0 }
                     }
@@ -551,20 +563,22 @@ private struct PointerHoverModifier: ViewModifier {
 /// for the same reason.
 private struct PointerHoverView: NSViewRepresentable {
     let enabled: Bool
+    let pointingHand: Bool
     let onHover: ((Bool) -> Void)?
 
     func makeNSView(context: Context) -> TrackingView {
         let view = TrackingView()
-        view.apply(enabled: enabled, onHover: onHover)
+        view.apply(enabled: enabled, pointingHand: pointingHand, onHover: onHover)
         return view
     }
 
     func updateNSView(_ view: TrackingView, context: Context) {
-        view.apply(enabled: enabled, onHover: onHover)
+        view.apply(enabled: enabled, pointingHand: pointingHand, onHover: onHover)
     }
 
     final class TrackingView: NSView {
         private var enabled = true
+        private var pointingHand = true
         private var onHover: ((Bool) -> Void)?
         private var inside = false
 
@@ -573,8 +587,12 @@ private struct PointerHoverView: NSViewRepresentable {
         /// tracking on the control underneath break.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        func apply(enabled: Bool, onHover: ((Bool) -> Void)?) {
+        func apply(enabled: Bool, pointingHand: Bool, onHover: ((Bool) -> Void)?) {
             self.onHover = onHover
+            if pointingHand != self.pointingHand {
+                self.pointingHand = pointingHand
+                window?.invalidateCursorRects(for: self)
+            }
             guard enabled != self.enabled else { return }
             self.enabled = enabled
             window?.invalidateCursorRects(for: self)
@@ -585,7 +603,7 @@ private struct PointerHoverView: NSViewRepresentable {
         }
 
         override func resetCursorRects() {
-            if enabled {
+            if enabled, pointingHand {
                 addCursorRect(bounds, cursor: .pointingHand)
             }
         }
@@ -628,6 +646,16 @@ extension EnvironmentValues {
         get { self[ScreenRenderingKey.self] }
         set { self[ScreenRenderingKey.self] = newValue }
     }
+
+    /// True inside the Settings window, where a former pane is a tab.
+    var settingsEmbedded: Bool {
+        get { self[SettingsEmbeddedKey.self] }
+        set { self[SettingsEmbeddedKey.self] = newValue }
+    }
+}
+
+private struct SettingsEmbeddedKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 /// A pane-level scroll container that degrades to a static stack when the

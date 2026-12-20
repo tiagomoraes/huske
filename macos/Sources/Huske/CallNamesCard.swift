@@ -29,7 +29,7 @@ struct CallNamesCard: View {
                             CommittingTextField(
                                 value: config.stringList("my_names").joined(separator: ", "),
                                 prompt: rendering ? "Alex Morgan, alexm" : NSFullUserName(),
-                                font: .brandSans(12.5)
+                                font: .ui(12.5)
                             ) { commitNames($0) }
                             FieldNote(
                                 "How call apps show you, separated by commas. Never given to the other side; your Mac's name always counts.")

@@ -11,14 +11,14 @@ struct RecoverSheet: View {
             HStack(spacing: 10) {
                 Image(systemName: "bandage")
                     .font(.system(size: 17))
-                    .foregroundStyle(Theme.amber)
+                    .foregroundStyle(Theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Recovering orphaned audio")
-                        .font(.brandSans(15, .semibold))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(15, .semibold))
+                        .foregroundStyle(Theme.ink)
                     Text("Scans for chunks a previous crash left behind and transcribes them.")
-                        .font(.brandSans(11.5))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(11.5))
+                        .foregroundStyle(Theme.ink2)
                 }
                 Spacer()
                 if model.recoverRunning {
@@ -31,13 +31,13 @@ struct RecoverSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if model.recoverLog.isEmpty {
                             Text(model.recoverRunning ? "waiting for engine output…" : "no output")
-                                .font(.brandMono(11))
-                                .foregroundStyle(Theme.fgFaint)
+                                .font(.code(11))
+                                .foregroundStyle(Theme.ink3)
                         }
                         ForEach(Array(model.recoverLog.enumerated()), id: \.offset) { index, line in
                             Text(line)
-                                .font(.brandMono(11))
-                                .foregroundStyle(Theme.fg)
+                                .font(.code(11))
+                                .foregroundStyle(Theme.ink)
                                 .textSelection(.enabled)
                                 .id(index)
                         }
@@ -48,7 +48,7 @@ struct RecoverSheet: View {
                 .frame(height: 260)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.bgSunken.opacity(0.6))
+                        .fill(Theme.well)
                 )
                 .onChange(of: model.recoverLog.count) {
                     proxy.scrollTo(model.recoverLog.count - 1, anchor: .bottom)
@@ -61,7 +61,7 @@ struct RecoverSheet: View {
                         code == 0 ? "Done" : "Finished with issues (exit \(code))",
                         systemImage: code == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                     )
-                    .font(.brandSans(12, .semibold))
+                    .font(.ui(12, .semibold))
                     .foregroundStyle(code == 0 ? Theme.ok : Theme.warn)
                 }
                 Spacer()
@@ -74,6 +74,6 @@ struct RecoverSheet: View {
         }
         .padding(20)
         .frame(width: 560)
-        .background(Theme.bg)
+        .background(Theme.canvas)
     }
 }

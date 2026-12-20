@@ -33,7 +33,6 @@ struct PhoneView: View {
                             ? "Show a pairing code"
                             : (phone.enabled ? "Receiving isn't ready yet" : "Turn on receiving first"))
                 }
-                .padding(.top, 30)
 
                 receivingCard(phone)
 
@@ -49,7 +48,7 @@ struct PhoneView: View {
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.bg)
+        .background(Theme.canvas)
         // Looking at the pane is a reason to check now, not at the next
         // backoff step (e.g. back from System Settings › Local Network).
         .task { phone.recheckReachability() }
@@ -92,11 +91,11 @@ struct PhoneView: View {
                 reachabilityRow(phone)
 
                 if phone.shouldOfferOpenAtLogin {
-                    Rectangle().fill(Theme.divider).frame(height: 1)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                     LoginOfferRow()
                 }
 
-                Rectangle().fill(Theme.divider).frame(height: 1)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
 
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "lock.shield")
@@ -105,8 +104,8 @@ struct PhoneView: View {
                         "Recordings travel straight from your iPhone to this Mac, encrypted with a key only "
                             + "your paired iPhone holds. No cloud, no account."
                     )
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -124,8 +123,8 @@ struct PhoneView: View {
                     .frame(width: 7, height: 7)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 Text(line.text)
-                    .font(.brandSans(12))
-                    .foregroundStyle(line.tone == .problem ? Theme.err : Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(line.tone == .problem ? Theme.err : Theme.ink2)
                     .textSelection(.enabled)
                 Spacer(minLength: 12)
                 Button(detailsCopied ? "Copied" : "Copy details") {
@@ -136,16 +135,16 @@ struct PhoneView: View {
                         detailsCopied = false
                     }
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 .help("Copy what Huske knows about receiving from your iPhone, with its recent log")
                 Button("Show log") { phone.showLog() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                     .help("Show the sync log in the Finder")
             }
             if let detail = line.detail {
                 Text(detail)
-                    .font(.brandSans(11.5))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(11.5))
+                    .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .padding(.leading, 15)
@@ -153,14 +152,14 @@ struct PhoneView: View {
         }
     }
 
-    /// Spruce = reachable, amber = getting there by itself, err = it will
+    /// Green = reachable, ink = getting there by itself, err = it will
     /// not get there without something changing, faint = off.
     private static func color(for tone: PhoneReachability.Tone) -> Color {
         switch tone {
         case .ok: return Theme.ok
-        case .working: return Theme.amber
+        case .working: return Theme.ink2
         case .problem: return Theme.err
-        case .off: return Theme.fgFaint
+        case .off: return Theme.ink3
         }
     }
 
@@ -171,8 +170,8 @@ struct PhoneView: View {
                     .foregroundStyle(Theme.warn)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("This engine can't transcribe phone recordings yet")
-                        .font(.brandSans(12.5, .semibold))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .semibold))
+                        .foregroundStyle(Theme.ink)
                     // `.init` → LocalizedStringKey, so the code span renders as code.
                     Text(
                         .init(
@@ -180,8 +179,8 @@ struct PhoneView: View {
                                 + "`inbox` command. Recordings from your iPhone are kept on this Mac and "
                                 + "transcribed as soon as you upgrade the engine.")
                     )
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -200,8 +199,8 @@ struct PhoneView: View {
                     Spacer()
                     if !devices.isEmpty {
                         Text("\(devices.count)")
-                            .font(.brandSans(12, .medium))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12, .medium))
+                            .foregroundStyle(Theme.ink2)
                             .monospacedDigit()
                     }
                 }
@@ -212,15 +211,15 @@ struct PhoneView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "iphone.slash")
                             .font(.system(size: 18))
-                            .foregroundStyle(Theme.fgFaint)
+                            .foregroundStyle(Theme.ink3)
                             .frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("No iPhone paired yet")
-                                .font(.brandSans(13, .semibold))
-                                .foregroundStyle(Theme.fg)
+                                .font(.ui(13, .semibold))
+                                .foregroundStyle(Theme.ink)
                             Text("Choose Pair iPhone and scan the code with your iPhone's Camera.")
-                                .font(.brandSans(12))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.ui(12))
+                                .foregroundStyle(Theme.ink2)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -256,8 +255,8 @@ struct PhoneView: View {
                         HStack(spacing: 6) {
                             StateRing(kind: .progress(nil), size: 10)
                             Text("Transcribing…")
-                                .font(.brandSans(12))
-                                .foregroundStyle(Theme.fgMuted)
+                                .font(.ui(12))
+                                .foregroundStyle(Theme.ink2)
                         }
                     }
                 }
@@ -268,11 +267,11 @@ struct PhoneView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "waveform.badge.mic")
                             .font(.system(size: 18))
-                            .foregroundStyle(Theme.fgFaint)
+                            .foregroundStyle(Theme.ink3)
                             .frame(width: 22)
                         Text("Recordings you make on your iPhone show up here as they arrive, then as they're transcribed.")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16)
@@ -316,18 +315,18 @@ struct PairedDeviceRow: View {
         HStack(spacing: 12) {
             Image(systemName: "iphone")
                 .font(.system(size: 16))
-                .foregroundStyle(Theme.fgMuted)
+                .foregroundStyle(Theme.ink2)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name ?? "iPhone")
-                    .font(.brandSans(13, .semibold))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(13, .semibold))
+                    .foregroundStyle(Theme.ink)
                 Text(
                     superseded
                         ? "Looks like an earlier pairing, not used since this iPhone paired again"
                         : (device.model ?? "Paired"))
-                    .font(.brandSans(11.5))
-                    .foregroundStyle(superseded ? Theme.fgMuted : Theme.fgFaint)
+                    .font(.ui(11.5))
+                    .foregroundStyle(superseded ? Theme.ink2 : Theme.ink3)
             }
             Spacer(minLength: 12)
             // "2 minutes ago" goes stale by itself; the offscreen renderer
@@ -340,7 +339,7 @@ struct PairedDeviceRow: View {
                 }
             }
             Button("Remove", action: onRemove)
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.err))
+                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.err))
                 .help(superseded ? "Remove this earlier pairing" : "Forget this iPhone")
         }
         .padding(.horizontal, 16)
@@ -350,8 +349,8 @@ struct PairedDeviceRow: View {
     /// "Connected", "Last seen 2 minutes ago", "Never connected".
     private func contact(now: Date) -> some View {
         Text(PhoneContact.line(lastSeen: device.lastSeenAt, connected: connected, now: now))
-            .font(.brandSans(11.5))
-            .foregroundStyle(connected ? Theme.fgMuted : Theme.fgFaint)
+            .font(.ui(11.5))
+            .foregroundStyle(connected ? Theme.ink2 : Theme.ink3)
             .monospacedDigit()
     }
 }
@@ -366,22 +365,22 @@ struct LoginOfferRow: View {
         let phone = model.phoneSync
         VStack(alignment: .leading, spacing: 6) {
             Text("Open Huske at login so your iPhone can always reach this Mac.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Your iPhone can only send recordings while Huske is running.")
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(11.5))
+                .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
                 Button("Open at login") { phone.acceptOpenAtLogin() }
                     .buttonStyle(LinkButtonStyle(fontSize: 12))
                 Button("No thanks") { phone.declineOpenAtLogin() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
             }
             if let error = model.loginItemError {
                 Text(error)
-                    .font(.brandSans(11.5))
+                    .font(.ui(11.5))
                     .foregroundStyle(Theme.err)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -405,27 +404,27 @@ struct PhoneRecordingRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(recording.title.isEmpty ? "Untitled recording" : recording.title)
-                        .font(.brandSans(13.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(13.5, .medium))
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     Spacer(minLength: 12)
                     if recording.durationSeconds > 0 {
                         Text(Self.duration(recording.durationSeconds))
-                            .font(.brandMono(11.5))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.figures(12))
+                            .foregroundStyle(Theme.ink2)
                     }
                 }
                 HStack(spacing: 0) {
                     Text(meta)
-                        .foregroundStyle(Theme.fgFaint)
+                        .foregroundStyle(Theme.ink3)
                     if let status {
-                        Text("  ·  ").foregroundStyle(Theme.fgFaint)
+                        Text("  ·  ").foregroundStyle(Theme.ink3)
                         Text(status)
                             // Partly transcribed is something to read, not
                             // an alarm; the reason below keeps the colour.
                             .foregroundStyle(
                                 recording.state == .failed && !recording.isPartlyTranscribed
-                                    ? Theme.err : Theme.fgMuted)
+                                    ? Theme.err : Theme.ink2)
                     }
                     Spacer(minLength: 12)
                     HStack(spacing: 14) {
@@ -448,13 +447,13 @@ struct PhoneRecordingRow: View {
                         }
                     }
                 }
-                .font(.brandSans(12))
+                .font(.ui(12))
                 .monospacedDigit()
                 .lineLimit(1)
                 if let detail = visibleDetail {
                     Text(detail)
-                        .font(.brandSans(12))
-                        .foregroundStyle(recording.state == .failed ? Theme.err : Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(recording.state == .failed ? Theme.err : Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
@@ -530,7 +529,7 @@ struct ThinProgressBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.bgSunken)
+                Capsule().fill(Theme.field)
                 Capsule()
                     .fill(color)
                     .frame(width: max(4, geo.size.width * min(1, max(0, value ?? 0.12))))
@@ -553,12 +552,12 @@ struct PairPhoneSheet: View {
         VStack(spacing: 0) {
             VStack(spacing: 6) {
                 Text("Pair your iPhone")
-                    .font(.brandSans(20, .semibold))
+                    .font(.ui(20, .semibold))
                     .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
+                    .foregroundStyle(Theme.ink)
                 Text("Open the Camera on your iPhone and point it at this code.")
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)
             }
             .padding(.top, 26)
@@ -576,14 +575,14 @@ struct PairPhoneSheet: View {
                 "The code works once and expires after 10 minutes. Huske on the iPhone can also "
                     + "scan it itself, or take the link pasted from your clipboard."
             )
-            .font(.brandSans(11.5))
-            .foregroundStyle(Theme.fgFaint)
+            .font(.ui(11.5))
+            .foregroundStyle(Theme.ink3)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 30)
             .padding(.bottom, 18)
 
-            Rectangle().fill(Theme.divider).frame(height: 1)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
 
             HStack(spacing: 10) {
                 Button {
@@ -615,7 +614,7 @@ struct PairPhoneSheet: View {
             .padding(.vertical, 14)
         }
         .frame(width: 430)
-        .background(Theme.bg)
+        .background(Theme.canvas)
     }
 
     private func qrBlock(invite: PairingInvite, paired: Bool) -> some View {
@@ -630,7 +629,7 @@ struct PairPhoneSheet: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                        .strokeBorder(Theme.cardBorder, lineWidth: 1)
+                        .strokeBorder(Theme.hairline, lineWidth: 1)
                 )
                 .opacity(paired ? 0.12 : 1)
                 .accessibilityLabel("Pairing QR code")
@@ -649,12 +648,12 @@ struct PairPhoneSheet: View {
         if let paired {
             VStack(spacing: 14) {
                 Text("Paired with \(paired.name ?? "your iPhone") ✓")
-                    .font(.brandSans(13.5, .semibold))
+                    .font(.ui(13.5, .semibold))
                     .foregroundStyle(Theme.ok)
                 // The moment it matters: this iPhone can only reach the Mac
                 // while Huske runs. Offered, never switched on for them.
                 if model.phoneSync.shouldOfferOpenAtLogin {
-                    Rectangle().fill(Theme.divider).frame(height: 1)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                     LoginOfferRow()
                 }
             }
@@ -672,8 +671,8 @@ struct PairPhoneSheet: View {
         if remaining <= 0 {
             HStack(spacing: 10) {
                 Text("This code expired.")
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink2)
                 Button("Show a new code") { model.phoneSync.renewInvite() }
                     .buttonStyle(LinkButtonStyle(fontSize: 12.5))
             }
@@ -682,8 +681,8 @@ struct PairPhoneSheet: View {
                 StatusPill(text: "waiting for iPhone", color: Theme.info, pulsing: true, compact: true)
                 Spacer()
                 Text("Expires in \(Self.countdown(remaining))")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
                     .monospacedDigit()
             }
         }
@@ -711,7 +710,7 @@ struct QRCodeView: View {
             Image(systemName: "qrcode")
                 .resizable()
                 .aspectRatio(1, contentMode: .fit)
-                .foregroundStyle(Theme.fgFaint)
+                .foregroundStyle(Theme.ink3)
         }
     }
 

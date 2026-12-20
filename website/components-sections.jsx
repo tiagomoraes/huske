@@ -1196,7 +1196,7 @@ const FAQS = [
   },
   {
     q: "What permissions does it need on macOS?",
-    a: <p>Microphone, plus Audio Capture for the audio your Mac plays (the Core Audio tap on macOS 14.4 and later) or Screen Recording for the older ScreenCaptureKit path. Huske.app asks when you first record, and the Doctor pane, or <code>huske doctor</code>, explains anything missing. If you’re coming from an older, ad-hoc signed build, macOS asks once more, because the app is now signed with a Developer ID; after that the permissions survive updates.</p>,
+    a: <p>Microphone, plus Audio Capture for the audio your Mac plays (the Core Audio tap on macOS 14.4 and later) or Screen Recording for the older ScreenCaptureKit path. Huske.app asks when you first record, and Settings → Engine → Check setup, or <code>huske doctor</code>, explains anything missing. If you’re coming from an older, ad-hoc signed build, macOS asks once more, because the app is now signed with a Developer ID; after that the permissions survive updates.</p>,
   },
   {
     q: "What if it crashes mid-recording?",
@@ -1212,7 +1212,7 @@ const FAQS = [
   },
   {
     q: "How do I change the settings?",
-    a: <p>Huske.app’s Configuration pane edits everything and checks each change with the engine itself. The same settings live in <code>~/.config/huske/config.toml</code>; <code>huske config set</code> changes them from a terminal, and flags override them for one run.</p>,
+    a: <p>Huske.app’s Settings window (⌘,) edits everything and checks each change with the engine itself. The same settings live in <code>~/.config/huske/config.toml</code>; <code>huske config set</code> changes them from a terminal, and flags override them for one run.</p>,
   },
 ];
 

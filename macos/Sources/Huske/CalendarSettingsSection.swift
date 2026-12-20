@@ -99,13 +99,13 @@ struct CalendarSettingsSection: View {
                     if !source.isEmpty {
                         Text(source)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Theme.fgMuted)
+                            .foregroundStyle(Theme.ink2)
                     }
                     ForEach(calendar.calendars.filter { $0.source == source }) { info in
                         Toggle(isOn: shownBinding(info.id)) {
                             HStack(spacing: 6) {
                                 Circle()
-                                    .fill(Color(hex: info.colorHex) ?? Theme.fgFaint)
+                                    .fill(Color(hex: info.colorHex) ?? Theme.ink3)
                                     .frame(width: 8, height: 8)
                                 Text(info.title)
                             }
@@ -213,7 +213,7 @@ struct CalendarSettingsSection: View {
     private func caption(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(Theme.fgMuted)
+            .foregroundStyle(Theme.ink2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -60,8 +60,8 @@ struct DictionaryCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     SectionLabel("Dictionary")
                     Text("Names, products and jargon you want spelled your way.")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 }
 
                 wordsSection(words: words, config: config, current: current, mode: mode)
@@ -82,7 +82,7 @@ struct DictionaryCard: View {
     }
 
     private var hairline: some View {
-        Rectangle().fill(Theme.divider).frame(height: 1)
+        Rectangle().fill(Theme.hairline).frame(height: 1)
     }
 
     // MARK: - words section
@@ -310,8 +310,8 @@ struct DictionaryCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Color.clear.frame(width: Self.actionWidth, height: 1)
                 }
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(11.5))
+                .foregroundStyle(Theme.ink2)
 
                 HStack(spacing: 8) {
                     InlineField(
@@ -329,7 +329,7 @@ struct DictionaryCard: View {
 
                     Image(systemName: "arrow.right")
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Theme.fgFaint)
+                        .foregroundStyle(Theme.ink3)
                         .frame(width: Self.arrowWidth)
 
                     InlineField(
@@ -392,7 +392,7 @@ struct DictionaryCard: View {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 if index > 0 {
                     Rectangle()
-                        .fill(Theme.divider)
+                        .fill(Theme.hairline)
                         .frame(height: 1)
                         .padding(.horizontal, 8)
                 }
@@ -444,7 +444,7 @@ struct DictionaryCard: View {
 
             Image(systemName: "arrow.right")
                 .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(Theme.fgFaint)
+                .foregroundStyle(Theme.ink3)
                 .frame(width: Self.arrowWidth)
 
             InlineField(
@@ -464,7 +464,7 @@ struct DictionaryCard: View {
                 SmallRowIconButton(
                     symbol: "checkmark",
                     help: "Save correction",
-                    tint: canSave ? Theme.amber : Theme.fgFaint
+                    tint: canSave ? Theme.accent : Theme.ink3
                 ) {
                     commitEditedCorrection()
                 }
@@ -473,7 +473,7 @@ struct DictionaryCard: View {
                 SmallRowIconButton(
                     symbol: "xmark",
                     help: "Cancel editing",
-                    tint: Theme.fgMuted
+                    tint: Theme.ink2
                 ) {
                     cancelEditingCorrection()
                 }
@@ -586,11 +586,11 @@ struct DictionaryCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             HStack(spacing: 5) {
                 Text(title)
-                    .font(.brandSans(12.5, .medium))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5, .medium))
+                    .foregroundStyle(Theme.ink)
                 if explicit {
                     Circle()
-                        .fill(Theme.amber)
+                        .fill(Theme.accent)
                         .frame(width: 4, height: 4)
                         .help("Set explicitly in the config file")
                 }
@@ -598,8 +598,8 @@ struct DictionaryCard: View {
             Spacer()
             if let count {
                 Text(count)
-                    .font(.brandSans(11.5))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(11.5))
+                    .foregroundStyle(Theme.ink2)
                     .monospacedDigit()
             }
         }
@@ -629,22 +629,22 @@ private struct WordPill: View {
 
     private var fillColor: Color {
         if emphasized {
-            return Theme.amber.opacity(colorScheme == .dark ? 0.14 : 0.12)
+            return Theme.accent.opacity(colorScheme == .dark ? 0.14 : 0.12)
         }
         if hovering {
-            return colorScheme == .dark ? Theme.divider : Theme.divider.opacity(0.68)
+            return Theme.raised
         }
-        return colorScheme == .dark ? Theme.divider.opacity(0.75) : Theme.bgSubtle
+        return Theme.raised
     }
 
     private var borderColor: Color {
         if emphasized {
-            return Theme.amber.opacity(0.75)
+            return Theme.accent.opacity(0.75)
         }
         if hovering {
-            return Theme.fgFaint
+            return Theme.ink3
         }
-        return Theme.cardBorder.opacity(colorScheme == .dark ? 0.9 : 0.8)
+        return Theme.hairline
     }
 
     var body: some View {
@@ -671,8 +671,8 @@ private struct WordPill: View {
         HStack(spacing: 3) {
             Button(action: onStartEdit) {
                 Text(word)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.leading, 9)
@@ -685,11 +685,11 @@ private struct WordPill: View {
             Button(action: onRemove) {
                 Image(systemName: "xmark")
                     .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(hoveringRemove ? Theme.fg : Theme.fgMuted)
+                    .foregroundStyle(hoveringRemove ? Theme.ink : Theme.ink2)
                     .frame(width: 18, height: 18)
                     .background(
                         RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                            .fill(hoveringRemove ? Theme.cardBorder.opacity(0.55) : Color.clear)
+                            .fill(hoveringRemove ? Theme.hairline.opacity(0.55) : Color.clear)
                     )
                     .contentShape(Rectangle())
             }
@@ -705,7 +705,7 @@ private struct WordPill: View {
     private var editingBody: some View {
         // Hidden sizer keeps the inline editor snug to what's being typed.
         Text(draft.isEmpty ? " " : draft)
-            .font(.brandSans(12.5))
+            .font(.ui(12.5))
             .opacity(0)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
@@ -713,8 +713,8 @@ private struct WordPill: View {
             .overlay(alignment: .leading) {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .focused($editFocused)
@@ -750,17 +750,17 @@ private struct WordPillDragPreview: View {
 
     var body: some View {
         Text(word)
-            .font(.brandSans(12.5, .medium))
-            .foregroundStyle(Theme.fg)
+            .font(.ui(12.5, .medium))
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 4.5)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(Theme.bgElevated)
+                    .fill(Theme.raised)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .strokeBorder(Theme.amber.opacity(0.75), lineWidth: 1)
+                    .strokeBorder(Theme.accent.opacity(0.75), lineWidth: 1)
             )
     }
 }
@@ -783,8 +783,8 @@ private struct CorrectionRuleRow: View {
             Button(action: onEdit) {
                 HStack(spacing: 8) {
                     Text(heard)
-                        .font(.brandSans(12.5))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink2)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.horizontal, 8)
@@ -792,12 +792,12 @@ private struct CorrectionRuleRow: View {
 
                     Image(systemName: "arrow.right")
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Theme.fgFaint)
+                        .foregroundStyle(Theme.ink3)
                         .frame(width: arrowWidth)
 
                     Text(written)
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.horizontal, 8)
@@ -813,8 +813,8 @@ private struct CorrectionRuleRow: View {
                 SmallRowIconButton(
                     symbol: "pencil",
                     help: "Edit correction",
-                    tint: Theme.fgMuted,
-                    hoverTint: Theme.fg
+                    tint: Theme.ink2,
+                    hoverTint: Theme.ink
                 ) {
                     onEdit()
                 }
@@ -824,8 +824,8 @@ private struct CorrectionRuleRow: View {
                 SmallRowIconButton(
                     symbol: "xmark",
                     help: "Remove correction",
-                    tint: hovering ? Theme.fgMuted : Theme.fgFaint,
-                    hoverTint: Theme.fg
+                    tint: hovering ? Theme.ink2 : Theme.ink3,
+                    hoverTint: Theme.ink
                 ) {
                     onRemove()
                 }
@@ -836,8 +836,8 @@ private struct CorrectionRuleRow: View {
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                 .fill(
                     isHighlighted
-                        ? Theme.amber.opacity(0.11)
-                        : (hovering ? Theme.bgSunken.opacity(0.45) : Color.clear))
+                        ? Theme.accent.opacity(0.11)
+                        : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
         )
         .pointingCursor(hovering: $hovering)
         .animation(Theme.easeFast, value: hovering)
@@ -848,7 +848,7 @@ private struct CorrectionRuleRow: View {
 private struct SmallRowIconButton: View {
     let symbol: String
     let help: String
-    var tint: Color = Theme.fgMuted
+    var tint: Color = Theme.ink2
     var hoverTint: Color?
     let action: () -> Void
 
@@ -862,7 +862,7 @@ private struct SmallRowIconButton: View {
                 .frame(width: 22, height: 22)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                        .fill(hovering ? Theme.divider.opacity(0.85) : Color.clear)
+                        .fill(hovering ? Theme.hairline.opacity(0.85) : Color.clear)
                 )
                 .contentShape(Rectangle())
         }
@@ -886,25 +886,25 @@ private struct InlineField: View {
     @Environment(\.screenRendering) private var rendering
 
     private var promptColor: Color {
-        Theme.fgMuted.opacity(colorScheme == .dark ? 0.72 : 0.8)
+        Theme.ink2.opacity(colorScheme == .dark ? 0.72 : 0.8)
     }
 
     var body: some View {
         Group {
             if rendering {
                 Text(text.isEmpty ? prompt : text)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(text.isEmpty ? promptColor : Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(text.isEmpty ? promptColor : Theme.ink)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField(
                     "", text: $text,
-                    prompt: Text(prompt).font(.brandSans(12.5)).foregroundStyle(promptColor)
+                    prompt: Text(prompt).font(.ui(12.5)).foregroundStyle(promptColor)
                 )
                 .textFieldStyle(.plain)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .onSubmit(onSubmit)
             }
         }
@@ -912,12 +912,12 @@ private struct InlineField: View {
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.5))
+                .fill(Theme.field)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                 .strokeBorder(
-                    isFocused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                    isFocused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
         .animation(Theme.easeFast, value: isFocused)
     }

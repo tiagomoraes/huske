@@ -1,0 +1,408 @@
+// The record control, the toolbar's one item. Recording state and the
+// controls that change it are chrome, not content: they sit in the toolbar,
+// so every pane has them at the same coordinates (Music's transport works
+// the same way). It replaces the sidebar's old transport box.
+//
+// Idle, it is a single red Record button, the only tinted control in the
+// window. While recording it becomes the transport: the Huske mark alive
+// (the three lines become the level meter and the bar is lit), the elapsed
+// time, Pause and Stop. The live mark proves audio is arriving, which a
+// pulsing dot alone never did.
+//
+// On macOS 26 the toolbar draws the glass capsule around this; before 26 the
+// control brings a material capsule of its own (Glass.swift).
+
+import HuskeKit
+import SwiftUI
+
+struct RecordControl: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.screenRendering) private var screenRendering
+
+    /// Stop is two-step here: the ambient control is easy to hit by accident
+    /// and a stop cannot be undone (restarting mints a new session id, so the
+    /// recording splits). The Now pane's labelled Stop, ⌘. and the menu bar
+    /// stay single-action: going there is intent enough.
+    @State private var stopArmed = false
+    @State private var disarmTask: Task<Void, Never>?
+
+    private static let armedSeconds: UInt64 = 3
+
+    var body: some View {
+        content
+            .motion(Theme.morph, value: status)
+            .motion(Theme.ease, value: stopArmed)
+            .onChange(of: status) { _, new in
+                disarmStop()
+                announce(new)
+            }
+            .onChange(of: model.pane) { disarmStop() }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Recording")
+    }
+
+    // MARK: state
+
+    private enum Status: Equatable {
+        case idle, starting, connecting, recording, paused, finishing, failed
+    }
+
+    private var status: Status {
+        switch model.session.phase {
+        case .idle: return .idle
+        case .launching: return .starting
+        case .failed: return .failed
+        case .active:
+            guard let snapshot = model.session.snapshot else { return .connecting }
+            if snapshot.stopping { return .finishing }
+            if snapshot.paused { return .paused }
+            return snapshot.recording ? .recording : .connecting
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.session.phase {
+        case .idle:
+            recordButton
+        case .launching:
+            pending("Starting…", help: "Huske is starting the recording engine")
+        case .failed(let message):
+            failed(message)
+        case .active:
+            if let snapshot = model.session.snapshot {
+                live(snapshot)
+            } else {
+                pending("Connecting…", help: "Connecting to the session")
+            }
+        }
+    }
+
+    // MARK: idle
+
+    /// No `keyboardShortcut`: ⌘R is bound by the app menu, which works from
+    /// anywhere; the help text only advertises it.
+    private var recordButton: some View {
+        Button {
+            model.startRecording()
+        } label: {
+            Label("Record", systemImage: "record.circle")
+        }
+        .labelStyle(.titleAndIcon)
+        .recordButtonStyle()
+        .disabled(!model.engineReady)
+        .help(model.engineReady ? "Start recording (⌘R)" : blockedReason)
+    }
+
+    /// Why the control is inert: the toolbar is on every pane, so it is often
+    /// the first place a broken engine is noticed.
+    private var blockedReason: String {
+        if model.engineUnusable { return "Huske can't run the selected engine. See Now for the fix." }
+        if model.engineOutdated { return "Upgrade the engine before recording" }
+        return "No Huske engine found"
+    }
+
+    // MARK: live
+
+    private func live(_ snapshot: ControlSnapshot) -> some View {
+        HStack(spacing: 2) {
+            Button {
+                model.pane = .record
+            } label: {
+                HStack(spacing: 7) {
+                    LiveMark(snapshot: snapshot, size: 18)
+                    SessionClock(
+                        startedAt: snapshot.sessionStartedAt,
+                        endedAt: model.session.stopRequestedAt,
+                        font: .figures(13, .medium),
+                        // Dimmed while paused: the session clock still counts,
+                        // but it is no longer counting recorded audio.
+                        tint: snapshot.paused ? Theme.ink3 : Theme.ink)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 8)
+            }
+            .buttonStyle(TransportButtonStyle())
+            .help("Show Now")
+            .accessibilityLabel(snapshot.paused ? "Paused. Show Now" : "Recording. Show Now")
+
+            if snapshot.stopping {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Finishing")
+                        .font(.ui(12.5, .medium))
+                        .foregroundStyle(Theme.ink2)
+                }
+                .padding(.horizontal, 8)
+                .help("Transcribing what is left, then stopping")
+            } else {
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 3)
+                    .accessibilityHidden(true)
+
+                Button {
+                    disarmStop()
+                    model.session.pauseResume()
+                } label: {
+                    Image(systemName: snapshot.paused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 28)
+                }
+                .buttonStyle(TransportButtonStyle())
+                .help(snapshot.paused ? "Resume recording" : "Pause recording")
+                .accessibilityLabel(snapshot.paused ? "Resume recording" : "Pause recording")
+
+                stopButton
+            }
+        }
+        .frame(height: 28)
+        .toolbarCapsuleBeforeGlass()
+    }
+
+    /// An icon until armed; armed, it says "Stop" in the recording red, and
+    /// the second click is the real stop. It disarms itself after a moment.
+    private var stopButton: some View {
+        Button {
+            if stopArmed {
+                disarmStop()
+                model.session.requestStop()
+            } else {
+                armStop()
+            }
+        } label: {
+            Group {
+                if stopArmed {
+                    Text("Stop")
+                        .font(.ui(12.5, .semibold))
+                        .foregroundStyle(Theme.onSignal)
+                        .padding(.horizontal, 12)
+                        .frame(height: 24)
+                        .background(Capsule().fill(Theme.signal))
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                } else {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 28)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .buttonStyle(TransportButtonStyle(washes: !stopArmed))
+        .help(stopArmed ? "Click again to stop. Cancels itself in a moment." : "Stop recording (asks once more)")
+        .accessibilityLabel(stopArmed ? "Confirm stop recording" : "Stop recording, needs confirmation")
+    }
+
+    // MARK: starting, failed
+
+    private func pending(_ text: String, help: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text)
+                .font(.ui(12.5, .medium))
+                .foregroundStyle(Theme.ink2)
+            Button {
+                model.session.cancelLaunch()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 24)
+            }
+            .buttonStyle(TransportButtonStyle())
+            .help("Cancel starting the session")
+            .accessibilityLabel("Cancel starting the session")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 2)
+        .frame(height: 28)
+        .help(help)
+        .toolbarCapsuleBeforeGlass()
+    }
+
+    private func failed(_ message: String) -> some View {
+        HStack(spacing: 2) {
+            Button {
+                model.pane = .record
+            } label: {
+                Label("Couldn't record", systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(.titleAndIcon)
+                    .font(.ui(12.5, .medium))
+                    .foregroundStyle(Theme.ink)
+                    .symbolRenderingMode(.multicolor)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(TransportButtonStyle())
+            .help(message)
+            Button {
+                model.session.dismissFailure()
+                model.startRecording()
+            } label: {
+                Text("Retry")
+                    .font(.ui(12.5, .semibold))
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(TransportButtonStyle())
+            .help("Try starting again")
+        }
+        .frame(height: 28)
+        .toolbarCapsuleBeforeGlass()
+    }
+
+    // MARK: two-step stop
+
+    private func armStop() {
+        stopArmed = true
+        disarmTask?.cancel()
+        disarmTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.armedSeconds * 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            stopArmed = false
+        }
+    }
+
+    private func disarmStop() {
+        disarmTask?.cancel()
+        disarmTask = nil
+        stopArmed = false
+    }
+
+    // MARK: VoiceOver
+
+    /// Without this a VoiceOver user gets no signal that recording started or
+    /// stopped.
+    private func announce(_ status: Status) {
+        guard !screenRendering else { return }
+        let message: String
+        switch status {
+        case .recording: message = "Recording started"
+        case .paused: message = "Recording paused"
+        case .finishing: message = "Finishing. Transcribing the remaining audio"
+        case .idle: message = "Recording stopped"
+        case .failed: message = "Recording session failed"
+        case .starting, .connecting: return
+        }
+        AccessibilityNotification.Announcement(message).post()
+    }
+}
+
+// MARK: - pieces
+
+/// The Huske mark, alive. The margin bar is the recording light (lit while
+/// recording, ink while paused) and the three lines are the level meter:
+/// the top line follows whichever source is louder, the second the
+/// microphone, the third what the Mac plays. 20 fps, only while audio is
+/// actually moving, and still under Reduce Motion.
+struct LiveMark: View {
+    let snapshot: ControlSnapshot
+    var size: CGFloat = 18
+
+    @State private var meter = MeterEngine()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var moving: Bool {
+        snapshot.recording && !snapshot.paused && !snapshot.stopping
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !moving || reduceMotion)) { context in
+            let levels = meter.sample(
+                micDb: moving ? snapshot.peakMicDb : -120,
+                systemDb: moving ? snapshot.peakSystemDb : -120,
+                at: context.date)
+            let still = !moving || reduceMotion
+            MarkGlyph(
+                fractions: still
+                    ? [1, 1, 1]
+                    : [
+                        max(levels.mic.level, levels.system.level),
+                        levels.mic.level,
+                        levels.system.level,
+                    ],
+                lit: snapshot.recording && !snapshot.paused)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The mark's geometry on its 64-unit grid; `fractions` scale the three
+/// lines (0…1, floored so the mark never vanishes).
+struct MarkGlyph: View {
+    var fractions: [Double] = [1, 1, 1]
+    var lit = true
+
+    private static let lines: [(y: CGFloat, width: CGFloat)] = [(27.5, 27), (38, 19), (48.5, 11)]
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let u = canvasSize.width / 64.0
+            func pill(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Path {
+                Path(
+                    roundedRect: CGRect(x: x * u, y: y * u, width: w * u, height: h * u),
+                    cornerRadius: 2.75 * u, style: .continuous)
+            }
+            context.fill(pill(13.25, 9.5, 5.5, 44.5), with: .color(lit ? Theme.signal : Theme.ink3))
+            for (index, line) in Self.lines.enumerated() {
+                let fraction = index < fractions.count ? fractions[index] : 1
+                let width = max(5.5, line.width * (0.3 + 0.7 * min(max(fraction, 0), 1)))
+                context.fill(pill(23.75, line.y, width, 5.5), with: .color(Theme.ink))
+            }
+        }
+    }
+}
+
+/// A transport button inside the toolbar capsule: no bezel of its own (the
+/// capsule is the bezel), a soft wash on hover, a deeper one when pressed.
+struct TransportButtonStyle: ButtonStyle {
+    /// False for a label that brings its own fill (the armed Stop).
+    var washes = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration, washes: washes)
+    }
+
+    private struct StyledBody: View {
+        let configuration: Configuration
+        let washes: Bool
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(Theme.ink)
+                .frame(height: 26)
+                .background(
+                    Capsule()
+                        .fill(
+                            washes
+                                ? (configuration.isPressed
+                                    ? Theme.selection.opacity(1.6)
+                                    : (hovering ? Theme.selection : Color.clear))
+                                : Color.clear)
+                )
+                .contentShape(Capsule())
+                .opacity(isEnabled ? 1 : 0.4)
+                .hoverTracking($hovering)
+                .animation(Theme.easeFast, value: hovering)
+        }
+    }
+}
+
+extension View {
+    /// The Record button: the system's prominent button lit with the signal
+    /// red — Liquid Glass on macOS 26, the bordered prominent push button
+    /// before it.
+    @ViewBuilder
+    func recordButtonStyle() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            buttonStyle(.glassProminent).tint(Theme.signal)
+        } else {
+            buttonStyle(.borderedProminent).tint(Theme.signal)
+        }
+        #else
+        buttonStyle(.borderedProminent).tint(Theme.signal)
+        #endif
+    }
+}

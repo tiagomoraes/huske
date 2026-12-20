@@ -12,16 +12,16 @@ struct AccessibilityGuideSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name who's talking in calls")
-                    .font(.brandSans(20, .semibold))
+                    .font(.ui(20, .semibold))
                     .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
+                    .foregroundStyle(Theme.ink)
                 Text(
                     "In Google Meet, Microsoft Teams and Discord calls, Huske can mark what the other "
                         + "side says with the name the call app shows. macOS needs your permission "
                         + "for Huske to read that window."
                 )
-                .font(.brandSans(13))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink2)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -50,21 +50,21 @@ struct AccessibilityGuideSheet: View {
                 "Huske only reads the call window while a call app uses your microphone. It never "
                     + "clicks or types there, and the names stay on this Mac."
             )
-            .font(.brandSans(11.5))
-            .foregroundStyle(Theme.fgFaint)
+            .font(.ui(11.5))
+            .foregroundStyle(Theme.ink3)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 26)
             .padding(.bottom, 20)
 
-            Rectangle().fill(Theme.divider).frame(height: 1)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
 
             footer(access)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
         }
         .frame(width: 460)
-        .background(Theme.bg)
+        .background(Theme.canvas)
         .animation(Theme.ease, value: access.trusted)
         .animation(Theme.ease, value: access.waiting)
     }
@@ -75,8 +75,8 @@ struct AccessibilityGuideSheet: View {
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.brandSans(13.5, .medium))
-                    .foregroundStyle(ring == .done ? Theme.fgMuted : Theme.fg)
+                    .font(.ui(13.5, .medium))
+                    .foregroundStyle(ring == .done ? Theme.ink2 : Theme.ink)
                 FieldNote(note)
             }
         }
@@ -86,16 +86,16 @@ struct AccessibilityGuideSheet: View {
     private func status(_ access: AccessibilityAccess) -> some View {
         if access.trusted {
             Text("Allowed. The next lines of a call get names.")
-                .font(.brandSans(13, .semibold))
+                .font(.ui(13, .semibold))
                 .foregroundStyle(Theme.ok)
         } else if access.waiting {
             Text("Waiting for the switch. This updates by itself.")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink2)
         } else if access.asked {
             Text("Not allowed yet. Open System Settings again to find the switch.")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink2)
         }
     }
 
@@ -112,8 +112,8 @@ struct AccessibilityGuideSheet: View {
                     model.config.set("call_names", to: .bool(false))
                     access.guideVisible = false
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.fgMuted, hoverTint: Theme.fg))
-                .help("Stop naming who's talking. Configuration → Calls turns it back on.")
+                .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
+                .help("Stop naming who's talking. Settings → Recording → Calls turns it back on.")
                 Spacer()
                 Button("Not now") { access.guideVisible = false }
                     .buttonStyle(SecondaryButtonStyle())

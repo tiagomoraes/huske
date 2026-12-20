@@ -9,7 +9,7 @@
 # built it, then crashed on launch everywhere else. This runs the app's
 # offscreen `--render-screens` mode, which initialises the app the way a
 # launch does (fonts included), renders the main screens without the window
-# server, and exits. It fails if the app traps, registers no brand fonts, or
+# server, and exits. It fails if the app traps, never starts rendering, or
 # renders nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,8 +42,8 @@ if [[ $status -ne 0 ]]; then
   echo "smoke launch: Huske exited with status $status" >&2
   exit 1
 fi
-if ! grep -q "brand fonts registered: true" <<<"$log"; then
-  echo "smoke launch: the brand fonts did not register (resource bundle not found?)" >&2
+if ! grep -q "render-screens: started" <<<"$log"; then
+  echo "smoke launch: the screen renderer never started" >&2
   exit 1
 fi
 count=$(find "$out/screens" -name '*.png' | wc -l | tr -d ' ')
@@ -51,4 +51,4 @@ if [[ "$count" -eq 0 ]]; then
   echo "smoke launch: no screens rendered" >&2
   exit 1
 fi
-echo "smoke launch: ok, $count screens rendered with the brand fonts"
+echo "smoke launch: ok, $count screens rendered"

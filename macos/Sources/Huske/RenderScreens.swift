@@ -26,9 +26,8 @@ enum ScreenRenderer {
         // A render must not open the Accessibility guide on its own.
         AccessibilityAccess.offersOnItsOwn = false
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        // `scripts/smoke-launch.sh` checks this line: a packaged app that
-        // can't find its resource bundle renders with system fonts instead.
-        print("brand fonts registered: \(BrandFonts.registered)")
+        // `scripts/smoke-launch.sh` checks this line: the renderer started.
+        print("render-screens: started")
         render(into: outDir)
         return true
     }
@@ -55,8 +54,8 @@ enum ScreenRenderer {
         screens.append(
             ("root-transcripts-original",
              AnyView(RootView().environment(originalModel).environment(\.transcriptPreviewShowsOriginal, true))))
-        // The transport dock is the reason this one exists: recording state and
-        // its controls must be present on a pane that isn't Record.
+        // The toolbar record control is the reason this one exists: recording
+        // state and its controls must be present on a pane that isn't Now.
         let recordingElsewhere = makeTranscriptsModel()
         recordingElsewhere.pane = .transcripts
         recordingElsewhere.session.setPhaseForDemo(.active(attached: false))
@@ -71,21 +70,6 @@ enum ScreenRenderer {
         pausedElsewhere.session.ingest(message: .state(paused))
         screens.append(
             ("root-transcripts-paused", AnyView(RootView().environment(pausedElsewhere))))
-        let doctorModel = makeDoctorModel()
-        doctorModel.pane = .doctor
-        screens.append(("root-doctor", AnyView(RootView().environment(doctorModel))))
-        let configModel = makeConfigModel()
-        configModel.pane = .configuration
-        screens.append(("root-config", AnyView(RootView().environment(configModel))))
-        // Cloud sync owns the whole ADR 0009 publish story, so it stays under
-        // the same headless design review as every other pane.
-        let syncModel = makeConfigModel()
-        syncModel.pane = .connect
-        screens.append(("root-cloud-sync", AnyView(RootView().environment(syncModel))))
-        for (suffix, githubModel) in makeGitHubSyncModels() {
-            githubModel.pane = .connect
-            screens.append(("root-cloud-sync-\(suffix)", AnyView(RootView().environment(githubModel))))
-        }
         let paletteModel = makeActiveModel()
         paletteModel.paletteVisible = true
         screens.append(("root-palette", AnyView(RootView().environment(paletteModel))))
@@ -105,6 +89,31 @@ enum ScreenRenderer {
         screens.append(("root-iphone-empty", AnyView(RootView().environment(emptyPhoneModel))))
 
         var sized: [(String, AnyView, CGSize)] = screens.map { ($0.0, $0.1, CGSize(width: 1080, height: 720)) }
+
+        // The Settings window, one tab per screen at the window's own size.
+        // Pages are rendered directly: the tab strip is the system's.
+        let settings = SettingsView.size
+        func settingsPage(_ tab: SettingsTab, _ model: AppModel, height: CGFloat? = nil) -> (AnyView, CGSize) {
+            (AnyView(SettingsPage(tab: tab).environment(model)),
+             CGSize(width: settings.width, height: height ?? settings.height))
+        }
+        let generalModel = makeIdleModel()
+        let (general, generalSize) = settingsPage(.general, generalModel)
+        sized.append(("settings-general", general, generalSize))
+        let (recording, recordingSize) = settingsPage(.recording, makeConfigModel(), height: 1500)
+        sized.append(("settings-recording", recording, recordingSize))
+        let (transcription, transcriptionSize) = settingsPage(.transcription, makeConfigModel(), height: 1500)
+        sized.append(("settings-transcription", transcription, transcriptionSize))
+        // Cloud sync owns the whole ADR 0009 publish story, so it stays under
+        // the same headless design review as every other screen.
+        let (sync, syncSize) = settingsPage(.sync, makeConfigModel(), height: 900)
+        sized.append(("settings-sync", sync, syncSize))
+        for (suffix, githubModel) in makeGitHubSyncModels() {
+            let (page, size) = settingsPage(.sync, githubModel, height: 900)
+            sized.append(("settings-sync-\(suffix)", page, size))
+        }
+        let (engine, engineSize) = settingsPage(.engine, makeDoctorModel(), height: 1100)
+        sized.append(("settings-engine", engine, engineSize))
         // The whole Configuration pane, tall enough that nothing is cut: the
         // dictionary and transcript cleanup in the states that matter —
         // Apple Intelligence ready, a cloud provider waiting for consent, and
@@ -114,17 +123,15 @@ enum ScreenRenderer {
             ("config-cleanup-cloud-consent", CleanupFixture.cloudAwaitingConsent),
             ("config-cleanup-cloud-key", CleanupFixture.cloudNeedsKey),
         ] {
-            let cleanupModel = makeCleanupConfigModel(fixture)
-            cleanupModel.pane = .configuration
-            sized.append((name, AnyView(RootView().environment(cleanupModel)), CGSize(width: 1080, height: 2440)))
+            let (page, size) = settingsPage(.transcription, makeCleanupConfigModel(fixture), height: 1900)
+            sized.append((name, page, size))
         }
         // Transcription models (`huske models`): the Model row on the
         // Configuration pane, and the picker sheet — one model in use, one
         // downloading, two that don't transcribe the configured language, a
         // Try result — plus an ad-hoc repo in use with a refused entry.
-        let modelsConfig = makeCleanupConfigModel(.modelCatalog)
-        modelsConfig.pane = .configuration
-        sized.append(("config-models", AnyView(RootView().environment(modelsConfig)), CGSize(width: 1080, height: 2440)))
+        let (modelsPage, modelsSize) = settingsPage(.transcription, makeCleanupConfigModel(.modelCatalog), height: 1900)
+        sized.append(("config-models", modelsPage, modelsSize))
         sized.append(
             ("models-sheet", AnyView(ModelPickerSheet().environment(makeModelsSheetModel(adhoc: false))),
              CGSize(width: 680, height: 2000)))
@@ -167,12 +174,12 @@ enum ScreenRenderer {
         // Settings → Calendar (ADR 0016), before and after connecting.
         let calendarIdle = makeConfigModel()
         calendarIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: false)
-        sized.append(("settings-calendar-connect", AnyView(AppSettingsView().environment(calendarIdle)),
-                      CGSize(width: 520, height: 760)))
+        let (calendarConnect, calendarConnectSize) = settingsPage(.calendar, calendarIdle)
+        sized.append(("settings-calendar-connect", calendarConnect, calendarConnectSize))
         let calendarOn = makeConfigModel()
         calendarOn.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
-        sized.append(("settings-calendar", AnyView(AppSettingsView().environment(calendarOn)),
-                      CGSize(width: 520, height: 1240)))
+        let (calendarPage, calendarSize) = settingsPage(.calendar, calendarOn, height: 900)
+        sized.append(("settings-calendar", calendarPage, calendarSize))
 
         let args = CommandLine.arguments
         let live = args.contains("--live")
@@ -187,7 +194,7 @@ enum ScreenRenderer {
                     named: dark ? .darkAqua : .aqua)
                 if live {
                     let url = outDir.appendingPathComponent("\(name)\(dark ? "-dark" : "").png")
-                    if captureLive(view, size: size, dark: dark, to: url) {
+                    if captureLive(view, size: size, dark: dark, windowed: name.hasPrefix("root-"), to: url) {
                         print("wrote \(url.path)")
                     } else {
                         FileHandle.standardError.write(Data("live capture failed: \(name)\n".utf8))
@@ -195,11 +202,10 @@ enum ScreenRenderer {
                     continue
                 }
                 let framed = view
-                    .tint(Theme.amber)
                     .environment(\.screenRendering, true)
                     .environment(\.colorScheme, dark ? .dark : .light)
                     .frame(width: size.width, height: size.height)
-                    .background(Theme.bg)
+                    .background(Theme.canvas)
                 let renderer = ImageRenderer(content: framed)
                 renderer.scale = 2.0
                 guard let image = renderer.nsImage,
@@ -218,19 +224,33 @@ enum ScreenRenderer {
         NSApplication.shared.appearance = nil
     }
 
-    /// One screen in a real borderless window, captured by the window server.
-    private static func captureLive(_ view: AnyView, size: CGSize, dark: Bool, to url: URL) -> Bool {
+    /// One screen in a real window, captured by the window server. Main-window
+    /// screens (`windowed`) get the real chrome: a titled, full-size-content
+    /// window whose hosting view bridges SwiftUI toolbars, so the record
+    /// control and the sidebar's glass render as they do in the app.
+    private static func captureLive(
+        _ view: AnyView, size: CGSize, dark: Bool, windowed: Bool, to url: URL
+    ) -> Bool {
+        let style: NSWindow.StyleMask =
+            windowed ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
-            styleMask: [.borderless], backing: .buffered, defer: false)
+            styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = NSHostingView(
+        let host = NSHostingView(
             rootView: view
-                .tint(Theme.amber)
                 .environment(\.colorScheme, dark ? .dark : .light)
                 .frame(width: size.width, height: size.height)
-                .background(Theme.bg))
+                .background(Theme.canvas))
+        if windowed {
+            host.sceneBridgingOptions = [.toolbars]
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = false
+            window.toolbarStyle = .unified
+            window.toolbar = NSToolbar(identifier: "render")
+        }
+        window.contentView = host
         window.setFrame(NSRect(origin: NSPoint(x: 40, y: 40), size: size), display: true)
         window.orderFrontRegardless()
         // Let SwiftUI lay out, AppKit draw, and any first-appearance task run.

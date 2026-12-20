@@ -167,7 +167,7 @@ const FirstRunDoc = () => (
       <li>
         <h4>Check your setup</h4>
         <Term lines={[{ cmd: "huske doctor" }]}/>
-        <p>It checks Python, the model, your microphone, the system-audio backend, and that the output folders are writable. Huske.app’s Doctor pane shows the same checks with a fix for each. <code>huske doctor --json</code> prints them for scripts.</p>
+        <p>It checks Python, the model, your microphone, the system-audio backend, and that the output folders are writable. Huske.app shows the same checks, with a fix for each, under Settings → Engine → Check setup. <code>huske doctor --json</code> prints them for scripts.</p>
       </li>
       <li>
         <h4>Grant the macOS permissions</h4>
@@ -265,7 +265,7 @@ const TranscriptionDoc = () => (
   <DocsSection id="transcription" title="Transcription">
     <p className="docs-lead">
       Choose the model, say which language you speak, give Huske your words, and decide whether a
-      second pass cleans the text up. Huske.app has all of this under Configuration.
+      second pass cleans the text up. Huske.app has all of this under Settings → Transcription.
     </p>
 
     <h3>The model</h3>
@@ -347,7 +347,7 @@ const TranscriptionDoc = () => (
 const AutostartDoc = () => (
   <DocsSection id="autostart" title="Autostart on login">
     <p className="docs-lead">
-      In the app: <strong>Configuration → This app → Open Huske at login</strong> and{" "}
+      In the app: <strong>Settings → General → Open Huske at login</strong> and{" "}
       <strong>Start recording when Huske opens</strong>. Prefer no app at all?{" "}
       <code>huske autostart install</code> registers a LaunchAgent that runs a headless{" "}
       <code>huske run</code> at every login.
@@ -434,7 +434,7 @@ const ConfigDoc = () => (
   <DocsSection id="config" title="Configuration">
     <p className="docs-lead">
       Everything lives in one optional TOML file. Precedence is{" "}
-      <strong>defaults, then config.toml, then flags</strong>. Huske.app’s Configuration pane and{" "}
+      <strong>defaults, then config.toml, then flags</strong>. Huske.app’s Settings window and{" "}
       <code>huske config set</code> edit it, and check every change with the engine, so a typo is
       an error, not a silent no-op.
     </p>
@@ -493,7 +493,7 @@ const SearchDoc = () => (
       vendor train on your content.
     </p>
     <p className="docs-aside">
-      A sync error names its cause and the fix, and stays in the Cloud sync pane (and as a session
+      A sync error names its cause and the fix, and stays in Settings → Sync (and as a session
       warning) until a clean run clears it. Offline, sync keeps retrying for the whole session, and a
       new transcript syncs as soon as it can.
     </p>

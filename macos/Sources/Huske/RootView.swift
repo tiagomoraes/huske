@@ -1,35 +1,28 @@
 import HuskeKit
 import SwiftUI
 
+/// The three places in the main window. Everything else is a setting and
+/// lives in the Settings window (⌘,), see `SettingsTab`.
 enum Pane: String, CaseIterable, Identifiable {
     case record
     case transcripts
     case phone
-    case connect
-    case doctor
-    case configuration
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .record: return "Record"
+        case .record: return "Now"
         case .transcripts: return "Transcripts"
         case .phone: return "iPhone"
-        case .connect: return "Cloud sync"
-        case .doctor: return "Doctor"
-        case .configuration: return "Configuration"
         }
     }
 
     var symbol: String {
         switch self {
         case .record: return "waveform"
-        case .transcripts: return "text.document"
+        case .transcripts: return "doc.text"
         case .phone: return "iphone"
-        case .connect: return "icloud.and.arrow.up"
-        case .doctor: return "stethoscope"
-        case .configuration: return "slider.horizontal.3"
         }
     }
 
@@ -38,17 +31,17 @@ enum Pane: String, CaseIterable, Identifiable {
         case .record: return "1"
         case .transcripts: return "2"
         case .phone: return "3"
-        case .connect: return "4"
-        case .doctor: return "5"
-        case .configuration: return "6"
         }
     }
 }
 
-/// Custom chrome: the system title bar is hidden; a branded rail owns
-/// navigation (traffic lights float over its top-left corner).
+/// The window is the system's own: a `NavigationSplitView` whose sidebar is
+/// a real sidebar `List` (on macOS 26 the floating Liquid Glass panel, with
+/// row heights that follow the person's sidebar size setting), and a unified
+/// toolbar that carries one thing, the record control.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var model = model
@@ -56,20 +49,26 @@ struct RootView: View {
             if model.binaryMissing {
                 OnboardingView()
             } else {
-                HStack(spacing: 0) {
+                NavigationSplitView {
                     SidebarView()
-                    Rectangle()
-                        .fill(Theme.divider)
-                        .frame(width: 1)
+                        .navigationSplitViewColumnWidth(min: 180, ideal: 204, max: 260)
+                } detail: {
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.bg)
+                        .background(Theme.canvas)
+                        .toolbar {
+                            ToolbarItem(placement: .primaryAction) {
+                                RecordControl()
+                            }
+                        }
                 }
                 .overlay { CommandPaletteOverlay() }
             }
         }
-        .ignoresSafeArea()
-        .background(Theme.bg)
+        .background(Theme.canvas)
+        .task {
+            model.settingsOpener = { openSettings() }
+        }
         .sheet(isPresented: $model.recoverSheetVisible) {
             RecoverSheet()
         }
@@ -125,112 +124,156 @@ struct RootView: View {
         case .record: RecordView()
         case .transcripts: TranscriptsView()
         case .phone: PhoneView()
-        case .connect: ConnectView()
-        case .doctor: DoctorView()
-        case .configuration: ConfigView()
         }
     }
 }
 
 // MARK: - sidebar
 
+/// Three places and a way to Settings. No wordmark, no version, no boxes:
+/// the window already says it is Huske, and the sidebar's job is to say where
+/// you are. State shows only when it matters — a red dot on Now while
+/// recording, a count on iPhone while recordings are on their way.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Clearance for the traffic lights, then the wordmark.
-            wordmark
-                .padding(.top, 44)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 22)
+        List(selection: selection) {
+            ForEach(Pane.allCases) { pane in
+                SidebarRow(pane: pane)
+                    .tag(pane)
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SidebarFooter()
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Pane.allCases) { pane in
-                    SidebarItemView(pane: pane)
+    /// The list selects optionally; the window always shows one pane.
+    private var selection: Binding<Pane?> {
+        Binding(
+            get: { model.pane },
+            set: { if let pane = $0 { model.pane = pane } })
+    }
+}
+
+struct SidebarRow: View {
+    @Environment(AppModel.self) private var model
+    let pane: Pane
+
+    var body: some View {
+        Label {
+            HStack(spacing: 6) {
+                Text(pane.title)
+                Spacer(minLength: 4)
+                if pane == .record, isRecording {
+                    // The recording light: red while it records, dimmed
+                    // while paused, like the toolbar mark.
+                    Circle()
+                        .fill(isPaused ? Theme.ink3 : Theme.signal)
+                        .frame(width: 7, height: 7)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 10)
-
-            Spacer()
-
-            // Always present, in every state — the transport is chrome, and a
-            // box that comes and goes would move the footer under the cursor.
-            TransportDock()
-                .padding(.horizontal, 14)
-                .padding(.bottom, 8)
-
-            footer
-                .padding(.horizontal, 18)
-                .padding(.bottom, 14)
+            .motion(Theme.settle, value: isRecording)
+        } icon: {
+            Image(systemName: pane.symbol)
+                // Monochrome: the sidebar is chrome, and colour is the
+                // recording light's job. `.secondary` still turns white on an
+                // emphasised selection.
+                .foregroundStyle(.secondary)
         }
-        .frame(width: 216)
-        .frame(maxHeight: .infinity)
-        .background(Theme.bgSidebar)
+        .badge(pane == .phone ? phoneOnTheWay : 0)
+        .accessibilityLabel(accessibilityLabel)
+        .help("\(pane.title) (⌘\(String(pane.shortcut.character)))")
     }
 
-    private var wordmark: some View {
-        HStack(spacing: 9) {
-            LogoMark(size: 26)
-            // The one soft moment in the system: "huske" in italic serif.
-            Text("huske")
-                .font(.brandSerifItalic(19))
-                .foregroundStyle(Theme.fg)
-                .baselineOffset(1)
-        }
-        .accessibilityAddTraits(.isHeader)
+    private var isRecording: Bool {
+        model.session.isBusy && model.session.snapshot?.recording == true
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let update = model.appUpdate {
-                UpdateChip(release: update)
-            }
-            Text(model.isDemo ? "demo session" : "v\(model.binaryVersion ?? "—")")
-                .font(.brandMono(10))
-                .foregroundStyle(Theme.fgFaint)
-                .help("huske engine version")
+    private var isPaused: Bool {
+        model.session.snapshot?.paused == true
+    }
+
+    /// iPhone recordings that have left the phone but aren't transcripts yet.
+    private var phoneOnTheWay: Int {
+        model.phoneSync.recordings.filter { !$0.state.isTerminal && $0.state != .unknown }.count
+    }
+
+    private var accessibilityLabel: String {
+        switch pane {
+        case .record where isRecording: return isPaused ? "Now, paused" : "Now, recording"
+        case .phone where phoneOnTheWay > 0:
+            return "iPhone, \(phoneOnTheWay) recording\(phoneOnTheWay == 1 ? "" : "s") on the way"
+        default: return pane.title
         }
     }
 }
 
-struct SidebarItemView: View {
+/// Pinned to the sidebar's floor, set apart by space alone: Settings, and a
+/// quiet note when a newer Huske.app exists.
+struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
-    let pane: Pane
-    @State private var hovering = false
 
     var body: some View {
-        let selected = model.pane == pane
-        Button {
-            model.pane = pane
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: pane.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? Theme.amber : Theme.fgMuted)
-                    .frame(width: 18)
-                Text(pane.title)
-                    .font(.brandSans(13, selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Theme.fg : Theme.fgMuted)
-                Spacer()
+        VStack(alignment: .leading, spacing: 2) {
+            if let update = model.appUpdate {
+                UpdateChip(release: update)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(
-                        selected
-                            ? Theme.amber.opacity(0.14)
-                            : (hovering ? Theme.divider.opacity(0.7) : Color.clear))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .buttonStyle(SidebarFooterButtonStyle())
+            .help("Settings (⌘,)")
         }
-        .buttonStyle(.plain)
-        .pointingCursor(hovering: $hovering)
-        .keyboardShortcut(pane.shortcut, modifiers: [.command])
-        .animation(Theme.easeFast, value: hovering)
-        .accessibilityLabel(pane.title)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+    }
+}
+
+/// A footer action drawn like a sidebar row, so it reads as one of them.
+struct SidebarFooterButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration)
+    }
+
+    private struct StyledBody: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .labelStyle(SidebarFooterLabelStyle())
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+                        .fill(
+                            configuration.isPressed
+                                ? Theme.selection
+                                : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+                .hoverTracking($hovering)
+                .animation(Theme.easeFast, value: hovering)
+        }
+    }
+}
+
+private struct SidebarFooterLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 7) {
+            configuration.icon
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink2)
+                .frame(width: 20)
+            configuration.title
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink)
+        }
     }
 }
 
@@ -245,16 +288,17 @@ struct OnboardingView: View {
             VStack(spacing: 22) {
                 LogoMark(size: 76)
                 VStack(spacing: 10) {
-                    (Text("Welcome to ").font(.brandSans(26, .semibold))
-                        + Text("huske").font(.brandSerifItalic(26)))
-                        .foregroundStyle(Theme.fg)
+                    Text("Welcome to Huske")
+                        .font(.ui(26, .semibold))
+                        .kerning(-0.4)
+                        .foregroundStyle(Theme.ink)
                     Text(
                         "Huske needs its recording engine — a one-time, local "
                             + "install. Everything runs on this Mac."
                     )
-                    .font(.brandSans(13))
+                    .font(.ui(13))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.fgMuted)
+                    .foregroundStyle(Theme.ink2)
                     .lineSpacing(3)
                     .frame(maxWidth: 420)
                 }
@@ -264,12 +308,12 @@ struct OnboardingView: View {
             }
             Spacer()
             Text("huske records and transcribes entirely on this Mac — nothing leaves your machine.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
                 .padding(.bottom, 26)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.bg)
+        .background(Theme.canvas)
         // If the user installs from a terminal instead, notice and move on.
         .task { await model.pollForBinary() }
     }
@@ -317,8 +361,8 @@ struct EngineSetupActions: View {
                     Text(kind == .install
                         ? "Installing the huske engine…"
                         : "Upgrading the huske engine…")
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink2)
                 }
             } else {
                 actions
@@ -338,7 +382,7 @@ struct EngineSetupActions: View {
     private var actions: some View {
         if installer.failed {
             Text("That didn't finish cleanly — the log above has the details. You can retry, or install from a terminal.")
-                .font(.brandSans(12))
+                .font(.ui(12))
                 .foregroundStyle(Theme.err)
                 .multilineTextAlignment(.center)
         }
@@ -348,7 +392,7 @@ struct EngineSetupActions: View {
                     + "\(model.binaryURL?.path ?? "the same engine")"
                     + " — it wasn't the one that got upgraded. Switch engines below."
             )
-            .font(.brandSans(12))
+            .font(.ui(12))
             .foregroundStyle(Theme.err)
             .multilineTextAlignment(.center)
         }
@@ -374,8 +418,8 @@ struct EngineSetupActions: View {
                     locateButton
                 }
                 Text("runs `\(manager.commandLine(for: kind))`")
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.code(10.5))
+                    .foregroundStyle(Theme.ink3)
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
@@ -391,8 +435,8 @@ struct EngineSetupActions: View {
                 locateButton
             }
             Text(noManagerHint)
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(11.5))
+                .foregroundStyle(Theme.ink3)
                 .multilineTextAlignment(.center)
         }
     }
@@ -468,8 +512,8 @@ struct EngineRepairActions: View {
             }
             if model.binaryOverride != nil {
                 Text("Huske is pinned to that path in Settings (⌘,). Auto-detect drops the pin and drives the newest engine it can find.")
-                    .font(.brandSans(11))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.ui(11))
+                    .foregroundStyle(Theme.ink3)
                     .multilineTextAlignment(.center)
             }
             if !hasAlternatives {
@@ -511,9 +555,8 @@ struct EngineSwitcher: View {
                 Text(alternatives.count == 1
                     ? "Another engine is installed"
                     : "Other engines are installed")
-                    .font(.brandSans(11, .semibold))
-                    .foregroundStyle(Theme.fgFaint)
-                    .textCase(.uppercase)
+                    .font(.ui(12.5, .semibold))
+                    .foregroundStyle(Theme.ink2)
                 ForEach(Array(alternatives.enumerated()), id: \.element.url) { index, candidate in
                     EngineSwitchRow(
                         candidate: candidate, prominent: prominent && index == 0)
@@ -533,11 +576,11 @@ struct EngineSwitchRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("huske \(candidate.version?.description ?? "?")")
-                    .font(.brandSans(12.5, .semibold))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5, .semibold))
+                    .foregroundStyle(Theme.ink)
                 Text(EngineSwitchRow.tildeAbbreviated(candidate.origin))
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
+                    .font(.code(10.5))
+                    .foregroundStyle(Theme.ink3)
                     .textSelection(.enabled)
             }
             Spacer(minLength: 12)
@@ -549,11 +592,11 @@ struct EngineSwitchRow: View {
         .padding(.vertical, 9)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.6))
+                .fill(Theme.well)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(Theme.divider, lineWidth: 1)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
         )
     }
 
@@ -566,49 +609,35 @@ struct EngineSwitchRow: View {
     }
 }
 
-/// A newer Huske.app exists. Deliberately quiet: it sits under the nav rail,
-/// never in front of a session, and it links out rather than pretending the
-/// app can replace itself.
+/// A newer Huske.app exists. Deliberately quiet: it sits on the sidebar's
+/// floor, never in front of a session, and it links out rather than
+/// pretending the app can replace itself.
 struct UpdateChip: View {
     let release: AppRelease
     @State private var hovering = false
 
     var body: some View {
         Link(destination: release.downloadURL ?? release.pageURL) {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 10))
-                Text("Update \(release.tag)")
-                    .font(.brandSans(10.5, .semibold))
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 14))
+                    .frame(width: 20)
+                Text("Huske \(release.tag) is out")
+                    .font(.ui(12.5, .medium))
             }
-            .foregroundStyle(Theme.amber)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.amber.opacity(hovering ? 0.22 : 0.13))
+                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+                    .fill(hovering ? Theme.selection.opacity(0.6) : Color.clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
         }
         .buttonStyle(.plain)
         .pointingCursor(hovering: $hovering)
         .animation(Theme.easeFast, value: hovering)
         .help("Download Huske \(release.tag)")
-    }
-}
-
-/// Type eraser so one button can pick its style at runtime — SwiftUI's
-/// `buttonStyle` takes a concrete type, and a ternary needs both branches to
-/// agree.
-struct AnyButtonStyle: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-
-    init<S: ButtonStyle>(_ style: S) {
-        make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        make(configuration)
     }
 }
 
@@ -623,8 +652,8 @@ struct InstallConsole: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                         Text(line)
-                            .font(.brandMono(10.5))
-                            .foregroundStyle(Theme.fg)
+                            .font(.code(10.5))
+                            .foregroundStyle(Theme.ink)
                             .textSelection(.enabled)
                             .id(index)
                     }
@@ -635,11 +664,11 @@ struct InstallConsole: View {
             .frame(height: 150)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(Theme.bgSunken.opacity(0.6))
+                    .fill(Theme.well)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .strokeBorder(Theme.divider, lineWidth: 1)
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
             )
             .onChange(of: lines.count) {
                 proxy.scrollTo(lines.count - 1, anchor: .bottom)
@@ -656,12 +685,12 @@ struct InstallCommandRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(label)
-                .font(.brandMono(11, .medium))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.code(11, .medium))
+                .foregroundStyle(Theme.ink2)
                 .frame(width: 48, alignment: .leading)
             Text(command)
-                .font(.brandMono(12))
-                .foregroundStyle(Theme.fg)
+                .font(.code(12))
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             Spacer()
             Button {
@@ -675,7 +704,7 @@ struct InstallCommandRow: View {
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 11))
-                    .foregroundStyle(copied ? Theme.ok : Theme.fgMuted)
+                    .foregroundStyle(copied ? Theme.ok : Theme.ink2)
             }
             .buttonStyle(.plain)
             .pointingCursor()
@@ -685,18 +714,21 @@ struct InstallCommandRow: View {
         .padding(.vertical, 9)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.bgElevated)
+                .fill(Theme.raised)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 1)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
         )
     }
 }
 
-/// The huske logo mark (amber bar + paper lines), drawn natively.
+/// The Huske mark, drawn natively: the margin bar and three lines of a
+/// page. On a tile (`tiled`) it is the app icon's face; bare, it is the
+/// mark. The bar is the recording light.
 struct LogoMark: View {
     var size: CGFloat = 64
+    var tiled = true
 
     var body: some View {
         Canvas { context, canvasSize in
@@ -704,19 +736,26 @@ struct LogoMark: View {
             func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
                 let rect = CGRect(x: x * u, y: y * u, width: w * u, height: h * u)
                 context.fill(
-                    Path(roundedRect: rect, cornerRadius: 1.2 * u), with: .color(color))
+                    Path(roundedRect: rect, cornerRadius: 2.75 * u, style: .continuous),
+                    with: .color(color))
             }
-            context.fill(
-                Path(
-                    roundedRect: CGRect(origin: .zero, size: canvasSize),
-                    cornerRadius: 14 * u),
-                with: .color(Color(nsColor: NSColor(rgb: 0x0E1116))))
-            bar(14, 10, 6, 44, Color(nsColor: NSColor(rgb: 0xD88A3A)))
-            bar(24, 24, 26, 5, Color(nsColor: NSColor(rgb: 0xF4EFE3)))
-            bar(24, 34, 20, 5, Color(nsColor: NSColor(rgb: 0xF4EFE3)))
-            bar(24, 44, 14, 5, Color(nsColor: NSColor(rgb: 0xF4EFE3)))
+            let lines: Color
+            if tiled {
+                context.fill(
+                    Path(
+                        roundedRect: CGRect(origin: .zero, size: canvasSize),
+                        cornerRadius: 14.5 * u, style: .continuous),
+                    with: .color(Color(nsColor: NSColor(rgb: 0x1C1E22))))
+                lines = Color(nsColor: NSColor(rgb: 0xF2F3F5))
+            } else {
+                lines = Theme.ink
+            }
+            bar(13.25, 9.5, 5.5, 44.5, Theme.signal)
+            bar(23.75, 27.5, 27, 5.5, lines)
+            bar(23.75, 38, 19, 5.5, lines)
+            bar(23.75, 48.5, 11, 5.5, lines)
         }
         .frame(width: size, height: size)
-        .accessibilityLabel("huske logo")
+        .accessibilityLabel("Huske")
     }
 }

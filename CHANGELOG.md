@@ -6,6 +6,22 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Changed
+
+- **Huske.app has a calmer, lighter design.** System type replaces IBM Plex:
+  SF Pro for the interface, New York for transcripts, and SF Mono only for
+  commands and paths. A quieter palette keeps red for recording alone, and
+  the sidebar and toolbar are the system's own, so they pick up Liquid Glass
+  on macOS 26.
+- **The record control lives in the toolbar, on every page.** It shows Record
+  when idle. While recording it shows the Huske mark moving with the levels,
+  the elapsed time, pause, and a two-step stop. Clicking the time opens Now.
+- **Every setting is in one Settings window (⌘,)**, in six tabs: General,
+  Recording, Transcription, Sync, Calendar and Engine. Configuration, Cloud
+  sync and Doctor left the sidebar, which now holds Now, Transcripts and
+  iPhone (⌘1–3). Doctor is now **Settings → Engine → Check setup**, next to
+  the engine picker.
+
 ## 0.18.0 - 2026-12-14
 
 ### Added

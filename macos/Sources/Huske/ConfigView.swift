@@ -1,29 +1,49 @@
 import HuskeKit
 import SwiftUI
 
-/// Engine configuration. Every write goes through `huske config set`, so
-/// values are validated by the engine itself; changes apply to the *next*
-/// session (the running one keeps its frozen config).
+/// Engine configuration, as two Settings tabs: Recording (what Huske hears
+/// and keeps) and Transcription (how speech becomes text). Every write goes
+/// through `huske config set`, so values are validated by the engine itself;
+/// changes apply to the *next* session (the running one keeps its frozen
+/// config).
 struct ConfigView: View {
+    enum Scope {
+        case recording
+        case transcription
+
+        var title: String {
+            switch self {
+            case .recording: return "Recording"
+            case .transcription: return "Transcription"
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .recording: return "What Huske listens to, and where it keeps what it hears."
+            case .transcription: return "How speech becomes text, and the words it should know."
+            }
+        }
+    }
+
     @Environment(AppModel.self) private var model
+    var scope: Scope = .recording
 
     var body: some View {
         let config = model.config
         PaneScroll {
             VStack(alignment: .leading, spacing: 14) {
-                PaneHeader("Configuration", subtitle: config.snapshot?.path) {
+                PaneHeader(scope.title, subtitle: scope.explanation) {
                     if model.capabilities?.configCLI == true {
                         Button {
                             Task { await model.config.reload(binary: model.binaryURL) }
                         } label: {
                             Label("Reload", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(SecondaryButtonStyle())
+                        .buttonStyle(SecondaryButtonStyle(size: .small))
+                        .help("Read the configuration again, after editing config.toml by hand")
                     }
                 }
-                .padding(.top, 30)
-
-                appCard
 
                 if model.capabilities != nil, model.capabilities?.configCLI != true, !model.isDemo {
                     outdatedNotice
@@ -38,23 +58,25 @@ struct ConfigView: View {
                     if let error = config.loadError {
                         errorBanner(error)
                     } else if config.snapshot != nil {
-                        transcriptionCard
-                        if hasCleanupCLI {
-                            DictionaryCard()
+                        switch scope {
+                        case .recording:
+                            audioCard
+                            // engines that know speaker names (ADR 0015)
+                            if config.snapshot?.effective["call_names"] != nil {
+                                CallNamesCard()
+                            }
+                            chunkingCard
+                            storageCard
+                            extrasCard
+                        case .transcription:
+                            transcriptionCard
+                            if hasCleanupCLI {
+                                DictionaryCard()
+                                TranscriptCleanupCard()
+                            } else {
+                                legacyCleanupCard
+                            }
                         }
-                        chunkingCard
-                        audioCard
-                        // engines that know speaker names (ADR 0015)
-                        if config.snapshot?.effective["call_names"] != nil {
-                            CallNamesCard()
-                        }
-                        storageCard
-                        if hasCleanupCLI {
-                            TranscriptCleanupCard()
-                        } else {
-                            legacyCleanupCard
-                        }
-                        extrasCard
                     } else if config.loading {
                         ProgressView()
                             .frame(maxWidth: .infinity)
@@ -67,7 +89,7 @@ struct ConfigView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.bg)
+        .background(Theme.canvas)
         .task {
             if model.config.snapshot == nil, model.capabilities?.configCLI == true {
                 await model.config.reload(binary: model.binaryURL)
@@ -95,8 +117,8 @@ struct ConfigView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label {
                     Text("In-app configuration needs a newer engine")
-                        .font(.brandSans(13, .semibold))
-                        .foregroundStyle(Theme.fg)
+                        .font(.ui(13, .semibold))
+                        .foregroundStyle(Theme.ink)
                 } icon: {
                     Image(systemName: "arrow.up.circle")
                         .foregroundStyle(Theme.warn)
@@ -107,8 +129,8 @@ struct ConfigView: View {
                             + "engine (uv tool upgrade huske / brew upgrade huske), or edit "
                             + "`~/.config/huske/config.toml` directly.")
                 )
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink2)
                 .lineSpacing(3)
                 Button("Open config.toml") {
                     let path = NSString(string: "~/.config/huske/config.toml").expandingTildeInPath
@@ -125,8 +147,8 @@ struct ConfigView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.info)
             Text(text)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,8 +164,8 @@ struct ConfigView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.err)
             Text(text)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             Spacer()
             Button("Dismiss") { model.config.clearWriteError() }
@@ -158,75 +180,6 @@ struct ConfigView: View {
     }
 
     // MARK: cards
-
-    /// App-level behavior (not engine config): login item + autostart. Also
-    /// mirrored in Settings (⌘,); this is where people go looking for it.
-    private var appCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("This app")
-                SettingToggle(
-                    isOn: Binding(
-                        get: { model.openAtLogin },
-                        set: { model.setOpenAtLogin($0) }
-                    ),
-                    title: "Open Huske at login",
-                    subtitle: model.canManageLoginItem
-                        ? "Launches this app when you log in to your Mac."
-                        : "Available when running the packaged Huske.app.")
-                .disabled(!model.canManageLoginItem)
-                if let error = model.loginItemError {
-                    Text(error)
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.err)
-                }
-                SettingToggle(
-                    isOn: Binding(
-                        get: { model.autoStartRecording },
-                        set: { model.autoStartRecording = $0 }
-                    ),
-                    title: "Start recording when Huske opens",
-                    subtitle: "Together with login, your Mac records from the moment you sign in.")
-                engineRow
-            }
-        }
-    }
-
-    /// Which engine this app drives. Worth stating plainly: the app is a shell
-    /// over the CLI, so "which huske" decides what actually records — and a Mac
-    /// with a uv tool *and* a Homebrew install has two that drift apart.
-    @ViewBuilder
-    private var engineRow: some View {
-        if let url = model.binaryURL {
-            Divider().overlay(Theme.cardBorder)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text("Engine")
-                        .font(.brandSans(12.5, .semibold))
-                        .foregroundStyle(Theme.fg)
-                    Text("huske \(model.binaryVersion ?? "…")")
-                        .font(.brandMono(11.5))
-                        .foregroundStyle(Theme.fgMuted)
-                }
-                Text(url.path)
-                    .font(.brandMono(11))
-                    .foregroundStyle(Theme.fgMuted)
-                    .textSelection(.enabled)
-                if !model.shadowedEngines.isEmpty {
-                    Text(
-                        "Also installed, not in use: "
-                            + model.shadowedEngines
-                                .map { "\($0.version.map { "huske \($0)" } ?? "unknown") at \($0.origin)" }
-                                .joined(separator: ", ")
-                            + ". Huske runs the newest one it finds."
-                    )
-                    .font(.brandSans(11))
-                    .foregroundStyle(Theme.fgMuted)
-                    .lineSpacing(2)
-                }
-            }
-        }
-    }
 
     /// The engine has a model catalog (`huske models`): one Model row and a
     /// picker sheet replace the engine / per-engine model pickers.
@@ -337,23 +290,23 @@ struct ConfigView: View {
                 if let current = store.current {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(current.name)
-                            .font(.brandSans(13, .medium))
-                            .foregroundStyle(Theme.fg)
+                            .font(.ui(13, .medium))
+                            .foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
                         Button("Change…") { store.pickerVisible = true }
                             .buttonStyle(SecondaryButtonStyle(size: .small))
                     }
                     if !current.summary.isEmpty {
                         Text(current.summary)
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                             .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: Self.proseWidth, alignment: .leading)
                     } else if !current.inCatalog {
                         Text(current.repo)
-                            .font(.brandMono(11))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.code(11))
+                            .foregroundStyle(Theme.ink2)
                             .textSelection(.enabled)
                     }
                     if let download = store.downloads[current.id] {
@@ -362,14 +315,14 @@ struct ConfigView: View {
                             Text(
                                 download.fraction.map { "Downloading · \(Int(($0 * 100).rounded(.down)))%" }
                                     ?? "Downloading")
-                                .font(.brandSans(11.5))
-                                .foregroundStyle(Theme.fg)
+                                .font(.ui(11.5))
+                                .foregroundStyle(Theme.ink)
                                 .monospacedDigit()
                         }
                     } else {
                         Text(ModelWords.cardFacts(current, names: model.cleanup.languages))
-                            .font(.brandSans(11.5))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(11.5))
+                            .foregroundStyle(Theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: Self.proseWidth, alignment: .leading)
                             .padding(.top, 2)
@@ -379,13 +332,13 @@ struct ConfigView: View {
                     Button("Try again") {
                         Task { await store.refresh(binary: model.binaryURL) }
                     }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
+                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
                 } else {
                     HStack(spacing: 8) {
                         StateRing(kind: .progress(nil), size: 10)
                         Text("Looking up the model…")
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
+                            .font(.ui(12))
+                            .foregroundStyle(Theme.ink2)
                     }
                 }
             }
@@ -781,17 +734,17 @@ struct SettingToggle: View {
 struct SettingLabel: View {
     let title: String
     var subtitle: String?
-    var subtitleColor: Color = Theme.fgMuted
+    var subtitleColor: Color = Theme.ink2
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
             if let subtitle, !subtitle.isEmpty {
                 // Subtitles are authored literals and may carry Markdown code spans.
                 Text(.init(subtitle))
-                    .font(.brandSans(11.5))
+                    .font(.ui(11.5))
                     .foregroundStyle(subtitleColor)
                     .lineSpacing(1.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -803,16 +756,16 @@ struct SettingLabel: View {
 /// One plain explanatory line under a control.
 struct FieldNote: View {
     let text: String
-    var color: Color = Theme.fgMuted
+    var color: Color = Theme.ink2
 
-    init(_ text: String, color: Color = Theme.fgMuted) {
+    init(_ text: String, color: Color = Theme.ink2) {
         self.text = text
         self.color = color
     }
 
     var body: some View {
         Text(.init(text))
-            .font(.brandSans(11.5))
+            .font(.ui(11.5))
             .foregroundStyle(color)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -830,24 +783,24 @@ struct MenuStandIn: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .lineLimit(1)
             Spacer(minLength: 4)
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(Theme.fgMuted)
+                .foregroundStyle(Theme.ink2)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Theme.bgElevated)
+                .fill(Theme.raised)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 1)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
         )
     }
 }
@@ -857,8 +810,8 @@ struct SwitchStandIn: View {
 
     var body: some View {
         Capsule()
-            .fill(isOn ? Theme.amber : Theme.bgSunken)
-            .overlay(Capsule().strokeBorder(Theme.cardBorder.opacity(isOn ? 0 : 0.8), lineWidth: 1))
+            .fill(isOn ? Theme.accent : Theme.field)
+            .overlay(Capsule().strokeBorder(Theme.hairline.opacity(isOn ? 0 : 0.8), lineWidth: 1))
             .frame(width: 28, height: 16)
             .overlay(alignment: isOn ? .trailing : .leading) {
                 Circle()
@@ -885,11 +838,11 @@ struct LabeledRow<Content: View>: View {
         HStack(alignment: .firstTextBaseline) {
             HStack(spacing: 5) {
                 Text(label)
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(12.5))
+                    .foregroundStyle(Theme.ink)
                 if explicit {
                     Circle()
-                        .fill(Theme.amber)
+                        .fill(Theme.accent)
                         .frame(width: 4, height: 4)
                         .help("Set explicitly in the config file")
                 }
@@ -907,7 +860,7 @@ struct CommittingTextField: View {
     let value: String
     var prompt: String = ""
     /// Mono for ids, paths and URLs; sans for words people read.
-    var font: Font = .brandMono(11.5)
+    var font: Font = .code(11.5)
     let onCommit: (String) -> Void
 
     @State private var draft = ""
@@ -920,12 +873,12 @@ struct CommittingTextField: View {
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.bgSunken.opacity(0.5))
+                    .fill(Theme.field)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                     .strokeBorder(
-                        focused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                        focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
             )
             .animation(Theme.easeFast, value: focused)
             .focused($focused)
@@ -944,17 +897,17 @@ struct CommittingTextField: View {
         if rendering {
             Text(value.isEmpty ? prompt : value)
                 .font(font)
-                .foregroundStyle(value.isEmpty ? Theme.fgFaint : Theme.fg)
+                .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             TextField(
                 "", text: $draft,
-                prompt: Text(prompt).font(font).foregroundStyle(Theme.fgFaint)
+                prompt: Text(prompt).font(font).foregroundStyle(Theme.ink3)
             )
             .textFieldStyle(.plain)
             .font(font)
-            .foregroundStyle(Theme.fg)
+            .foregroundStyle(Theme.ink)
         }
     }
 
@@ -970,7 +923,7 @@ struct CommittingTextField: View {
 struct CommittingTextEditor: View {
     let value: String
     var placeholder: String = ""
-    var font: Font = .brandSans(12.5)
+    var font: Font = .ui(12.5)
     var minHeight: CGFloat = 60
     /// Grows a line at a time up to here, then scrolls.
     var maxHeight: CGFloat = 200
@@ -1003,14 +956,14 @@ struct CommittingTextEditor: View {
             if rendering {
                 Text(value.isEmpty ? placeholder : value)
                     .font(font)
-                    .foregroundStyle(value.isEmpty ? Theme.fgFaint : Theme.fg)
+                    .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
                     .lineSpacing(3)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
             } else {
                 TextEditor(text: $draft)
                     .font(font)
-                    .foregroundStyle(Theme.fg)
+                    .foregroundStyle(Theme.ink)
                     .lineSpacing(3)
                     .scrollContentBackground(.hidden)
                     // A scroller in a box that fits its text is noise; with
@@ -1022,7 +975,7 @@ struct CommittingTextEditor: View {
                 if draft.isEmpty {
                     Text(placeholder)
                         .font(font)
-                        .foregroundStyle(Theme.fgFaint)
+                        .foregroundStyle(Theme.ink3)
                         .lineSpacing(3)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
@@ -1035,11 +988,11 @@ struct CommittingTextEditor: View {
         .animation(Theme.easeFast, value: height)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.5))
+                .fill(Theme.field)
         )
         .overlay(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
+                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
         )
         .animation(Theme.easeFast, value: focused)
         // ⌘↩ commits without leaving the field. Mounted only while focused,
@@ -1083,8 +1036,8 @@ struct CommittingSlider: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .frame(width: ConfigView.labelWidth, alignment: .leading)
             Slider(
                 value: $draft,
@@ -1098,8 +1051,8 @@ struct CommittingSlider: View {
             )
             .controlSize(.small)
             Text(format(draft))
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink2)
                 .monospacedDigit()
                 .frame(width: 52, alignment: .trailing)
         }
@@ -1118,12 +1071,12 @@ struct PathRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
                 .frame(width: ConfigView.labelWidth, alignment: .leading)
             Text(path.isEmpty ? "—" : path)
-                .font(.brandMono(11))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.code(11))
+                .foregroundStyle(Theme.ink2)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()

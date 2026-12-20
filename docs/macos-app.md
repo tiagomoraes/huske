@@ -8,11 +8,19 @@ it never re-implements recording or transcription logic (see
 
 ## What it does
 
-- **Record** — start/stop/pause sessions with live microphone + system-audio
-  level meters (peak hold), current chunk and elapsed time, transcription
-  queue state, warnings, and a live activity feed. Toggle periodic
-  screenshots and transcript cleanup mid-session, and switch the microphone
-  without restarting.
+The main window has three places in its sidebar (**Now**, **Transcripts**,
+**iPhone**, ⌘1–3). Everything that is a setting lives in the Settings window
+(⌘, or **Settings** at the foot of the sidebar), in six tabs: **General**,
+**Recording**, **Transcription**, **Sync**, **Calendar**, and **Engine**.
+
+- **Record control** — the window's toolbar carries it on every page: a red
+  **Record** button when idle; while recording, the Huske mark moving with
+  the levels, the elapsed time, pause, and a two-step stop (click once to
+  arm, again to stop). Clicking the time opens Now.
+- **Now** — the live session: microphone + system-audio level meters (peak
+  hold), current chunk and elapsed time, transcription queue state, warnings,
+  and a live activity feed. Toggle periodic screenshots and transcript
+  cleanup mid-session, and switch the microphone without restarting.
 - **Attach** — if a session is already recording (started by `huske run` in a
   terminal or by the login LaunchAgent), the app finds its control socket and
   becomes a remote control for it.
@@ -22,14 +30,14 @@ it never re-implements recording or transcription logic (see
   cleaned-up transcript says which model cleaned it ("Cleaned up with Apple
   Intelligence") and has a "Show original" switch that shows the untouched
   transcript from the sibling `.asr.txt`.
-- **Cloud sync** — configures a private Git repository, branch, and automatic
+- **Sync** (Settings → Sync) — configures a private Git repository, branch, and automatic
   transcript publishing without requiring a terminal. **Connect GitHub** signs
   in with the Huske Sync GitHub App (a code entered on GitHub, no SSH), lists
   the private repositories shared with it, and publishes to the one chosen;
   "Use an SSH key instead" keeps the manual repository URL. “Sync now” invokes the
   same `huske sync` path used by the recording engine. A background sync
-  problem stays visible in the pane (and as a session warning) until a clean
-  run clears it. The pane explains how AI tools read the repository through
+  problem stays visible in the tab (and as a session warning) until a clean
+  run clears it. The tab explains how AI tools read the repository through
   their own GitHub integration and links to the separate `huske-mcp` VPS
   deployment guide; the app never starts an MCP server itself.
 - **iPhone** — pairs an iPhone with a QR code, receives its recordings and
@@ -46,12 +54,15 @@ it never re-implements recording or transcription logic (see
   by itself), and it keeps the Mac from idle-sleeping only while a recording is
   arriving, being handed to the transcriber, or being transcribed by the app's
   own `huske inbox process` pass.
-- **Doctor** — runs `huske doctor --json` and renders every check with its
+- **Engine** (Settings → Engine) — which `huske` engine the app drives (see
+  [Which engine the app drives](#which-engine-the-app-drives)), and **Check
+  setup**, which runs `huske doctor --json` and renders every check with its
   fix-it hint, plus the input-device inventory.
-- **Configuration** — edits `~/.config/huske/config.toml` through
-  `huske config set`, so every change is validated by the engine itself.
-  Explicitly-set keys are marked with an amber dot. Three sections serve
-  transcript quality (see [Transcript quality](#transcript-quality)):
+- **Recording** and **Transcription** (Settings) — edit
+  `~/.config/huske/config.toml` through `huske config set`, so every change is
+  validated by the engine itself. Explicitly-set keys are marked with a dot.
+  Recording covers audio, calls, chunking, storage and extras; Transcription
+  serves transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
 - **Menu bar extra** — recording state at a glance with quick actions; the
   window can be closed while recording continues. With a calendar connected it
@@ -87,7 +98,7 @@ transcriptions drain before the process exits.
 
 ## Transcript quality
 
-All of these live in Configuration and write ordinary config keys; the app
+All of these live in Settings → Transcription and write ordinary config keys; the app
 adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
 
 - **Model** — the Transcription card shows the model in use, what it's good
@@ -160,7 +171,7 @@ virtualenv — and they upgrade on different days. The app drives exactly one:
 - **Auto-detect (default)** — the *newest* engine among `~/.local/bin`,
   `/opt/homebrew/bin`, `/usr/local/bin`, and `PATH`. Newest by parsed version,
   never by string: `0.9.0` does not sort above `0.11.0`.
-- **Pinned** — Settings (⌘,) → *huske engine* → **Choose…**, or **Use** beside
+- **Pinned** — Settings (⌘,) → **Engine** → **Choose…**, or **Use** beside
   any engine the app found. A pin is never second-guessed; **Auto-detect**
   drops it.
 

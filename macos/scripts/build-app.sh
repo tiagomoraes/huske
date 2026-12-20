@@ -77,8 +77,21 @@ cp .cache/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 echo "==> bundle"
 cp "$BIN" "$APP/Contents/MacOS/Huske"
-# SwiftPM resource bundle (IBM Plex fonts) — Bundle.module finds it in
-# Contents/Resources at runtime.
+# AppKit decides between the Liquid Glass design and the old one from the SDK
+# version the binary was linked against. Some SwiftPM toolchains (Xcode 27's
+# Swift Build) record the deployment target there instead (`sdk 14.0`), which
+# silently gives the app the pre-macOS 26 look. Stamp the real SDK version.
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+LINKED_SDK=$(otool -l "$APP/Contents/MacOS/Huske" | awk '/LC_BUILD_VERSION/{f=1} f&&$1=="sdk"{print $2; exit}')
+MIN_OS=$(otool -l "$APP/Contents/MacOS/Huske" | awk '/LC_BUILD_VERSION/{f=1} f&&$1=="minos"{print $2; exit}')
+if [[ -n "$SDK_VERSION" && -n "$MIN_OS" && "$LINKED_SDK" != "$SDK_VERSION" ]]; then
+    echo "    linked SDK $LINKED_SDK -> $SDK_VERSION"
+    xcrun vtool -set-build-version macos "$MIN_OS" "$SDK_VERSION" -replace \
+        -output "$APP/Contents/MacOS/Huske" "$APP/Contents/MacOS/Huske" 2>/dev/null
+fi
+# SwiftPM resource bundle, if the app target ever declares resources again
+# (it has none since the system faces replaced IBM Plex). ResourceBundle
+# finds it in Contents/Resources at runtime.
 BUNDLE_DIR=$(dirname "$BIN")
 if [[ -d "$BUNDLE_DIR/Huske_Huske.bundle" ]]; then
     cp -R "$BUNDLE_DIR/Huske_Huske.bundle" "$APP/Contents/Resources/"
