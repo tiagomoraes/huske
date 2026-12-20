@@ -2,10 +2,10 @@
 // that already became transcripts. The protocol lives in HuskeSync; the
 // hand-off to the engine in PhoneSyncCoordinator.
 //
-// Água parada: everything on the canvas. The paired iPhone is a quiet tile,
+// Água parada: everything on the canvas, no boxes. Paired iPhones and
 // recordings are rows between hairlines, and receiving (a setting, with its
 // diagnostics) sits at the foot of the page, rising to the top only when it
-// needs attention.
+// needs attention. The column starts where Now's and Transcripts' do.
 
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -14,10 +14,14 @@ import HuskeSync
 import SwiftUI
 
 private enum PhoneMetrics {
-    static let horizontal: CGFloat = 32
-    static let top: CGFloat = 22
-    static let width: CGFloat = 760
-    static let tileRadius: CGFloat = 14
+    /// Now's and Transcripts' gutter and title inset, so the page title does
+    /// not jump when you switch panes.
+    static let horizontal: CGFloat = 28
+    static let top: CGFloat = 14
+    /// A readable column, anchored left; wider windows get canvas, not
+    /// longer rows.
+    static let width: CGFloat = 720
+    static let rowPadding: CGFloat = 11
 }
 
 struct PhoneView: View {
@@ -55,14 +59,14 @@ struct PhoneView: View {
                     PhoneReceivingGroup()
                 }
             }
+            .frame(maxWidth: PhoneMetrics.width, alignment: .leading)
             .padding(.horizontal, PhoneMetrics.horizontal)
             .padding(.top, PhoneMetrics.top)
-            .padding(.bottom, 32)
-            .frame(maxWidth: PhoneMetrics.width, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.canvas)
-        .animation(Theme.ease, value: receivingNeedsAttention)
+        .motion(Theme.ease, value: receivingNeedsAttention)
         // Looking at the pane is a reason to check now, not at the next
         // backoff step (e.g. back from System Settings › Local Network).
         .task { phone.recheckReachability() }
@@ -97,7 +101,7 @@ struct PhoneView: View {
             kind: .warning,
             text: "\(engine) can't transcribe iPhone recordings yet. They wait on this Mac and are "
                 + "transcribed as soon as you upgrade the engine.",
-            actionTitle: "Engine settings",
+            actionTitle: "Engine Settings",
             action: { model.showSettings(.engine) })
     }
 
@@ -118,13 +122,18 @@ struct PhoneView: View {
             .padding(.vertical, 12)
         } else {
             let superseded = phone.supersededDeviceIDs
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(devices) { device in
-                    PairedDeviceRow(
-                        device: device,
-                        connected: phone.connectedDeviceIDs.contains(device.deviceID),
-                        superseded: superseded.contains(device.deviceID)
-                    ) { confirmingRemoval = device }
+            VStack(alignment: .leading, spacing: 6) {
+                ListHeader("Paired")
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(devices) { device in
+                        PhoneHairline()
+                        PairedDeviceRow(
+                            device: device,
+                            connected: phone.connectedDeviceIDs.contains(device.deviceID),
+                            superseded: superseded.contains(device.deviceID)
+                        ) { confirmingRemoval = device }
+                    }
+                    PhoneHairline()
                 }
             }
         }
@@ -182,7 +191,7 @@ struct PhoneView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(recordings) { recording in
-                Rectangle().fill(Theme.hairline).frame(height: 1)
+                PhoneHairline()
                 PhoneRecordingRow(
                     recording: recording,
                     showDevice: showDevice,
@@ -193,8 +202,70 @@ struct PhoneView: View {
                     phone.revealTranscript(recording)
                 }
             }
-            Rectangle().fill(Theme.hairline).frame(height: 1)
+            PhoneHairline()
         }
+    }
+}
+
+/// The leading column every row on the page shares: a small symbol (or a
+/// state), so names and settings start on one line.
+private struct PhoneRowGlyph: View {
+    static let width: CGFloat = 14
+    let symbol: String
+    var tint: Color = Theme.ink2
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .regular))
+            .foregroundStyle(tint)
+            .frame(width: Self.width)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The rule between rows on the canvas.
+private struct PhoneHairline: View {
+    var body: some View {
+        Rectangle().fill(Theme.hairline).frame(height: 1)
+    }
+}
+
+/// The ⋯ at the end of a row: an AppKit menu live, its glyph alone in
+/// offscreen renders (which draw menus as placeholders).
+private struct RowMoreMenu<Items: View>: View {
+    let accessibilityName: String
+    @ViewBuilder var items: Items
+    @Environment(\.screenRendering) private var rendering
+
+    init(_ accessibilityName: String, @ViewBuilder items: () -> Items) {
+        self.accessibilityName = accessibilityName
+        self.items = items()
+    }
+
+    var body: some View {
+        if rendering {
+            glyph
+        } else {
+            Menu {
+                items
+            } label: {
+                glyph
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel(accessibilityName)
+        }
+    }
+
+    private var glyph: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Theme.ink2)
+            .frame(width: 24, height: 20)
+            .contentShape(Rectangle())
     }
 }
 
@@ -218,97 +289,91 @@ struct PairPhoneButton: View {
 
 /// Receiving from iPhone: the switch, whether a phone can reach this Mac
 /// right now (and what to do when it can't), the open-at-login offer, and
-/// what travels where. A grouped well, like a Settings section.
+/// what travels where. Rows between hairlines, like the recordings above,
+/// and the privacy promise as a footnote under them.
 struct PhoneReceivingGroup: View {
     @Environment(AppModel.self) private var model
-    @State private var detailsCopied = false
 
     var body: some View {
         @Bindable var phone = model.phoneSync
         VStack(alignment: .leading, spacing: 6) {
             ListHeader("Receiving")
             VStack(alignment: .leading, spacing: 0) {
+                PhoneHairline()
                 Toggle(isOn: $phone.enabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Receive recordings from iPhone")
-                            .font(.ui(13))
-                            .foregroundStyle(Theme.ink)
-                        Text("Over your local network, and peer-to-peer Wi-Fi when you're away from it.")
-                            .font(.ui(12))
-                            .foregroundStyle(Theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        PhoneRowGlyph(symbol: "dot.radiowaves.left.and.right")
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Receive recordings from iPhone")
+                                .font(.ui(13, .medium))
+                                .foregroundStyle(Theme.ink)
+                            Text("Over your local network, and peer-to-peer Wi-Fi when you're away from it.")
+                                .font(.ui(12))
+                                .foregroundStyle(Theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 .toggleStyle(.trailingSwitch)
-                .padding(.vertical, 12)
+                .padding(.vertical, PhoneMetrics.rowPadding)
+                .padding(.horizontal, 2)
 
-                divider
+                PhoneHairline()
                 reachability(phone)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, PhoneMetrics.rowPadding)
+                    .padding(.horizontal, 2)
 
                 if phone.shouldOfferOpenAtLogin {
-                    divider
-                    LoginOfferRow()
-                        .padding(.vertical, 12)
+                    PhoneHairline()
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        PhoneRowGlyph(symbol: "power")
+                        LoginOfferRow()
+                    }
+                    .padding(.vertical, PhoneMetrics.rowPadding)
+                    .padding(.horizontal, 2)
                 }
-
-                divider
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: "lock")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Theme.ink3)
-                        .accessibilityHidden(true)
-                    Text(
-                        "Recordings go straight from your iPhone to this Mac, encrypted with a key only "
-                            + "your paired iPhone holds. No cloud, no account."
-                    )
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 12)
+                PhoneHairline()
             }
-            .padding(.horizontal, 16)
-            .background(
-                RoundedRectangle(cornerRadius: PhoneMetrics.tileRadius, style: .continuous)
-                    .fill(Theme.well)
-            )
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                PhoneRowGlyph(symbol: "lock", tint: Theme.ink3)
+                Text(
+                    "Recordings go straight from your iPhone to this Mac, encrypted with a key only "
+                        + "your paired iPhone holds. No cloud, no account."
+                )
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 4)
+            .padding(.horizontal, 2)
         }
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1)
-    }
-
     /// Can a paired iPhone reach this Mac right now, and if not, why and what
-    /// to do. The words come from `PhoneReachability` (HuskeKit).
+    /// to do. The words come from `PhoneReachability` (HuskeKit); the tools
+    /// for a bug report wait in the row's ⋯ menu.
     private func reachability(_ phone: PhoneSyncCoordinator) -> some View {
         let line = phone.reachability
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 12) {
+                // In the glyph column, so the words line up with every
+                // other row's.
                 Circle()
                     .fill(Self.color(for: line.tone))
                     .frame(width: 7, height: 7)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    .frame(width: PhoneRowGlyph.width)
                     .accessibilityHidden(true)
                 Text(line.text)
-                    .font(.ui(13))
+                    .font(.ui(13, .medium))
                     .foregroundStyle(line.tone == .problem ? Theme.err : Theme.ink)
                     .textSelection(.enabled)
                 Spacer(minLength: 12)
-                Button(detailsCopied ? "Copied" : "Copy details") {
-                    phone.copyDiagnostics()
-                    detailsCopied = true
-                    Task {
-                        try? await Task.sleep(nanoseconds: 1_500_000_000)
-                        detailsCopied = false
-                    }
+                RowMoreMenu("More for receiving") {
+                    Button("Copy Details") { phone.copyDiagnostics() }
+                        .help("Copy what Huske knows about receiving from your iPhone, with its recent log")
+                    Button("Show Log") { phone.showLog() }
+                        .help("Show the sync log in the Finder")
                 }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                .help("Copy what Huske knows about receiving from your iPhone, with its recent log")
-                Button("Show Log") { phone.showLog() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                    .help("Show the sync log in the Finder")
             }
             if let detail = line.detail {
                 Text(detail)
@@ -316,7 +381,7 @@ struct PhoneReceivingGroup: View {
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                    .padding(.leading, 15)
+                    .padding(.leading, PhoneRowGlyph.width + 12)
             }
         }
     }
@@ -344,7 +409,7 @@ struct LoginOfferRow: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Open Huske at login so your iPhone can always reach this Mac")
-                    .font(.ui(13))
+                    .font(.ui(13, .medium))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Your iPhone can only send recordings while Huske is running.")
@@ -356,7 +421,7 @@ struct LoginOfferRow: View {
                 Button("Open at Login") { phone.acceptOpenAtLogin() }
                     .buttonStyle(SecondaryButtonStyle())
                 Button("No Thanks") { phone.declineOpenAtLogin() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
+                    .buttonStyle(SecondaryButtonStyle())
             }
             if let error = model.loginItemError {
                 Text(error)
@@ -371,8 +436,8 @@ struct LoginOfferRow: View {
 
 // MARK: - rows
 
-/// A paired iPhone: a quiet tile with its name, when it paired, and whether
-/// it is here right now.
+/// A paired iPhone, a row like the recordings under it: its name, when it
+/// paired, and on the right whether it is here right now.
 struct PairedDeviceRow: View {
     let device: PairedDevice
     /// It has a connection open right now.
@@ -384,19 +449,20 @@ struct PairedDeviceRow: View {
     @Environment(\.screenRendering) private var rendering
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: "iphone")
-                .font(.system(size: 20, weight: .light))
+                .font(.system(size: 15, weight: .light))
                 .foregroundStyle(superseded ? Theme.ink3 : Theme.ink2)
-                .frame(width: 24)
+                .frame(width: PhoneRowGlyph.width)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(device.name ?? "iPhone")
-                    .font(.ui(13.5, .medium))
+                    .font(.ui(13, .medium))
                     .foregroundStyle(superseded ? Theme.ink2 : Theme.ink)
+                    .lineLimit(1)
                 Text(subtitle)
-                    .font(.ui(12.5))
-                    .foregroundStyle(Theme.ink2)
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
@@ -413,39 +479,16 @@ struct PairedDeviceRow: View {
                 Button("Remove", action: onRemove)
                     .buttonStyle(SecondaryButtonStyle())
                     .help("Remove this earlier pairing")
-            } else if rendering {
-                // The offscreen renderer draws AppKit menus as placeholders.
-                moreGlyph
             } else {
-                Menu {
+                RowMoreMenu("More for \(device.name ?? "this iPhone")") {
                     Button("Remove iPhone…", role: .destructive, action: onRemove)
-                } label: {
-                    moreGlyph
                 }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More")
-                .accessibilityLabel("More for \(device.name ?? "this iPhone")")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: PhoneMetrics.tileRadius, style: .continuous)
-                .fill(Theme.well)
-        )
+        .padding(.vertical, PhoneMetrics.rowPadding)
+        .padding(.horizontal, 2)
         .help(device.model ?? "")
         .accessibilityElement(children: .contain)
-    }
-
-    private var moreGlyph: some View {
-        Image(systemName: "ellipsis")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Theme.ink2)
-            .frame(width: 24, height: 24)
-            .contentShape(Rectangle())
     }
 
     private var subtitle: String {
@@ -486,44 +529,69 @@ struct PhoneRecordingRow: View {
     let onReveal: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            StateRing(kind: ring, size: 12)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(recording.title.isEmpty ? "Untitled recording" : recording.title)
-                        .font(.ui(13, .medium))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if recording.durationSeconds > 0 {
-                        Text(Self.length(recording.durationSeconds))
-                            .font(.figures(12.5))
-                            .foregroundStyle(Theme.ink3)
-                            .fixedSize()
+        // Words on the left, the state and its actions centred on the right,
+        // as in the paired-iPhone rows: a button never stretches the row.
+        HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                glyph
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(.ui(13, .medium))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if recording.durationSeconds > 0 {
+                            Text(Self.length(recording.durationSeconds))
+                                .font(.figures(12.5))
+                                .foregroundStyle(Theme.ink3)
+                                .fixedSize()
+                        }
                     }
-                    Spacer(minLength: 12)
-                    trailing
-                }
-                if let (line, isReason) = secondLine {
-                    Text(line)
-                        .font(.ui(12))
-                        .foregroundStyle(
-                            recording.state == .failed ? Theme.err : (isReason ? Theme.ink2 : Theme.ink3))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
+                    if let (line, isReason) = secondLine {
+                        Text(line)
+                            .font(.ui(12))
+                            .foregroundStyle(isReason ? Theme.ink2 : Theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
                 }
             }
+            Spacer(minLength: 12)
+            trailing
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, PhoneMetrics.rowPadding)
         .padding(.horizontal, 2)
-        .help(meta)
+        .help(help)
+        .contextMenu {
+            if let report = failureReport {
+                Button("Copy Details") { Self.copy(report) }
+            }
+        }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Where it is. A failure gets the plain exclamation mark, not a red
+    /// ring, which would read as the record symbol.
+    @ViewBuilder
+    private var glyph: some View {
+        if recording.state == .failed {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 13, weight: .regular))
+                // Partly transcribed is something to read, not an alarm.
+                .foregroundStyle(recording.isPartlyTranscribed ? Theme.ink2 : Theme.err)
+                .frame(width: PhoneRowGlyph.width, height: PhoneRowGlyph.width)
+                .accessibilityLabel(recording.isPartlyTranscribed ? "Partly transcribed" : "Failed")
+        } else {
+            StateRing(kind: ring, size: 12)
+                .frame(width: PhoneRowGlyph.width, height: PhoneRowGlyph.width)
+        }
     }
 
     @ViewBuilder
     private var trailing: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             if let status {
                 Text(status)
                     .font(.ui(12.5))
@@ -544,17 +612,27 @@ struct PhoneRecordingRow: View {
                 !recording.transcripts.isEmpty
             {
                 Button("Open", action: onReveal)
-                    .buttonStyle(LinkButtonStyle(fontSize: 12.5))
+                    .buttonStyle(SecondaryButtonStyle())
                     .help(recording.isPartlyTranscribed ? "Show the parts that were transcribed" : "Show the transcript")
             }
             if recording.state == .failed, canRetry {
-                Button(retrying ? "Retrying…" : "Try again", action: onRetry)
-                    .buttonStyle(LinkButtonStyle(fontSize: 12.5))
+                Button(retrying ? "Retrying…" : "Try Again", action: onRetry)
+                    .buttonStyle(SecondaryButtonStyle())
                     .disabled(retrying)
                     .help("Transcribe this recording again")
             }
+            if let report = failureReport {
+                RowMoreMenu("More for \(title)") {
+                    Button("Copy Details") { Self.copy(report) }
+                        .help("Copy what went wrong, for a bug report")
+                }
+            }
         }
         .fixedSize()
+    }
+
+    private var title: String {
+        recording.title.isEmpty ? "Untitled recording" : recording.title
     }
 
     /// The device and the day, for the tooltip (and the second line when
@@ -564,16 +642,68 @@ struct PhoneRecordingRow: View {
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Why it failed, why it waits, or which iPhone it came from.
+    /// The engine's own words for a failure: kept out of the row, where they
+    /// read as noise, but in its tooltip and behind Copy Details.
+    private var rawFailure: String? {
+        guard recording.state == .failed, let detail = recording.detail, !detail.isEmpty else { return nil }
+        return detail
+    }
+
+    private var help: String {
+        [rawFailure, meta].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// What Copy Details puts on the pasteboard: which recording, and what
+    /// the engine said.
+    private var failureReport: String? {
+        guard let rawFailure else { return nil }
+        return [title, meta, rawFailure].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// What went wrong, why it waits, or which iPhone it came from.
     private var secondLine: (String, Bool)? {
         let detail: String?
         switch recording.state {
-        case .failed, .received: detail = recording.detail
+        case .failed:
+            return (Self.failureSentence(
+                detail: recording.detail, partly: recording.isPartlyTranscribed, canRetry: canRetry), true)
+        case .received: detail = recording.detail
         case .queued: detail = recording.detail.flatMap { $0.hasPrefix("Will retry") ? $0 : nil }
         default: detail = nil
         }
         if let detail, !detail.isEmpty { return (detail, true) }
         return showDevice && !recording.deviceName.isEmpty ? (recording.deviceName, false) : nil
+    }
+
+    /// A failure in plain words: what went wrong, then what to do. The raw
+    /// engine text ("afconvert could not decode audio.m4a …") stays in the
+    /// tooltip and Copy Details.
+    static func failureSentence(detail: String?, partly: Bool, canRetry: Bool) -> String {
+        let raw = (detail ?? "").lowercased()
+        let what: String
+        if partly {
+            what = "Some parts of this recording couldn't be transcribed."
+        } else if raw.contains("audio file is missing") || raw.contains("no such file") {
+            // Retrying cannot bring a file back.
+            return "The audio for this recording is missing on this Mac. Send it again from your iPhone, "
+                + "or record it again."
+        } else if raw.hasPrefix("couldn't retry") {
+            // The engine turned the retry down; another click would too.
+            return "Huske couldn't transcribe this recording, and the engine turned down a retry. "
+                + "Copy the details for a bug report."
+        } else if raw.contains("decode") || raw.contains("codec") || raw.contains("afconvert") {
+            what = "Huske couldn't read this recording's audio."
+        } else {
+            what = "Huske couldn't transcribe this recording."
+        }
+        return canRetry
+            ? "\(what) Try again, or copy the details for a bug report."
+            : "\(what) Copy the details for a bug report."
     }
 
     /// Plain words for where it is; a finished recording needs none.
@@ -680,19 +810,19 @@ struct PairPhoneSheet: View {
 
             HStack(spacing: 10) {
                 if phone.pairedFromInvite == nil {
-                Button(copied ? "Copied" : "Copy link") {
-                    guard let invite = phone.activeInvite else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(invite.url.absoluteString, forType: .string)
-                    copied = true
-                    Task {
-                        try? await Task.sleep(nanoseconds: 1_500_000_000)
-                        copied = false
+                    Button(copied ? "Copied" : "Copy Link") {
+                        guard let invite = phone.activeInvite else { return }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(invite.url.absoluteString, forType: .string)
+                        copied = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            copied = false
+                        }
                     }
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(phone.activeInvite == nil)
-                .help("Paste it on your iPhone through Universal Clipboard")
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(phone.activeInvite == nil)
+                    .help("Paste it on your iPhone through Universal Clipboard")
                 }
                 Spacer()
                 Button(phone.pairedFromInvite != nil ? "Done" : "Cancel") {
@@ -710,7 +840,7 @@ struct PairPhoneSheet: View {
         }
         .frame(width: 430)
         .background(Theme.canvas)
-        .animation(Theme.ease, value: phone.pairedFromInvite != nil)
+        .motion(Theme.ease, value: phone.pairedFromInvite != nil)
     }
 
     @ViewBuilder
@@ -750,12 +880,10 @@ struct PairPhoneSheet: View {
                 // The moment it matters: this iPhone can only reach the Mac
                 // while Huske runs. Offered, never switched on for them.
                 if model.phoneSync.shouldOfferOpenAtLogin {
-                    LoginOfferRow()
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: PhoneMetrics.tileRadius, style: .continuous)
-                                .fill(Theme.well)
-                        )
+                    VStack(alignment: .leading, spacing: 14) {
+                        PhoneHairline()
+                        LoginOfferRow()
+                    }
                 }
             }
         } else if rendering {
@@ -775,7 +903,7 @@ struct PairPhoneSheet: View {
                     .font(.ui(13))
                     .foregroundStyle(Theme.ink2)
                 Button("Show a New Code") { model.phoneSync.renewInvite() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 13))
+                    .buttonStyle(SecondaryButtonStyle())
             }
         } else {
             HStack(spacing: 8) {
@@ -813,7 +941,7 @@ struct PhonePulseDot: View {
             .opacity(dim ? 0.35 : 1)
             .onAppear {
                 guard !reduceMotion, !rendering else { return }
-                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+                withMotion(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
                     dim = true
                 }
             }
