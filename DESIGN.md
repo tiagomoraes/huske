@@ -1,121 +1,223 @@
-# huske — design system
+# huske — design system ("Água parada" / Still water)
 
-Source of truth: `website/colors_and_type.css`. The macOS app
-(`macos/Sources/Huske/Theme.swift`) mirrors these tokens; change them together.
+Source of truth for Huske across **macOS** (`macos/Sources/Huske/Theme.swift`,
+`Glass.swift`, `Components.swift`), **iOS & Live Activity** (`ios/Shared/Brand.swift`,
+`ios/Huske/UI/Glass.swift`, `Components.swift`), and the **website** (`website/`,
+migrating from the legacy warm-paper/IBM Plex tokens to this system).
 
-## Theme
+Huske is a calm, local-first recording instrument — not a crowded dashboard.
+Its visual philosophy draws from Dieter Rams / Braun tactile minimalism and
+modern Apple editorial craft (`anarlog.so`, `craft.do`, Things): cool neutral
+surfaces, quiet hierarchy carried by typography, Liquid Glass reserved strictly
+for floating controls, and **one signal red that means "recording" and nothing
+else**.
 
-Dual-surface. **Light = warm paper** (site default), **dark = terminal ink**
-(the app's home). Every color is a light/dark pair.
+---
 
-## Color
+## Core principles
 
-| Role | Light | Dark |
-|---|---|---|
-| bg | `#FBF8F1` paper-50 | `#0E1116` ink-900 |
-| bg-elev (cards) | `#FFFFFF` | `#161A20` ink-800 |
-| bg-sunken | `#E8E1CF` | `#0A0D11` |
-| fg | `#0E1116` | `#F4EFE3` paper-100 |
-| fg-muted | `#75767A` | `#9CA0A8` |
-| fg-faint | `#B8B5AC` | `#5C6068` |
-| border | `#D6CDB6` | `#2A2F38` ink-600 |
-| border-soft / divider | `#E8E1CF` | `#20252D` ink-700 |
-| accent (amber) | `#D88A3A`, hover `#B66E22` | same amber; hover lighter |
-| accent-fg (on amber) | `#0E1116` | `#0E1116` |
-| ok (spruce) | `#5E8B6E` | `#5E8B6E`+ |
-| warn | `#C99A4A` | + |
-| err | `#B8543D` | + |
-| info | `#5A7A95` | + |
-| rec-on | `#C84A3A` | + |
+1. **Still water — content is the interface.** Transcripts and recordings sit
+   directly on the canvas separated by delicate hairlines. Soft borderless
+   wells (`well`) group related controls or settings without heavy bordered card
+   stacks.
+2. **Colour only when it means something.** ~95% neutral canvas and ink.
+   `signal` red appears strictly for active recording (the REC shutter, live
+   dot, armed Stop pill, and the live trace tip). Never use amber, decorative
+   accent fills, or green "done" chips — done is the calm default state.
+3. **Liquid Glass belongs to floating chrome, never content.** Toolbar clusters,
+   floating macOS popovers, the iPhone header Mac pill, the floating iPhone REC
+   shutter, and the active recording deck use native Liquid Glass on macOS 26 /
+   iOS 26 (falling back to Apple materials with a top-lit hairline on earlier
+   OS versions). Reading surfaces and lists stay flat and opaque.
+4. **Native Apple typography carries the hierarchy.** Zero bundled third-party
+   web fonts in the native apps. What people said is set in serif (New York)
+   with tabular timecodes in the margin; interface chrome uses SF Pro; paths
+   and commands use SF Mono.
+5. **State is a glyph and plain words, never a capsule badge.** A 11–12 pt
+   `StateRing` fills proportionally as a recording moves through the pipeline
+   (`waiting` → `held` → `progress` arc → disappears once transcribed, letting
+   the serif excerpt speak for itself). Copy always speaks in the user's terms
+   ("On your Mac", "Waiting for your Mac", "piece"), never raw engine internals
+   or CLI errors (`afconvert`, `OSStatus`, `TLS-PSK`, `Bonjour`).
+6. **Hardware continuity.** The recorder feels physical: a circular REC shutter
+   that morphs in place into a rounded red Stop square, a large light tabular
+   elapsed clock, and the signature "Still water" single-line live trace whose
+   newest sound ripples at a red tip on the right and settles flat into the
+   past.
 
-Amber is *signal only*: recording focus, selection, links, primary action.
-Never decoration. Spruce = ok/quiet-trust. Restrained strategy; accent ≤10%
-of any screen.
+---
+
+## Color tokens
+
+Dual-surface light/dark pairs. On iOS, `Brand.dynamic` also responds to
+**Increase Contrast** (`accessibilityContrast == .high`).
+
+| Role | Light | Dark | Usage |
+|---|---|---|---|
+| `canvas` | `#FCFCFD` | `#111316` | Window and screen ground (including transparent titlebar chrome on macOS) |
+| `well` | `#F2F3F5` | `#1A1D21` | Borderless grouped wells (player well, settings groups, inspector sections) |
+| `raised` | `#FFFFFF` | `#24272C` | Lifted surfaces, secondary light pills, popovers |
+| `field` / `sunken` | `#FFFFFF` / `#E6E8EB` | `#111316` / `#0B0D10` | Text inputs, console wells, sunken tracks |
+| `scrubberTrack` (iOS) | `#D2D6DE` | `#343944` | Legible audio scrubber groove inside `well` |
+| `hairline` | `#E6E8EB` | `#2A2E34` | The single 1 px / 0.5 pt divider across lists, tables, and control edges |
+| `selection` | `#1C1E22` @ 7.5% | `#F2F3F5` @ 8.5–9% | Neutral hover and selected row wash |
+| `ink` | `#1C1E22` | `#F2F3F5` | Primary text and primary button fill |
+| `ink2` | `#555962` (iOS) / `#5C6068` (macOS) | `#A6ABB4` (iOS) / `#A3A8B0` (macOS) | Secondary text: metadata, durations, excerpts, explanations (≥ 4.5:1 WCAG AA) |
+| `ink3` | `#70757F` (iOS) / `#8E929A` (macOS) | `#838993` (iOS) / `#6E737B` (macOS) | Tertiary marks: margin timecodes, chevrons, non-essential hints |
+| `signal` | `#E0452B` | `#FF5B40` | **Recording only** (REC disc, live dot, armed Stop pill, trace tip) |
+| `onSignal` | `#FFFFFF` | `#FFFFFF` | Text/glyphs on `signal` |
+| `ok` | `#2B7A52` | `#5BC48F` | Connected / synced indicator, copied confirmation |
+| `warn` | `#96600F` | `#E3A64F` | Attention notices, call interruption pause |
+| `err` | `#C8283E` | `#FF6F7D` | Crimson — distinct from `signal` red so errors never read as recording |
+| `info` | `#3B6EA8` | `#7FA8D9` | Informational notices |
+
+On macOS, system selection focus rings and switches follow the user's macOS
+accent colour (`Color.accentColor`). On iOS, app tint is monochrome `Brand.ink`
+and Live Activity / Dynamic Island always renders on obsidian (`#111316`, 88%
+opacity on Lock Screen).
+
+---
 
 ## Typography
 
-- **Sans**: IBM Plex Sans (variable) — headings, labels, prose. Fallback SF.
-- **Mono**: IBM Plex Mono — time (timestamps, durations), ids, dB, filenames,
-  code. Never labels or headings (see "Quiet instrument").
-- **Serif**: IBM Plex Serif — what people said (transcripts, excerpts); its
-  italic is reserved for the word *huske*.
-- Scale (app): h1 20/semibold −0.015em · h2 15/semibold · body 13 · small
-  12 · caption/mono-sm 11 · eyebrow 11 mono medium +0.12em uppercase muted.
-- Product register: fixed sizes, ~1.2 ratio, no fluid type.
+Native apps use Apple system faces exclusively (no bundled fonts). On the web,
+mirror this pairing cleanly with system SF / crisp grotesque UI, an editorial
+serif for transcripts, and tabular numerals for time.
+
+| Role | Face | Usage |
+|---|---|---|
+| **UI (`ui`)** | SF Pro (`design: .default`) | Headings, navigation, buttons, labels, metadata |
+| **Reading (`reading`)** | New York (`design: .serif`) | What people said — transcripts, live lines, list excerpts |
+| **Figures (`figures`)** | SF Pro `.monospacedDigit()` | Live elapsed clocks (light weight, tight tracking), durations, timecodes |
+| **Code (`code`)** | SF Mono (`design: .monospaced`) | File paths, CLI commands, and diagnostic details only |
+
+### Accessibility & Dynamic Type
+
+- iOS uses Dynamic Type–scaling text styles (`.ui(_:_:)`, `.reading(_:_:)`,
+  `.figures(_:_:)`) plus `@ScaledMetric` for hero clocks, step badges, and
+  transcript margins. At `isAccessibilitySize` (AX1–AX5), headers, metadata rows,
+  transcript headers, and timecodes stack vertically so nothing clips or collides.
+- All interactive iOS hit targets meet the 44 pt HIG minimum.
+
+---
+
+## Mark & App Icon
+
+`LogoMark` lives on a **48-unit continuous pill grid** (radius `2.75 u`):
+
+- Vertical recording spine: `(5.25, 1.5, 5.5, 44.5)` in `signal` red (or `ink3`
+  in `QuietMark` empty states).
+- Three receding transcript lines: `(15.75, 19.5, 27, 5.5)`,
+  `(15.75, 30.0, 19, 5.5)`, `(15.75, 40.5, 11, 5.5)` in `ink` (or `#F2F3F5` on
+  the obsidian `#1C1E22` app icon tile).
+
+Generated identically for macOS (`macos/scripts/generate-icon.swift`) and iOS
+(`ios/scripts/generate-icon.swift`).
+
+---
 
 ## Geometry & elevation
 
-- Radii: 2 / **4 (default, terminal-precise)** / 6 / 10 / 14 / pill.
-  Controls 4–6, cards 10, app icon 14. Pills only for status pills/badges.
-- Borders 1px (`border` on cards, `border-soft` for dividers).
-- Shadows: low-contrast paper feel; on dark, deeper blacks. Cards may go
-  shadowless with a border.
+- **Concentric radii:** inner radius = outer radius − inset.
+  - macOS: `4 / 6 / 8 / 14 pt`, full `Capsule` for buttons and toolbar chrome.
+  - iOS: `8 / 14 / 20 / 28 pt`, `34 pt` continuous corners on the floating active
+    recording deck (concentric with iPhone display corners at 12 pt inset),
+    full `Capsule` for buttons and status pills.
+- **No bordered card grids:** use `WellGroup` (borderless `well` fill) on iOS
+  and native grouped `Form` / hairline-separated rows on macOS.
+- **Seamless window chrome (macOS):** transparent titlebar with
+  `titlebarSeparatorStyle = .none` and window background matched to
+  `Theme.canvasNSColor` so there is never a two-tone grey band under the
+  toolbar.
+
+---
+
+## Authorial button family
+
+Both macOS (`Theme.swift`) and iOS (`Components.swift`) share one sculptural
+`Capsule` button vocabulary:
+
+- **`PrimaryButtonStyle`**: high-contrast `ink` capsule (`#1C1E22` light /
+  `#F2F3F5` dark) with `canvas` label, top-lit specular hairline, and soft lift.
+  One primary action per screen.
+- **`SecondaryButtonStyle`**: calm frosted capsule (`well` / `raised` in light,
+  8% white top-lit glass fill in dark) with a 0.5 pt hairline rim.
+- **`StopButtonStyle` / `SubtleSignalButtonStyle` (macOS)**: signal-red
+  specular capsule for primary Record / armed Stop, and ruby-tinted frosted
+  capsule for Stop beside Pause in the menu bar popover.
+- **`CompactPillButtonStyle` (iOS)**: Dynamic-Type–scaling inline capsule with
+  44 pt touch target for document actions (`Copy`, `Try Again`).
+- **`CircleIconButtonStyle` (iOS)**: tactile circular hardware controls for
+  recorder and audio playback transport (`52 pt` secondary, `58 pt` primary
+  play/pause, `76 pt` REC/Stop shutter).
+- **Sizes & casing:**
+  - macOS button heights: `small 26 pt` / `regular 30 pt` / `large 34 pt`,
+    Title Case labels (Apple rules), text-only on labelled buttons (icons only
+    on icon-only buttons, which always carry a tooltip).
+  - iOS primary/secondary capsules: `minHeight: 50 pt`.
+
+---
 
 ## Motion
 
-- Durations 120 / 200 / 320 ms; ease `cubic-bezier(.2,.7,.2,1)`.
-- Motion conveys state only: recording pulse, meter physics, drain progress.
-- Reduce Motion: pulse becomes solid, meters still track (data, not motion).
+Ease-out quint `cubic-bezier(0.22, 1, 0.36, 1)` across both platforms:
 
-## App-specific components (`macos/`)
+- `easeFast`: `160 ms` (hover, press, instant state toggles)
+- `ease`: `240 ms` (view state transitions)
+- `settle`: `420 ms` (arriving transcript lines, panes)
+- `morph`: `.smooth(duration: 0.42)` (shutter ↔ active deck, idle disc ↔
+  live toolbar transport)
 
-- **Sidebar**: hidden title bar; ink-800/paper-100 rail, logo mark +
-  *huske* wordmark (serif italic), nav rows with amber selection wash
-  (amber 14% bg, amber icon), live session badge at the bottom.
-- **StatusPill** (name kept for call sites): *not* a pill — a state glyph
-  + sentence-case sans text, no container. See "Quiet instrument" below.
-- **Meter**: sunken capsule track, spruce→amber→rec-red gradient by absolute
-  level, 2px fg peak-hold tick, mono dB readout.
-- **SectionLabel**: sans 12 medium, sentence case, muted, normal tracking.
-- **Buttons**: primary = amber fill + ink text (hover amber-700); secondary =
-  1px border + fg (hover border-soft wash); destructive = rec-red fill +
-  paper text (Stop only); ghost links in amber.
-- **Cards**: bg-elev, radius 10, 1px border, 16px padding. Cards side by
-  side share one height (`Card(fillsHeight:)` in a vertically fixed HStack).
-- **Settings rows** (Configuration, and every on/off elsewhere): a 160 pt
-  label column, then the value column. A switch sits on the row's trailing
-  edge (`.toggleStyle(.trailingSwitch)` / `SettingToggle`), never wherever its
-  subtitle ends; so do row buttons like Change… and Choose…. Pop-up menus keep
-  their own width, flush with the value column. Explanations wrap at a
-  440 pt reading width. Text editors grow with their lines and show no
-  scroller until they overflow.
-- **List dividers**: `RowDivider` — inset to the text on the left and to the
-  card's padding on the right; a hairline never touches a card's edge.
+**Reduce Motion:** every animation routes through `.motion(_:value:)` /
+`withMotion(...)`, replacing movement with a 120 ms crossfade. Pulsing dots
+become static (zero background animation loop when idle or under Reduce Motion),
+and the live trace flattens cleanly while levels still read out numerically.
 
-## Quiet instrument (the app language, 2026-11)
+---
 
-The apps had drifted into the generic "AI dashboard" look: tinted capsules
-with a dot and mono UPPERCASE text, letter-spaced mono eyebrows over every
-group, everything boxed in bordered cards, mono used for names. huske is an
-instrument for remembering — the reference points are a Braun / Teenage
-Engineering recorder and Things: almost all neutral, and every mark means
-something.
+## Platform specifics
 
-1. **Content is the interface.** What was said is the hero. Chrome recedes:
-   lists sit on the paper with hairline dividers; a card frames only the one
-   object a screen is about (the QR code, the player).
-2. **Colour only when it means something.** ~95 % paper and ink. Rec-red
-   only for recording (the REC control, the live state). Amber only for the screen's one
-   primary action and for work happening right now. No green "done" chips —
-   done is the normal state and needs no mark.
-3. **State is a glyph and plain words, never a pill.** The *state ring*:
-   a 12 pt circle that fills as a recording moves through the pipeline —
-   hairline ring (waiting) → amber arc (sending / transcribing, proportional)
-   → nothing once transcribed, because the transcript itself appears. Failure
-   is err-coloured words with the way out ("Couldn't transcribe — Retry").
-   Text beside it: sans 13, sentence case ("Sending · 42 %", "Transcribing ·
-   2 of 3"). No capsules, no uppercase, no tracking.
-4. **Type carries the hierarchy.** Plex Sans for interface. **Plex Serif for
-   what people said** (transcripts, excerpts) — a transcript reads like a
-   document, with its timecodes in the margin. Plex Mono *only for time*
-   (the running timer, timecodes, durations), never for names, labels or
-   headings — not for check names, meter labels or "chunk 003" either.
-   Section labels and in-window buttons are sentence case ("Run again",
-   "Start recording"); the menu bar keeps macOS title case.
-5. **The recorder is hardware.** One round REC control: a hairline ring with a
-   red disc that becomes a rounded square while recording. The elapsed time is
-   the largest thing on screen, in light tabular numerals. The level is a
-   tape-like strip of hairlines, newest at the playhead.
-6. **Words.** Say what is happening in the user's terms ("On your Mac",
-   "Waiting for MacBook Pro"), never the protocol ("TLS-PSK", "Bonjour").
+### macOS (`macos/`)
 
+- **Navigation:** three sidebar destinations (`Now`, `Transcripts`, `iPhone`,
+  ⌘1–3) plus `Settings…` (⌘,) pinned at the bottom.
+- **Toolbar transport:** single red Record disc when idle; morphs into a Liquid
+  Glass capsule with live `LogoMark`, tabular timer, Pause, and two-step armed
+  Stop with symmetric concentric padding. Clicking the timer jumps to Now only
+  when viewing another pane.
+- **Now:** calm canvas with meeting header, large tabular clock, flowing
+  "Still water" live trace, live serif lines, and a collapsible native
+  inspector (`ⓘ`) for dB meters, queue, memory, activity sentences, and
+  screenshots/cleanup toggles.
+- **Transcripts:** conversation list on canvas + New York serif document with
+  dotted underlines on cleanup edits (hover reveals original wording);
+  Original/Cleaned, Copy, `⋯`, and Search live in the trailing toolbar.
+- **Menu bar popover:** 304 pt Liquid Glass window featuring a tactile hardware
+  Record tile when idle, live clock + serif excerpt + twin Pause/Stop capsules
+  when recording, today's agenda, and full-width Control Center–style footer
+  rows.
+- **Settings:** six native grouped `Form` tabs (General, Recording,
+  Transcription, Sync, Calendar, Engine).
+
+### iOS (`ios/` & `ios/HuskeLiveActivity/`)
+
+- **Home & Library:** `Huske` mark + floating Liquid Glass Mac status pill at
+  top; hairline-separated day sections with New York serif excerpts and
+  proportional `StateRing` states; leading swipe / context menu / VoiceOver
+  `Try Again` on failed items.
+- **Floating hardware recorder:** 76 pt Liquid Glass shutter cradling a 60 pt
+  signal-red disc over a clean bottom scrim; morphs into a concentric 34 pt
+  tinted Liquid Glass deck with editable title, scaled light tabular clock,
+  100-sample flowing "Still water" trace, status line, and centered Stop +
+  Pause controls.
+- **Recording Detail:** scroll-revealed navigation title, borderless
+  `PlayerWell` with live-updating 44 pt scrubber + 24 pt ±15 s skip icons +
+  haptics, `Copy` pill with in-place confirmation, New York serif transcript
+  with scaling margin timecodes, and details footer.
+- **Mac & Pairing:** borderless well groups, tap-to-focus device/Mac naming,
+  dark-enforced VisionKit QR scanner with Apple Code Scanner dim cutout, and
+  plain local-network privacy copy.
+- **Live Activity & Dynamic Island:** obsidian palette, tabular clock handling
+  both `MM:SS` and `H:MM:SS` on save, camera-safe concise expanded leading
+  state, Always-On Display luminance dimming, and `huske://recording/<id>` deep
+  linking back to the live recorder.

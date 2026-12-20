@@ -34,12 +34,28 @@ This project uses semantic versioning after the first public release.
   the way and recent ones. A recording that couldn't be transcribed says so in
   a sentence, with **Try Again**; the engine's own error is behind **Copy
   Details**.
-- **The menu bar extra is a small glass window.** It shows the meeting's
-  title, the time, the last line transcribed, and Pause and Stop, or Record
-  and today's meetings when idle.
+- **The menu bar extra is a small glass window.** When idle it leads with a
+  tactile Record tile and today's meetings; while recording it shows the
+  meeting's title, clock, last line transcribed, frosted Pause and ruby-tinted
+  Stop capsules, and Control Center–style footer rows.
+- **Authorial Capsule buttons and seamless chrome across macOS.** Buttons
+  across the app use a unified top-lit Capsule family, the titlebar blends
+  seamlessly into the window canvas with no grey band, and the live toolbar
+  capsule keeps symmetric concentric padding around the armed Stop state.
 - **Settings tabs are native grouped forms**, with one row per setting and
   its explanation under it. Silence and chunk lengths are now menus of preset
   durations.
+- **Huske for iPhone and Live Activity share the same "Still water" design.**
+  Cool porcelain/obsidian surfaces with Increase Contrast support, native
+  Apple typography (SF Pro, New York serif transcripts, SF tabular figures)
+  scaling cleanly through Accessibility Dynamic Type sizes, floating Liquid
+  Glass header pill and hardware REC shutter/deck, a flowing 100-sample live
+  trace, a live-scrubbing audio player with haptics, dark-enforced QR scanner
+  chrome, sanitized failure messages, and Dynamic Island / Lock Screen fixes
+  (saved-state controls, hour-long durations, camera-safe paused label, and
+  deep linking back to the active recording).
+- **Updated app icons and `DESIGN.md`** for both macOS and iOS on the unified
+  48-unit Still Water pill grid.
 
 ## 0.18.0 - 2026-12-14
 
