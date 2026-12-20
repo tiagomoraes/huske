@@ -69,6 +69,10 @@ struct MenuBarPopover: View {
     var previewLine: String?
     /// Offscreen renders: stands in for the meeting the transcript names.
     var previewTitle: String?
+    /// Offscreen renders: the microphone line a real device list would give.
+    var previewSources: String?
+    /// Offscreen renders: pins the record control's phase.
+    var previewRecordPhase: PopoverRecordControl.Phase?
 
     @State private var lastLine: String?
     /// The meeting the engine matched, from this session's newest transcript
@@ -312,24 +316,21 @@ struct MenuBarPopover: View {
 
     @ViewBuilder
     private var idle: some View {
+        // No "Ready": ready is the calm default, and a blocked engine is
+        // explained once, by the record control below.
         HStack(alignment: .center, spacing: 7) {
             LogoMark(size: 16, tiled: false)
             Text("Huske")
                 .font(.ui(13, .semibold))
                 .foregroundStyle(Theme.ink)
             Spacer()
-            Text(model.binaryMissing ? "Needs engine" : "Ready")
-                .font(.ui(11.5))
-                .foregroundStyle(model.binaryMissing ? Theme.warn : Theme.ink3)
         }
         .padding(.horizontal, 6)
         .padding(.top, 2)
         .padding(.bottom, 10)
 
-        PopoverRecordTile(
-            subtitle: idleSubtitle,
-            disabled: model.binaryMissing
-        ) {
+        PopoverRecordControl(phase: recordPhase, detail: recordDetail) {
+            model.session.dismissFailure()
             model.startRecording()
         }
 
@@ -346,8 +347,23 @@ struct MenuBarPopover: View {
         }
     }
 
-    private var idleSubtitle: String {
-        if model.binaryMissing { return "Install the recording engine to start" }
+    /// Starting covers the launch and the first connect: the engine is busy
+    /// but has not sent a snapshot yet, so the recording face cannot show.
+    private var recordPhase: PopoverRecordControl.Phase {
+        if let previewRecordPhase { return previewRecordPhase }
+        if model.session.isBusy { return .starting }
+        return model.engineReady ? .ready : .unavailable
+    }
+
+    /// What will be heard, or why nothing can be.
+    private var recordDetail: String {
+        switch model.engineState {
+        case .ready: break
+        case .missing: return "Install the recording engine to start"
+        case .outdated: return "Update the engine to record"
+        case .unusable: return "Huske can't run the selected engine"
+        }
+        if let previewSources { return previewSources }
         let includesMacAudio = model.config.string("system_audio_backend", default: "auto") != "off"
         if let report = model.devicesReport,
            let device = report.devices.first(where: { $0.index == report.resolvedIndex })?.name
@@ -406,8 +422,10 @@ struct MenuBarPopover: View {
                 .foregroundStyle(Theme.ink2)
         }
         .padding(.horizontal, 6)
-        meetingButtons(next)
-            .padding(.top, 10)
+        if next.hasCallLink {
+            meetingButtons(next)
+                .padding(.top, 10)
+        }
 
         let later = calendar.laterToday.prefix(6)
         if !later.isEmpty {
@@ -425,39 +443,28 @@ struct MenuBarPopover: View {
         }
     }
 
-    /// Join and Record, Join, Record: compact frosted capsules.
-    @ViewBuilder
+    /// Join and Record, and Join. There is no Record here: the record
+    /// control above is that button, and the engine names the recording
+    /// after the meeting it overlaps.
     private func meetingButtons(_ meeting: MeetingEvent) -> some View {
-        let state = model.calendar.recordingState
         HStack(spacing: 6) {
-            if meeting.hasCallLink {
-                if state != .recording {
-                    Button {
-                        model.calendar.perform(.joinAndRecord, on: meeting)
-                        close()
-                    } label: {
-                        Text("Join and Record").lineLimit(1).fixedSize()
-                    }
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
-                    .disabled(model.binaryMissing)
-                }
+            if model.calendar.recordingState != .recording {
                 Button {
-                    model.calendar.perform(.join, on: meeting)
+                    model.calendar.perform(.joinAndRecord, on: meeting)
                     close()
                 } label: {
-                    Text("Join").frame(maxWidth: .infinity)
+                    Text("Join and Record").lineLimit(1).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SecondaryButtonStyle(size: .small))
+                .disabled(!model.engineReady)
             }
-            if state != .recording {
-                Button {
-                    model.calendar.perform(.record, on: meeting)
-                } label: {
-                    Text(state == .paused ? "Resume" : "Record").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-                .disabled(model.binaryMissing)
+            Button {
+                model.calendar.perform(.join, on: meeting)
+                close()
+            } label: {
+                Text("Join").frame(maxWidth: .infinity)
             }
+            .buttonStyle(SecondaryButtonStyle(size: .small))
         }
     }
 
@@ -573,102 +580,196 @@ private struct MenuBarWindowReader: NSViewRepresentable {
 
 // MARK: - popover controls
 
-/// The idle primary control: a calm translucent hardware-style tile where only
-/// the circular record light carries signal red.
-private struct PopoverRecordTile: View {
-    let subtitle: String
-    let disabled: Bool
+// MARK: - the record control
+
+/// The idle popover's one primary control. The shutter is the iPhone
+/// recorder's (a hairline ring cradling a flat signal-red disc), nested
+/// concentric at the leading end of a borderless capsule well: the capsule's
+/// radius is the shutter's plus its inset. Pressed, and while the engine
+/// starts, the disc closes into Stop's rounded square, the morph the iPhone
+/// shutter makes. The red is the only colour in the idle popover.
+struct PopoverRecordControl: View {
+    enum Phase: Equatable { case ready, starting, unavailable }
+
+    let phase: Phase
+    /// What will be heard ("MacBook Pro Microphone & Mac audio"), or why
+    /// nothing can be.
+    let detail: String
     let action: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
-    private var isDark: Bool { colorScheme == .dark }
+    private var title: String { phase == .starting ? "Starting…" : "Start Recording" }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
-                ZStack {
-                    Circle()
-                        .fill(Theme.signal)
-                        .overlay(
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.22), Color.clear],
-                                        startPoint: .top,
-                                        endPoint: .bottom))
-                        )
-                        .shadow(color: Theme.signal.opacity(isDark ? 0.25 : 0.28), radius: 5, y: 1.5)
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 9, height: 9)
-                }
-                .frame(width: 30, height: 30)
-                .scaleEffect(!reduceMotion && hovering ? 1.04 : 1)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Start Recording")
-                        .font(.ui(13, .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text(subtitle)
-                        .font(.ui(11.5))
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-
-                Spacer(minLength: 6)
-
-                Text("⌘R")
-                    .font(.figures(11, .medium))
-                    .foregroundStyle(Theme.ink3)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.primary.opacity(isDark ? 0.08 : 0.06))
-                    )
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(tileFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(tileBorder, lineWidth: 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // The style draws the face; this label only names the action.
+            Text(title)
         }
-        .buttonStyle(PopoverPressStyle())
-        .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
+        .buttonStyle(FaceStyle(
+            phase: phase, title: title, detail: detail, hovering: hovering && phase == .ready))
+        .disabled(phase != .ready)
         .hoverTracking($hovering)
         .motion(Theme.easeFast, value: hovering)
-        .help("Start recording (⌘R)")
+        .motion(Theme.morph, value: phase)
+        .help(help)
+        .accessibilityLabel(title)
+        .accessibilityValue(detail)
     }
 
-    private var tileFill: Color {
-        if isDark {
-            return Color.white.opacity(hovering ? 0.115 : 0.065)
-        } else {
-            return hovering ? Color.black.opacity(0.065) : Color.black.opacity(0.038)
+    private var help: String {
+        switch phase {
+        case .ready: return "Start recording (⌘R)"
+        case .starting: return "Huske is starting the recording engine"
+        case .unavailable: return detail
         }
     }
 
-    private var tileBorder: AnyShapeStyle {
-        if isDark {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [Color.white.opacity(hovering ? 0.22 : 0.14), Color.white.opacity(0.04)],
-                    startPoint: .top,
-                    endPoint: .bottom))
-        } else {
-            return AnyShapeStyle(Color.black.opacity(hovering ? 0.12 : 0.08))
+    private struct FaceStyle: ButtonStyle {
+        let phase: Phase
+        let title: String
+        let detail: String
+        let hovering: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            Face(
+                phase: phase, title: title, detail: detail,
+                hovering: hovering, pressed: configuration.isPressed)
         }
+    }
+
+    private struct Face: View {
+        let phase: Phase
+        let title: String
+        let detail: String
+        let hovering: Bool
+        let pressed: Bool
+
+        @Environment(\.colorScheme) private var colorScheme
+
+        /// Shutter diameter and its inset in the capsule: 34 + 2 × 8 = 50 pt
+        /// tall, so the capsule's 25 pt radius is concentric with the ring.
+        private static let shutter: CGFloat = 34
+        private static let inset: CGFloat = 8
+
+        private var look: RecordShutter.Look {
+            switch phase {
+            case .starting: return .closed
+            case .unavailable: return .unlit
+            case .ready: return pressed ? .pressed : .open
+            }
+        }
+
+        var body: some View {
+            HStack(spacing: 11) {
+                RecordShutter(
+                    look: look, size: Self.shutter, lifted: hovering, spinning: phase == .starting)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(.ui(13, .semibold))
+                            .foregroundStyle(phase == .unavailable ? Theme.ink2 : Theme.ink)
+                            .contentTransition(.opacity)
+                        Spacer(minLength: 8)
+                        if phase == .ready {
+                            // Plain, as the footer's ⌘, and ⌘Q: no keycap.
+                            Text("⌘R")
+                                .font(.figures(11.5))
+                                .foregroundStyle(Theme.ink3)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    Text(detail)
+                        .font(.ui(11.5))
+                        .foregroundStyle(phase == .unavailable ? Theme.warn : Theme.ink2)
+                        .lineLimit(1)
+                        // A long device name gives way in the middle, so
+                        // "& Mac audio" (what else is heard) stays.
+                        .truncationMode(.middle)
+                }
+            }
+            .padding(.leading, Self.inset)
+            .padding(.trailing, 16)
+            .padding(.vertical, Self.inset)
+            .background(Capsule().fill(well))
+            .contentShape(Capsule())
+            .motion(Theme.easeFast, value: pressed)
+        }
+
+        /// A borderless well on the popover's glass; it deepens under the
+        /// pointer and the press, never with a rim.
+        private var well: Color {
+            let dark = colorScheme == .dark
+            if pressed { return Color.primary.opacity(dark ? 0.13 : 0.085) }
+            if hovering { return Color.primary.opacity(dark ? 0.10 : 0.06) }
+            return Color.primary.opacity(dark ? 0.065 : 0.035)
+        }
+    }
+}
+
+/// The record shutter, as on the iPhone at menu-bar scale: a hairline ring
+/// around a flat signal-red disc. No gloss, no glow and no inner dot: the
+/// colour is the signal. `closed` is Stop's rounded square; `unlit` is the
+/// shutter with no engine behind it.
+struct RecordShutter: View {
+    enum Look: Equatable { case open, pressed, closed, unlit }
+
+    var look: Look
+    var size: CGFloat = 34
+    /// Under the pointer: the ring catches more light.
+    var lifted = false
+    /// The ring turns while the engine starts.
+    var spinning = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenRendering) private var rendering
+
+    var body: some View {
+        let ring = max(1.5, (size * 0.052 * 4).rounded() / 4)
+        let gap = (size * 0.08 * 4).rounded() / 4
+        let open = size - 2 * (ring + gap)
+        let side: CGFloat
+        let corner: CGFloat
+        switch look {
+        case .open, .unlit:
+            side = open
+            corner = open / 2
+        case .pressed:
+            side = open * 0.86
+            corner = side / 2
+        case .closed:
+            side = (open * 0.54).rounded()
+            corner = (side * 0.28).rounded()
+        }
+        return ZStack {
+            Circle()
+                .strokeBorder(ringColor, lineWidth: ring)
+            if spinning {
+                TimelineView(.animation(minimumInterval: nil, paused: reduceMotion || rendering)) { context in
+                    let turn = context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.2) / 1.2
+                    Circle()
+                        .trim(from: 0, to: 0.24)
+                        .stroke(Theme.ink2, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                        .padding(ring / 2)
+                        .rotationEffect(.degrees(turn * 360 - 90))
+                }
+                .transition(.opacity)
+            }
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(look == .unlit ? Theme.ink3.opacity(0.5) : Theme.signal)
+                .frame(width: side, height: side)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var ringColor: Color {
+        let dark = colorScheme == .dark
+        if look == .unlit { return Color.primary.opacity(dark ? 0.14 : 0.10) }
+        if look == .closed { return Color.primary.opacity(dark ? 0.16 : 0.11) }
+        return Color.primary.opacity(lifted ? (dark ? 0.36 : 0.26) : (dark ? 0.24 : 0.16))
     }
 }
 
@@ -765,16 +866,5 @@ private struct PopoverLaterRow<MenuItems: View>: View {
         .menuIndicator(.hidden)
         .hoverTracking($hovering)
         .motion(Theme.easeFast, value: hovering)
-    }
-}
-
-private struct PopoverPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .motion(Theme.easeFast, value: configuration.isPressed)
     }
 }

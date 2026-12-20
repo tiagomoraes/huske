@@ -192,10 +192,16 @@ and the live trace flattens cleanly while levels still read out numerically.
 - **Transcripts:** conversation list on canvas + New York serif document with
   dotted underlines on cleanup edits (hover reveals original wording);
   Original/Cleaned, Copy, `⋯`, and Search live in the trailing toolbar.
-- **Menu bar popover:** 304 pt Liquid Glass window featuring a tactile hardware
-  Record tile when idle, live clock + serif excerpt + twin Pause/Stop capsules
-  when recording, today's agenda, and full-width Control Center–style footer
-  rows.
+- **Menu bar popover:** 304 pt Liquid Glass window. Idle, it leads with one
+  record control: the iPhone's shutter (hairline ring around a flat `signal`
+  disc, no gloss, glow or inner dot) nested concentric at the leading end of a
+  borderless capsule well (34 pt shutter + 8 pt inset = 25 pt capsule radius),
+  "Start Recording" with a plain `⌘R`, and the microphone it will use. Pressed
+  and while the engine starts, the disc closes into Stop's rounded square and
+  the ring turns; with no usable engine the disc is unlit and the line says
+  why. Meetings offer only Join and Join and Record (the shutter is Record).
+  Recording, it shows the live clock + serif excerpt + twin Pause/Stop
+  capsules; full-width Control Center–style footer rows close both.
 - **Settings:** six native grouped `Form` tabs (General, Recording,
   Transcription, Sync, Calendar, Engine).
 

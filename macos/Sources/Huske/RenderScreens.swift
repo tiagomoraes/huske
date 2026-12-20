@@ -249,12 +249,34 @@ enum ScreenRenderer {
             sized.append(
                 (name, AnyView(
                     VStack(spacing: 0) {
-                        MenuBarPopover(previewLine: line, previewTitle: title).environment(popoverModel)
+                        MenuBarPopover(
+                            previewLine: line, previewTitle: title,
+                            previewSources: "MacBook Pro Microphone & Mac audio"
+                        ).environment(popoverModel)
                         Spacer(minLength: 0)
                     }
                     .background(Theme.raised)),
                  CGSize(width: MenuBarPopover.width, height: height)))
         }
+
+        // The idle record control in each phase, at the popover's width.
+        sized.append(
+            ("menubar-record-control", AnyView(
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(
+                        [PopoverRecordControl.Phase.ready, .starting, .unavailable], id: \.self
+                    ) { phase in
+                        PopoverRecordControl(
+                            phase: phase,
+                            detail: phase == .unavailable
+                                ? "Install the recording engine to start"
+                                : "MacBook Pro Microphone & Mac audio") {}
+                    }
+                }
+                .padding(12)
+                .frame(width: MenuBarPopover.width)
+                .background(Theme.raised)),
+             CGSize(width: MenuBarPopover.width, height: 210)))
 
         let args = CommandLine.arguments
         let live = args.contains("--live")

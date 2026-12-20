@@ -34,8 +34,9 @@ This project uses semantic versioning after the first public release.
   the way and recent ones. A recording that couldn't be transcribed says so in
   a sentence, with **Try Again**; the engine's own error is behind **Copy
   Details**.
-- **The menu bar extra is a small glass window.** When idle it leads with a
-  tactile Record tile and today's meetings; while recording it shows the
+- **The menu bar extra is a small glass window.** When idle it leads with
+  the record shutter (the iPhone's ring and red disc, in a capsule that names
+  the microphone it will use) and today's meetings; while recording it shows the
   meeting's title, clock, last line transcribed, frosted Pause and ruby-tinted
   Stop capsules, and Control Center–style footer rows.
 - **Authorial Capsule buttons and seamless chrome across macOS.** Buttons
