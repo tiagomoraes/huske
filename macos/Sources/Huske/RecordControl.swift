@@ -167,8 +167,8 @@ struct RecordControl: View {
                         .frame(width: 28)
                 }
                 .buttonStyle(TransportButtonStyle())
-                .help(snapshot.paused ? "Resume Recording" : "Pause Recording")
-                .accessibilityLabel(snapshot.paused ? "Resume Recording" : "Pause Recording")
+                .help(snapshot.paused ? "Resume recording" : "Pause recording")
+                .accessibilityLabel(snapshot.paused ? "Resume recording" : "Pause recording")
 
                 stopButton
             }
