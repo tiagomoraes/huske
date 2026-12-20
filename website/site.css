@@ -649,7 +649,7 @@ ul, ol { padding: 0; }
 .mb-item:hover, .mb-item[aria-expanded="true"] { background: rgba(255, 255, 255, 0.34); }
 [data-light="dusk"] .mb-item:hover, [data-light="dusk"] .mb-item[aria-expanded="true"],
 [data-light="night"] .mb-item:hover, [data-light="night"] .mb-item[aria-expanded="true"] { background: rgba(255, 255, 255, 0.18); }
-.mb-item svg { width: 12px; height: 16px; }
+.mb-item svg { width: 14px; height: 16px; }
 .mb-item .count-text { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* The window rises into the scene: the page's one orchestrated entrance. */

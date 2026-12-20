@@ -26,13 +26,13 @@ const Mark = ({ size = 26, spine = "var(--signal)", className, levels }) => (
 
 // The menu bar glyph: one colour, the spine plays the state (MenuBarGlyph.swift).
 const MenuGlyph = ({ state = "idle" }) => (
-  <svg viewBox="0 0 12 16" aria-hidden="true" fill="currentColor">
-    {state === "recording" && <><circle cx="1.9" cy="2.4" r="1.4"/><rect x="1" y="4.8" width="1.8" height="9.8" rx="0.75"/></>}
-    {state === "paused" && <><rect x="0.6" y="1.4" width="1.6" height="13.2" rx="0.7"/><rect x="3" y="1.4" width="1.6" height="13.2" rx="0.7"/></>}
-    {state === "idle" && <rect x="1" y="1.4" width="1.8" height="13.2" rx="0.75"/>}
+  <svg viewBox="0 0 14 16" aria-hidden="true" fill="currentColor">
+    {state === "recording" && <><circle cx="1.925" cy="2" r="1.4"/><rect x="1" y="4.6" width="1.85" height="10.8" rx="0.925"/></>}
+    {state === "paused" && <><rect x="0.5" y="0.6" width="1.65" height="14.8" rx="0.825"/><rect x="2.95" y="0.6" width="1.65" height="14.8" rx="0.825"/></>}
+    {state === "idle" && <rect x="1" y="0.6" width="1.85" height="14.8" rx="0.925"/>}
     {state === "paused"
-      ? <><rect x="6" y="4.3" width="5.9" height="1.6" rx="0.65"/><rect x="6" y="7.4" width="4.4" height="1.6" rx="0.65"/><rect x="6" y="10.5" width="2.9" height="1.6" rx="0.65"/></>
-      : <><rect x="4.1" y="4.3" width="6.9" height="1.6" rx="0.65"/><rect x="4.1" y="7.4" width="5.4" height="1.6" rx="0.65"/><rect x="4.1" y="10.5" width="3.9" height="1.6" rx="0.65"/></>}
+      ? <><rect x="6.1" y="6.55" width="7.3" height="1.85" rx="0.925"/><rect x="6.1" y="10.05" width="5.26" height="1.85" rx="0.925"/><rect x="6.1" y="13.55" width="3.14" height="1.85" rx="0.925"/></>
+      : <><rect x="4.5" y="6.55" width="8.9" height="1.85" rx="0.925"/><rect x="4.5" y="10.05" width="6.3" height="1.85" rx="0.925"/><rect x="4.5" y="13.55" width="3.7" height="1.85" rx="0.925"/></>}
   </svg>
 );
 
