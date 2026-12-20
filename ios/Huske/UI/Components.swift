@@ -434,7 +434,6 @@ struct CircleIconButtonStyle: ButtonStyle {
     var fill: Color = Brand.raised
     var foreground: Color = Brand.ink
     var bordered = true
-    var elevated = false
     var iconSize: CGFloat? = nil
     var iconWeight: Font.Weight = .semibold
 
@@ -445,7 +444,6 @@ struct CircleIconButtonStyle: ButtonStyle {
             fill: fill,
             foreground: foreground,
             bordered: bordered,
-            elevated: elevated,
             iconSize: iconSize,
             iconWeight: iconWeight)
     }
@@ -456,7 +454,6 @@ struct CircleIconButtonStyle: ButtonStyle {
         let fill: Color
         let foreground: Color
         let bordered: Bool
-        let elevated: Bool
         let iconSize: CGFloat?
         let iconWeight: Font.Weight
         @Environment(\.colorScheme) private var colorScheme
@@ -470,14 +467,8 @@ struct CircleIconButtonStyle: ButtonStyle {
                 .font(.system(size: iconSize ?? diameter * 0.34, weight: iconWeight))
                 .foregroundStyle(foreground)
                 .frame(width: diameter, height: diameter)
-                .background {
-                    Circle()
-                        .fill(fill)
-                        .shadow(
-                            color: elevated ? Color.black.opacity(isDark ? 0.30 : 0.14) : .clear,
-                            radius: pressed ? 2 : 8,
-                            y: pressed ? 1 : 3)
-                }
+                // A solid fill, no drop shadow (DESIGN.md: controls sit flat).
+                .background { Circle().fill(fill) }
                 .overlay {
                     if bordered {
                         Circle()

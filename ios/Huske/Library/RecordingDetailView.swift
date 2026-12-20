@@ -235,8 +235,7 @@ private struct PlayerWell: View {
                             diameter: 58,
                             fill: Brand.ink,
                             foreground: Brand.canvas,
-                            bordered: false,
-                            elevated: true))
+                            bordered: false))
                     .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
                     Button {
