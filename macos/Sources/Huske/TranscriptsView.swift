@@ -298,7 +298,7 @@ struct TranscriptsView: View {
                 default: return
                 }
                 selection = stretches[next].id
-                withAnimation(Theme.easeFast) { proxy.scrollTo(stretches[next].id, anchor: .center) }
+                withMotion(Theme.easeFast) { proxy.scrollTo(stretches[next].id, anchor: .center) }
             }
         }
     }
@@ -398,12 +398,6 @@ struct TranscriptListRow: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if stretch.isFromPhone {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.ink3)
-                            .accessibilityLabel("From your iPhone")
-                    }
                     Text(stretch.title)
                         .font(.ui(13, .medium))
                         .foregroundStyle(Theme.ink)
@@ -478,6 +472,18 @@ struct TranscriptDocumentPane: View {
         let url: URL
         let cleaned: TranscriptDocument
         let original: TranscriptDocument?
+
+        /// What the transcriber heard for a cleaned run: the original run at
+        /// the same position, else the one with the same time and source.
+        func heard(for run: TranscriptRun) -> String? {
+            guard let original else { return nil }
+            if original.runs.count == cleaned.runs.count,
+               let position = cleaned.runs.firstIndex(where: { $0.index == run.index })
+            {
+                return original.runs[position].text
+            }
+            return original.runs.first { $0.time == run.time && $0.source == run.source }?.text
+        }
     }
 
     init(stretch: TranscriptStretch?) {
@@ -497,6 +503,23 @@ struct TranscriptDocumentPane: View {
         }
         .task(id: stretch?.entries.map(\.url) ?? []) {
             await load()
+        }
+        .toolbar {
+            // The document's controls sit in the window toolbar, in its glass.
+            if !screenRendering, stretch != nil, !parts.isEmpty {
+                ToolbarItemGroup(placement: .automatic) {
+                    if hasOriginals {
+                        versionPicker
+                    }
+                    Button {
+                        copyText()
+                    } label: {
+                        Label("Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    .help("Copy the text")
+                    moreMenuBody
+                }
+            }
         }
     }
 
@@ -594,9 +617,12 @@ struct TranscriptDocumentPane: View {
                     .padding(.bottom, 48)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                controls
-                    .padding(.top, 14)
-                    .padding(.trailing, 16)
+                // Offscreen renders draw no toolbar; the controls float here.
+                if screenRendering {
+                    controls
+                        .padding(.top, 14)
+                        .padding(.trailing, 16)
+                }
             }
         }
     }
@@ -608,7 +634,7 @@ struct TranscriptDocumentPane: View {
                 .kerning(-0.35)
                 .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
-                .padding(.trailing, 170) // clear of the floating controls
+                .padding(.trailing, screenRendering ? 170 : 0) // clear of the floating controls
             Text(metaLine(stretch))
                 .font(.ui(13))
                 .foregroundStyle(Theme.ink2)
@@ -676,7 +702,10 @@ struct TranscriptDocumentPane: View {
 
     private var runs: some View {
         let origin = startSeconds
-        let all = parts.flatMap { part in shown(part).runs.map { (part.url, $0) } }
+        let marking = !displayingOriginal
+        let all = parts.flatMap { part in
+            shown(part).runs.map { (part.url, $0, marking ? part.heard(for: $0) : nil) }
+        }
         return LazyVStack(alignment: .leading, spacing: 22) {
             if all.isEmpty {
                 Text("No speech in this recording.")
@@ -684,7 +713,7 @@ struct TranscriptDocumentPane: View {
                     .foregroundStyle(Theme.ink3)
             }
             ForEach(Array(all.enumerated()), id: \.offset) { _, item in
-                TranscriptRunView(run: item.1, origin: origin)
+                TranscriptRunView(run: item.1, origin: origin, heard: item.2)
             }
         }
     }
@@ -704,21 +733,7 @@ struct TranscriptDocumentPane: View {
         GlassGroup(spacing: 8) {
             HStack(spacing: 8) {
                 if hasOriginals {
-                    if screenRendering {
-                        SegmentedStandIn(options: ["Cleaned", "Original"], selected: displayingOriginal ? 1 : 0)
-                    } else {
-                        Picker("Version", selection: Binding(
-                            get: { displayingOriginal },
-                            set: { showOriginal = $0 })
-                        ) {
-                            Text("Cleaned").tag(false)
-                            Text("Original").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                        .help("Switch between the cleaned-up text and what the transcriber heard")
-                    }
+                    SegmentedStandIn(options: ["Original", "Cleaned"], selected: displayingOriginal ? 0 : 1)
                 }
                 HStack(spacing: 0) {
                     IconButton(
@@ -731,6 +746,21 @@ struct TranscriptDocumentPane: View {
                 .glassCapsule()
             }
         }
+    }
+
+    /// Original first: the order things happened, heard then cleaned.
+    private var versionPicker: some View {
+        Picker("Version", selection: Binding(
+            get: { displayingOriginal },
+            set: { showOriginal = $0 })
+        ) {
+            Text("Original").tag(true)
+            Text("Cleaned").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("Switch between what the transcriber heard and the cleaned-up text")
     }
 
     @ViewBuilder
@@ -753,15 +783,9 @@ struct TranscriptDocumentPane: View {
                 parts.forEach { NSWorkspace.shared.open($0.url) }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.ink2)
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
+            Label("More", systemImage: "ellipsis")
         }
-        .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
         .help("More")
     }
 
@@ -795,6 +819,9 @@ struct TranscriptRunView: View {
     let run: TranscriptRun
     /// Seconds since midnight of the conversation's first line.
     let origin: Int?
+    /// What the transcriber heard, when this is cleaned-up text: the words
+    /// the cleanup changed get a thin underline, and hovering shows this.
+    var heard: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 18) {
@@ -810,15 +837,32 @@ struct TranscriptRunView: View {
                         .font(.ui(12, .semibold))
                         .foregroundStyle(run.source == .micEcho ? Theme.ink3 : Theme.ink2)
                 }
-                Text(run.text)
+                let marked = markedText
+                Text(marked.text)
                     .font(.reading(16))
                     .foregroundStyle(run.source == .micEcho ? Theme.ink3 : Theme.ink)
                     .lineSpacing(6)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(marked.changed ? "Heard: \(heard ?? "")" : "")
             }
         }
+    }
+
+    /// The run's text with the cleanup's changes underlined.
+    private var markedText: (text: AttributedString, changed: Bool) {
+        var text = AttributedString(run.text)
+        guard let heard else { return (text, false) }
+        let spans = CleanupDiff.changedSpans(cleaned: run.text, heard: heard)
+        guard !spans.isEmpty else { return (text, false) }
+        for span in spans {
+            guard let lower = AttributedString.Index(span.lowerBound, within: text),
+                  let upper = AttributedString.Index(span.upperBound, within: text)
+            else { continue }
+            text[lower..<upper].underlineStyle = Text.LineStyle(pattern: .dot, color: Theme.ink3)
+        }
+        return (text, true)
     }
 
     private var timecode: String {

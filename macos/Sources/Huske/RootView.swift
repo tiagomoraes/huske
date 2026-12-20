@@ -62,11 +62,7 @@ struct RootView: View {
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.canvas)
-                        .toolbar {
-                            ToolbarItem(placement: .primaryAction) {
-                                RecordControl()
-                            }
-                        }
+                        .modifier(RecordToolbar())
                 }
                 .overlay { CommandPaletteOverlay() }
             }
@@ -131,6 +127,31 @@ struct RootView: View {
         case .transcripts: TranscriptsView()
         case .phone: PhoneView()
         }
+    }
+}
+
+/// The window toolbar's one standing control, Record, at the detail's
+/// leading edge. Whatever a pane adds (a document's controls, search) goes
+/// to the trailing edge: the window shows no title, so without a flexible
+/// space every item would pack in behind Record.
+private struct RecordToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .navigation) { RecordControl() }
+                ToolbarSpacer(.flexible)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .navigation) { RecordControl() }
+            }
+        }
+        #else
+        content.toolbar {
+            ToolbarItem(placement: .navigation) { RecordControl() }
+        }
+        #endif
     }
 }
 
