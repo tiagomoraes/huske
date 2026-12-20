@@ -105,6 +105,15 @@ extension View {
     }
 }
 
+/// `withAnimation` that honours Reduce Motion, for state changed in an
+/// action rather than bound to a view: with it on, a short crossfade.
+@MainActor
+@discardableResult
+func withMotion<Result>(_ animation: Animation, _ body: () throws -> Result) rethrows -> Result {
+    let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    return try withAnimation(reduce ? .linear(duration: 0.12) : animation, body)
+}
+
 private struct MotionModifier<V: Equatable>: ViewModifier {
     let animation: Animation
     let value: V
