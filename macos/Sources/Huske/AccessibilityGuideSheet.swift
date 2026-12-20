@@ -13,7 +13,7 @@ struct AccessibilityGuideSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Name who's talking in calls")
                     .font(.ui(20, .semibold))
-                    .kerning(-0.2)
+                    .kerning(-0.3)
                     .foregroundStyle(Theme.ink)
                 Text(
                     "In Google Meet, Microsoft Teams and Discord calls, Huske can mark what the other "
@@ -27,13 +27,13 @@ struct AccessibilityGuideSheet: View {
             }
             .padding(.horizontal, 26)
             .padding(.top, 26)
-            .padding(.bottom, 20)
+            .padding(.bottom, 22)
 
             VStack(alignment: .leading, spacing: 14) {
                 step(
                     ring: access.trusted || access.asked ? .done : .waiting,
                     title: "Open Accessibility in System Settings",
-                    note: "Privacy & Security → Accessibility. The button below takes you there.")
+                    note: "Privacy & Security › Accessibility. The button below takes you there.")
                 step(
                     ring: access.trusted ? .done : (access.waiting ? .progress(nil) : .waiting),
                     title: "Turn on Huske",
@@ -57,11 +57,9 @@ struct AccessibilityGuideSheet: View {
             .padding(.horizontal, 26)
             .padding(.bottom, 20)
 
-            Rectangle().fill(Theme.hairline).frame(height: 1)
-
             footer(access)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+                .padding(.bottom, 20)
         }
         .frame(width: 460)
         .background(Theme.canvas)
@@ -77,7 +75,7 @@ struct AccessibilityGuideSheet: View {
                 Text(title)
                     .font(.ui(13.5, .medium))
                     .foregroundStyle(ring == .done ? Theme.ink2 : Theme.ink)
-                FieldNote(note)
+                FormNote(note)
             }
         }
     }
@@ -86,7 +84,7 @@ struct AccessibilityGuideSheet: View {
     private func status(_ access: AccessibilityAccess) -> some View {
         if access.trusted {
             Text("Allowed. The next lines of a call get names.")
-                .font(.ui(13, .semibold))
+                .font(.ui(13, .medium))
                 .foregroundStyle(Theme.ok)
         } else if access.waiting {
             Text("Waiting for the switch. This updates by itself.")
@@ -113,7 +111,7 @@ struct AccessibilityGuideSheet: View {
                     access.guideVisible = false
                 }
                 .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
-                .help("Stop naming who's talking. Settings → Recording → Calls turns it back on.")
+                .help("Stop naming who's talking. Settings › Recording › Calls turns it back on.")
                 Spacer()
                 Button("Not now") { access.guideVisible = false }
                     .buttonStyle(SecondaryButtonStyle())
