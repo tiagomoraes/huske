@@ -7,52 +7,41 @@ import SwiftUI
 /// through `huske-callwatch`; macOS asks the app that started the engine, so
 /// the permission is Huske's (`AccessibilityAccess`), and the guide sheet
 /// walks someone through allowing it.
-struct CallNamesCard: View {
+struct CallNamesSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
 
     var body: some View {
         let config = model.config
-        Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Calls")
-                SettingToggle(
-                    isOn: config.boolBinding("call_names", default: true),
-                    title: "Name who's talking",
-                    subtitle: "In Google Meet, Microsoft Teams and Discord calls, the other side's lines get the name the call app shows for whoever is talking. A line stays unnamed when that isn't clear.")
-                if config.bool("call_names", default: true) {
-                    LabeledRow("Accessibility", explicit: false) {
-                        permission
+        Section {
+            ConfigToggle(
+                key: "call_names", fallback: true,
+                title: "Names from calls",
+                detail: "Meet, Teams and Discord tell Huske who is talking. A line stays "
+                    + "unnamed when that isn't clear.")
+            if config.bool("call_names", default: true) {
+                LabeledContent {
+                    if model.accessibility.trusted {
+                        Text("Allowed")
+                    } else {
+                        Button("Allow…") { model.accessibility.showGuide() }
                     }
-                    LabeledRow("Your names", explicit: config.isExplicit("my_names")) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            CommittingTextField(
-                                value: config.stringList("my_names").joined(separator: ", "),
-                                prompt: rendering ? "Alex Morgan, alexm" : NSFullUserName(),
-                                font: .ui(12.5)
-                            ) { commitNames($0) }
-                            FieldNote(
-                                "How call apps show you, separated by commas. Never given to the other side; your Mac's name always counts.")
-                        }
-                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
-                    }
+                } label: {
+                    Text("Accessibility")
+                    Text("Huske reads names from the call window. It never clicks or changes anything there.")
                 }
+                CommittingTextField(
+                    title: "Your names",
+                    explicit: config.isExplicit("my_names"),
+                    detail: "How call apps show you, separated by commas. The other side never "
+                        + "sees this, and your Mac's name always counts.",
+                    value: config.stringList("my_names").joined(separator: ", "),
+                    prompt: rendering || model.isDemo ? "Alex Morgan, alexm" : NSFullUserName(),
+                    width: 220
+                ) { commitNames($0) }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var permission: some View {
-        if model.accessibility.trusted {
-            FieldNote("Allowed.")
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Button("Allow…") { model.accessibility.showGuide() }
-                    .buttonStyle(SecondaryButtonStyle())
-                FieldNote(
-                    "Huske reads names from the call window. Nothing in the call app is clicked or changed.")
-            }
-            .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
+        } header: {
+            Text("Calls")
         }
     }
 

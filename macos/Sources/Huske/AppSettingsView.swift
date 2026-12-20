@@ -86,95 +86,94 @@ struct GeneralSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        SettingsForm {
             Section {
                 Toggle(
-                    "Open Huske at login",
                     isOn: Binding(
                         get: { model.openAtLogin },
                         set: { model.setOpenAtLogin($0) }
                     )
-                )
+                ) {
+                    Text("Open Huske at login")
+                    if !model.canManageLoginItem {
+                        Text("Available in the packaged Huske.app.")
+                    }
+                    if let error = model.loginItemError {
+                        SettingDetail(error, color: Theme.err)
+                    }
+                }
                 .disabled(!model.canManageLoginItem)
-                if !model.canManageLoginItem {
-                    footnote("Available when running the packaged Huske.app.")
-                }
-                if let error = model.loginItemError {
-                    footnote(error, color: Theme.err)
-                }
-                Toggle("Start recording when Huske opens", isOn: $model.autoStartRecording)
-                footnote("Turn on both and your Mac records from the moment you log in.")
+                FormToggle(
+                    "Start recording when Huske opens",
+                    detail: "With both on, your Mac records from the moment you log in.",
+                    isOn: $model.autoStartRecording)
             } header: {
                 Text("Startup")
             }
 
             Section {
-                Toggle("Check for new versions automatically", isOn: $model.checkForAppUpdates)
-                footnote(
-                    "Once a day Huske asks GitHub for the latest release number. Nothing else "
-                        + "is sent, and no audio, transcript or identifier leaves this Mac. "
-                        + "HUSKE_NO_UPDATE_CHECK=1 turns it off for the app and the engine alike.")
-                HStack(spacing: 8) {
-                    Button("Check Now") { model.checkForAppUpdatesNow() }
-                        .disabled(model.appUpdateChecking)
-                    if model.appUpdateChecking {
-                        ProgressView().controlSize(.small)
+                FormToggle(
+                    "Check for new versions",
+                    detail: "Once a day Huske asks GitHub for the latest release number. Nothing "
+                        + "else is sent, and no audio, transcript or identifier leaves this Mac.",
+                    isOn: $model.checkForAppUpdates)
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if model.appUpdateChecking {
+                            ProgressView().controlSize(.small)
+                        }
+                        if let update = model.appUpdate {
+                            Button("Release notes") { openURL(update.pageURL) }
+                            Button("Download") { openURL(update.downloadURL ?? update.pageURL) }
+                                .buttonStyle(.borderedProminent)
+                        } else {
+                            Button("Check now") { model.checkForAppUpdatesNow() }
+                                .disabled(model.appUpdateChecking)
+                        }
                     }
-                    Spacer(minLength: 8)
-                    updateStatus
+                } label: {
+                    Text(updateLine)
                 }
             } header: {
                 Text("Updates")
+            } footer: {
+                SettingsFootnote("`HUSKE_NO_UPDATE_CHECK=1` turns the check off for the app and the engine alike.")
             }
 
             Section {
                 LabeledContent("Huske") {
                     Text("Version \(model.appVersion)")
                         .font(.figures(12.5))
-                        .foregroundStyle(Theme.ink2)
                         .textSelection(.enabled)
                 }
-                LabeledContent("Engine") {
-                    HStack(spacing: 10) {
-                        Text(EngineInUseCard.versionLabel(model))
-                            .font(.figures(12.5))
-                            .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink2)
-                        Button("Engine Settings…") { model.settingsTab = .engine }
-                            .controlSize(.small)
-                    }
+                LabeledContent {
+                    Button("Engine settings…") { model.settingsTab = .engine }
+                } label: {
+                    Text("Engine")
+                    Text(EngineInUseSection.versionLabel(model))
+                        .font(.figures(11.5))
+                        .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink2)
                 }
             } header: {
                 Text("About")
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 
-    @ViewBuilder
-    private var updateStatus: some View {
+    @Environment(\.openURL) private var openURL
+
+    /// What the last check found.
+    private var updateLine: String {
         if let update = model.appUpdate {
-            HStack(spacing: 10) {
-                Text("Huske \(update.tag) is available.")
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink)
-                Link("Download", destination: update.downloadURL ?? update.pageURL)
-                    .font(.ui(12))
-                Link("Release Notes", destination: update.pageURL)
-                    .font(.ui(12))
-            }
-        } else if model.appUpdateAsked, !model.appUpdateChecking {
-            Text("Huske is up to date.")
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink2)
+            return "Huske \(update.tag) is available"
         }
-    }
-
-    private func footnote(_ text: String, color: Color = Theme.ink2) -> some View {
-        Text(text)
-            .font(.ui(11.5))
-            .foregroundStyle(color)
-            .fixedSize(horizontal: false, vertical: true)
+        if model.appUpdateChecking {
+            return "Checking…"
+        }
+        if model.appUpdateAsked {
+            return "Huske is up to date"
+        }
+        return "Latest version"
     }
 }
 
@@ -182,11 +181,9 @@ struct GeneralSettings: View {
 
 struct CalendarSettings: View {
     var body: some View {
-        Form {
+        SettingsForm {
             CalendarSettingsSection()
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 }
 
@@ -195,64 +192,50 @@ struct CalendarSettings: View {
 /// Which engine this app drives. Worth stating plainly: the app is a shell
 /// over the CLI, so "which huske" decides what actually records, and a Mac
 /// with a uv tool *and* a Homebrew install has two that drift apart.
-struct EngineInUseCard: View {
+struct EngineInUseSection: View {
     @Environment(AppModel.self) private var model
     @State private var pickingBinary = false
 
     var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionLabel("Engine in use")
-                    Spacer()
-                    Text(Self.versionLabel(model))
-                        .font(.figures(12.5, .medium))
-                        .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink2)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.binaryURL.map { EngineSwitchRow.tildeAbbreviated($0.path) } ?? "No engine found")
-                        .font(.code(11.5))
-                        .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink)
-                        .textSelection(.enabled)
-                    Text(selectionSummary)
-                        .font(.ui(11.5))
-                        .foregroundStyle(Theme.ink2)
-                }
-                if let reason = model.engineFailureReason {
-                    Text(reason)
-                        .font(.ui(12))
-                        .foregroundStyle(Theme.err)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        Section {
+            LabeledContent {
                 HStack(spacing: 8) {
-                    Button("Choose…") { pickingBinary = true }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
                     Button("Auto-detect") { model.clearBinaryOverride() }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
                         .disabled(model.binaryOverride == nil)
+                    Button("Choose…") { pickingBinary = true }
                 }
-                // With one install this is noise; with two it is the answer to
-                // "why is Huske running a version I already upgraded past?".
-                if model.engineCandidates.count > 1 {
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.engineCandidates.enumerated()), id: \.element.url) { index, candidate in
-                            if index > 0 { RowDivider(leading: 0, trailing: 0) }
-                            candidateRow(candidate)
-                        }
-                    }
-                    Text("Auto-detect drives the newest engine it finds. Choosing one pins it until you switch back.")
-                        .font(.ui(11.5))
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Text(Self.versionLabel(model))
+                    .font(.figures(13))
+                    .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink)
+                Text(model.binaryURL.map { EngineSwitchRow.tildeAbbreviated($0.path) } ?? "No engine found")
+                    .font(.code(11))
+                    .textSelection(.enabled)
+                Text(selectionSummary)
+            }
+            .fileImporter(
+                isPresented: $pickingBinary,
+                allowedContentTypes: [.unixExecutable, .executable, .item]
+            ) { result in
+                if case .success(let url) = result {
+                    model.setBinaryOverride(url.path)
                 }
             }
-        }
-        .fileImporter(
-            isPresented: $pickingBinary,
-            allowedContentTypes: [.unixExecutable, .executable, .item]
-        ) { result in
-            if case .success(let url) = result {
-                model.setBinaryOverride(url.path)
+            if let reason = model.engineFailureReason {
+                SettingsNoticeRow(kind: .error, text: reason)
+            }
+            // With one install this is noise; with two it is the answer to
+            // "why is Huske running a version I already upgraded past?".
+            if model.engineCandidates.count > 1 {
+                ForEach(model.engineCandidates, id: \.url) { candidate in
+                    candidateRow(candidate)
+                }
+            }
+        } header: {
+            Text("Engine in use")
+        } footer: {
+            if model.engineCandidates.count > 1 {
+                FormNote("Auto-detect drives the newest engine it finds. Choosing one pins it until you switch back.")
             }
         }
     }
@@ -276,26 +259,19 @@ struct EngineInUseCard: View {
         let inUse =
             candidate.url.resolvingSymlinksInPath()
             == model.binaryURL?.resolvingSymlinksInPath()
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("huske " + (candidate.version?.description ?? "(no version)"))
-                    .font(.figures(12.5, inUse ? .semibold : .regular))
-                    .foregroundStyle(candidate.version == nil ? Theme.err : Theme.ink)
-                Text(EngineSwitchRow.tildeAbbreviated(candidate.origin))
-                    .font(.code(11))
-                    .foregroundStyle(Theme.ink2)
-                    .textSelection(.enabled)
-            }
-            Spacer(minLength: 12)
+        return LabeledContent {
             if inUse {
                 Text("In use")
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink2)
             } else {
                 Button("Use") { model.useEngine(candidate) }
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
             }
+        } label: {
+            Text("huske " + (candidate.version?.description ?? "(no version)"))
+                .font(.figures(13))
+                .foregroundStyle(candidate.version == nil ? Theme.err : Theme.ink)
+            Text(EngineSwitchRow.tildeAbbreviated(candidate.origin))
+                .font(.code(11))
+                .textSelection(.enabled)
         }
-        .padding(.vertical, 8)
     }
 }

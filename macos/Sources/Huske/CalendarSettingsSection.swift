@@ -13,14 +13,17 @@ struct CalendarSettingsSection: View {
 
     var body: some View {
         let calendar = model.calendar
-        Section("Calendar") {
+        Section {
             if !calendar.supported {
-                caption("Available when running the packaged Huske.app.")
+                Text("Available in the packaged Huske.app.")
+                    .foregroundStyle(Theme.ink2)
             } else if calendar.enabled && calendar.access.canRead {
                 connected
             } else {
                 connect
             }
+        } header: {
+            Text("Calendar")
         }
         .task { await recheck() }
         // Back from System Settings: pick up what changed there.
@@ -28,8 +31,8 @@ struct CalendarSettingsSection: View {
             Task { await recheck() }
         }
         if calendar.enabled && calendar.access.canRead {
-            Section("Meetings") { meetingOptions }
-            Section("Transcripts") { transcriptOptions }
+            Section { meetingOptions } header: { Text("Meetings") }
+            Section { transcriptOptions } header: { Text("Transcripts") }
         }
     }
 
@@ -48,37 +51,41 @@ struct CalendarSettingsSection: View {
         let calendar = model.calendar
         switch calendar.access {
         case .denied, .restricted, .writeOnly:
-            Text("Huske can't read your calendars.")
-                .font(.system(size: 12))
-            caption(
-                "Turn on full access for Huske in System Settings → Privacy & Security → "
-                    + "Calendars, then come back.")
-            HStack(spacing: 8) {
+            LabeledContent {
                 Button("Open Privacy Settings") { calendar.openPrivacySettings() }
-                Button("Check Again") {
+            } label: {
+                Text("Huske can't read your calendars")
+                Text("Turn on full access for Huske in System Settings → Privacy & Security → Calendars, then come back.")
+            }
+            HStack {
+                Spacer()
+                Button("Check again") {
                     calendar.recheckAccess()
                     if calendar.access.canRead { Task { await calendar.connect() } }
                 }
             }
-            .controlSize(.small)
         default:
-            HStack(spacing: 8) {
-                Button("Connect Calendar") {
-                    connecting = true
-                    Task {
-                        await calendar.connect()
-                        await recheck()
-                        connecting = false
+            LabeledContent {
+                HStack(spacing: 8) {
+                    if connecting { ProgressView().controlSize(.small) }
+                    Button("Connect") {
+                        connecting = true
+                        Task {
+                            await calendar.connect()
+                            await recheck()
+                            connecting = false
+                        }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(connecting)
                 }
-                .disabled(connecting)
-                if connecting { ProgressView().controlSize(.small) }
+            } label: {
+                Text("Calendars on this Mac")
+                Text(
+                    "iCloud, Google, Exchange, anything in Internet Accounts, with nothing to sign "
+                        + "in to. Huske shows your next meeting in the menu bar, reminds you to "
+                        + "record, and names meetings in transcripts.")
             }
-            caption(
-                "Huske reads the calendars already on this Mac — iCloud, Google, Exchange, "
-                    + "anything in System Settings → Internet Accounts. There is nothing to sign "
-                    + "in to. It shows your next meeting in the menu bar, reminds you to record, "
-                    + "and names meetings in transcripts.")
         }
     }
 
@@ -87,46 +94,46 @@ struct CalendarSettingsSection: View {
     @ViewBuilder
     private var connected: some View {
         @Bindable var calendar = model.calendar
-        LabeledContent("Calendars") {
+        LabeledContent {
             Button("Disconnect") { calendar.disconnect() }
-                .controlSize(.small)
+        } label: {
+            Text("Calendars")
+            Text(calendar.calendars.isEmpty ? "No calendars on this Mac yet." : "The ones that count.")
         }
-        if calendar.calendars.isEmpty {
-            caption("No calendars on this Mac yet.")
-        } else {
-            ForEach(groupedSources, id: \.self) { source in
-                VStack(alignment: .leading, spacing: 4) {
-                    if !source.isEmpty {
-                        Text(source)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Theme.ink2)
-                    }
-                    ForEach(calendar.calendars.filter { $0.source == source }) { info in
-                        Toggle(isOn: shownBinding(info.id)) {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color(hex: info.colorHex) ?? Theme.ink3)
-                                    .frame(width: 8, height: 8)
-                                Text(info.title)
-                            }
+        ForEach(groupedSources, id: \.self) { source in
+            VStack(alignment: .leading, spacing: 6) {
+                if !source.isEmpty {
+                    Text(source)
+                        .font(.ui(11.5, .medium))
+                        .foregroundStyle(Theme.ink2)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(calendar.calendars.filter { $0.source == source }) { info in
+                    Toggle(isOn: shownBinding(info.id)) {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(Color(hex: info.colorHex) ?? Theme.ink3)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                            Text(info.title)
                         }
-                        .toggleStyle(.checkbox)
                     }
+                    .toggleStyle(.checkbox)
                 }
             }
+            .padding(.vertical, 2)
         }
         // There is no separate ICS link setting: a calendar subscribed in
         // Calendar is an EventKit calendar like any other.
-        caption(
-            "Missing one? Add its account in Internet Accounts, or subscribe to its "
-                + "calendar link in Calendar → File → New Calendar Subscription.")
-        Button("Open Internet Accounts") { calendar.openInternetAccounts() }
-            .controlSize(.small)
+        LabeledContent {
+            Button("Internet Accounts…") { calendar.openInternetAccounts() }
+        } label: {
+            Text("Missing one?")
+            Text("Add its account in Internet Accounts, or subscribe to its link in Calendar → File → New Calendar Subscription.")
+        }
         Toggle("Only meetings with a call link", isOn: $calendar.onlyWithCallLink)
         if let error = calendar.snapshotError {
-            Text("Couldn't save the meetings for transcripts: \(error)")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.err)
+            SettingsNoticeRow(kind: .error, text: "Couldn't save the meetings for transcripts. \(error)")
         }
     }
 
@@ -155,33 +162,37 @@ struct CalendarSettingsSection: View {
     @ViewBuilder
     private var meetingOptions: some View {
         @Bindable var calendar = model.calendar
-        Toggle("Remind me before meetings", isOn: $calendar.remindersEnabled)
+        FormToggle(
+            "Remind me before meetings",
+            detail: "Click a reminder to join the call. Only its Join and record button starts recording.",
+            isOn: $calendar.remindersEnabled)
         if calendar.remindersEnabled {
             Picker("When", selection: $calendar.reminderLeadMinutes) {
                 ForEach(MeetingReminderPlanner.leadChoices, id: \.self) { minutes in
                     Text(minutes == 1 ? "1 minute before" : "\(minutes) minutes before").tag(minutes)
                 }
             }
-            caption(
-                "Click a reminder to join the call. Only its Join and record button starts "
-                    + "recording.")
+            .pickerStyle(.menu)
             if notifications == .denied {
-                Text("Notifications are off for Huske.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.err)
-                Button("Open Notification Settings") { MeetingNotifier.openSettings() }
-                    .controlSize(.small)
+                SettingsNoticeRow(
+                    kind: .error,
+                    text: "Notifications are off for Huske, so reminders can't show.",
+                    actionTitle: "Notifications…"
+                ) { MeetingNotifier.openSettings() }
             } else if alertStyle == .banner {
-                // Banners vanish after a few seconds — easy to miss a meeting.
-                caption(
-                    "Reminders leave the screen after a few seconds. To keep them until you "
-                        + "answer, set Huske's alert style to Persistent (Alerts on macOS 14).")
-                Button("Open Notification Settings") { MeetingNotifier.openSettings() }
-                    .controlSize(.small)
+                // Banners vanish after a few seconds: easy to miss a meeting.
+                SettingsNoticeRow(
+                    kind: .info,
+                    text: "Reminders leave the screen after a few seconds. To keep them until you "
+                        + "answer, set Huske's alert style to Persistent (Alerts on macOS 14).",
+                    actionTitle: "Notifications…"
+                ) { MeetingNotifier.openSettings() }
             }
         }
-        Toggle("Show the next meeting in the menu bar", isOn: $calendar.menuBarCountdown)
-        caption("From 15 minutes before it starts, next to the Huske mark.")
+        FormToggle(
+            "Show the next meeting in the menu bar",
+            detail: "From 15 minutes before it starts, next to the Huske mark.",
+            isOn: $calendar.menuBarCountdown)
     }
 
     // MARK: transcripts
@@ -189,18 +200,24 @@ struct CalendarSettingsSection: View {
     @ViewBuilder
     private var transcriptOptions: some View {
         if model.calendar.engineNamesMeetings {
-            Picker("Name meetings in transcripts", selection: metadataBinding) {
+            Picker(selection: metadataBinding) {
                 Text("Off").tag("off")
                 Text("Meeting name").tag("title")
                 Text("Name and attendees").tag("attendees")
+            } label: {
+                SettingTitle(
+                    "Name meetings in transcripts",
+                    explicit: model.config.isExplicit("calendar_metadata"))
+                Text(
+                    "Added to each transcript's frontmatter, so search finds a meeting by its name"
+                        + (metadataBinding.wrappedValue == "attendees" ? " or who was in it" : "")
+                        + ". It syncs with your transcripts. E-mail addresses and call links are "
+                        + "never written.")
             }
-            caption(
-                "Added to each transcript's frontmatter, so search finds a meeting by its name"
-                    + (metadataBinding.wrappedValue == "attendees" ? " or who was in it" : "")
-                    + ". It syncs with your transcripts. E-mail addresses and call links are "
-                    + "never written.")
+            .pickerStyle(.menu)
         } else {
-            caption("Naming meetings in transcripts needs a newer engine. Update huske to turn it on.")
+            Text("Naming meetings in transcripts needs a newer engine. Update huske to turn it on.")
+                .foregroundStyle(Theme.ink2)
         }
     }
 
@@ -208,13 +225,6 @@ struct CalendarSettingsSection: View {
         Binding(
             get: { model.config.string("calendar_metadata", default: "title") },
             set: { model.config.set("calendar_metadata", to: .string($0)) })
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.ink2)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
