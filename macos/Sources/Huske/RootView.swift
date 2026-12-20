@@ -42,12 +42,18 @@ enum Pane: String, CaseIterable, Identifiable {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.screenRendering) private var screenRendering
 
     var body: some View {
         @Bindable var model = model
         Group {
             if model.binaryMissing {
                 OnboardingView()
+            } else if screenRendering {
+                // ImageRenderer cannot draw the AppKit split view or toolbar;
+                // offscreen renders get a drawn stand-in of the same frame.
+                StaticShell { detail }
+                    .overlay { CommandPaletteOverlay() }
             } else {
                 NavigationSplitView {
                     SidebarView()
@@ -124,6 +130,48 @@ struct RootView: View {
         case .record: RecordView()
         case .transcripts: TranscriptsView()
         case .phone: PhoneView()
+        }
+    }
+}
+
+/// The window frame for offscreen renders: the sidebar rows and the toolbar
+/// record control drawn in SwiftUI, around the real detail.
+private struct StaticShell<Detail: View>: View {
+    @Environment(AppModel.self) private var model
+    @ViewBuilder var detail: Detail
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Pane.allCases) { pane in
+                    SidebarRow(pane: pane)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(model.pane == pane ? Theme.selection : Color.clear))
+                }
+                Spacer()
+                SidebarFooter()
+                    .padding(.horizontal, -10)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 52)
+            .frame(width: 204)
+            .background(Theme.well)
+            VStack(spacing: 0) {
+                HStack {
+                    RecordControl()
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 52)
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+            }
+            .background(Theme.canvas)
         }
     }
 }

@@ -82,7 +82,23 @@ struct RecordControl: View {
 
     /// No `keyboardShortcut`: ⌘R is bound by the app menu, which works from
     /// anywhere; the help text only advertises it.
+    @ViewBuilder
     private var recordButton: some View {
+        if screenRendering {
+            // ImageRenderer cannot draw native buttons.
+            HStack(spacing: 6) {
+                Circle().fill(Theme.onSignal).frame(width: 9, height: 9)
+                Text("Record").font(.ui(13, .medium)).foregroundStyle(Theme.onSignal)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(Capsule().fill(model.engineReady ? Theme.signal : Theme.signal.opacity(0.45)))
+        } else {
+            nativeRecordButton
+        }
+    }
+
+    private var nativeRecordButton: some View {
         Button {
             model.startRecording()
         } label: {
@@ -331,6 +347,8 @@ struct LiveMark: View {
 struct MarkGlyph: View {
     var fractions: [Double] = [1, 1, 1]
     var lit = true
+    /// The three lines; quiet ink when the mark is only a resting sign.
+    var lineColor: Color = Theme.ink
 
     private static let lines: [(y: CGFloat, width: CGFloat)] = [(27.5, 27), (38, 19), (48.5, 11)]
 
@@ -346,7 +364,7 @@ struct MarkGlyph: View {
             for (index, line) in Self.lines.enumerated() {
                 let fraction = index < fractions.count ? fractions[index] : 1
                 let width = max(5.5, line.width * (0.3 + 0.7 * min(max(fraction, 0), 1)))
-                context.fill(pill(23.75, line.y, width, 5.5), with: .color(Theme.ink))
+                context.fill(pill(23.75, line.y, width, 5.5), with: .color(lineColor))
             }
         }
     }

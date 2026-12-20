@@ -35,9 +35,17 @@ enum ScreenRenderer {
     private static func render(into outDir: URL) {
         let model = makeActiveModel()
         let idleModel = makeIdleModel()
+        LiveSaid.preview = demoSaid(now: Date())
+        let pausedModel = makeActiveModel()
+        var pausedNow = demoSnapshot(now: Date())
+        pausedNow.paused = true
+        pausedModel.session.ingest(message: .state(pausedNow))
 
         var screens: [(String, AnyView)] = [
             ("root-record-active", AnyView(RootView().environment(model))),
+            ("root-record-details",
+             AnyView(RootView().environment(makeActiveModel()).environment(\.nowPreviewShowsDetails, true))),
+            ("root-record-paused", AnyView(RootView().environment(pausedModel))),
             ("root-record-idle", AnyView(RootView().environment(idleModel))),
             ("onboarding", AnyView(OnboardingView().environment(idleModel))),
             ("engine-outdated", AnyView(EngineOutdatedView().environment(makeOutdatedModel()))),
@@ -307,6 +315,29 @@ enum ScreenRenderer {
         )
     }
 
+    /// What the Now stage shows as said: the last three lines of a call.
+    private static func demoSaid(now: Date) -> LiveSaid {
+        var said = LiveSaid()
+        said.title = "Weekly product sync"
+        said.attendees = ["Ana Ruiz", "Marta Alves"]
+        said.chunks[2] = [
+            TranscriptRun(
+                index: 0, time: "09:54:40", source: .system,
+                text: "…and retention has been flat since October, which is why I’d rather wait a week.",
+                speaker: "Marta Alves"),
+            TranscriptRun(
+                index: 1, time: "09:54:52", source: .system,
+                text: "So we ship the mobile build on Friday and keep the retention review for next week.",
+                speaker: "Ana Ruiz"),
+            TranscriptRun(
+                index: 2, time: "09:55:01", source: .mic,
+                text: "Agreed. I’ll move the Kubernetes upgrade to Monday so it doesn’t collide with the release."),
+        ]
+        // The demo session started 25:20 ago; the text reaches 25:02.
+        said.transcribedUntil = now.addingTimeInterval(-18)
+        return said
+    }
+
     private static func makeActiveModel() -> AppModel {
         let model = AppModel()
         model.session.setPhaseForDemo(.active(attached: false))
@@ -425,8 +456,21 @@ enum ScreenRenderer {
         return model
     }
 
+    /// Today and yesterday as the store names its folders, so renders show
+    /// "Today" and "Yesterday" whenever they run.
+    private static func fixtureDays() -> (today: String, yesterday: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let now = Date()
+        return (formatter.string(from: now),
+                formatter.string(from: now.addingTimeInterval(-86_400)))
+    }
+
+    /// Synthetic conversations: a meeting in two chunks (cleaned up, with its
+    /// original), a voice note from the iPhone, a call, and yesterday's two.
     private static func makeTranscriptsModel() -> AppModel {
         let model = makeIdleModel()
+        let (today, yesterday) = fixtureDays()
         func entry(_ day: String, _ time: String, _ seq: Int, _ sid: String) -> TranscriptEntry {
             let name = "\(time)_\(sid)_\(String(format: "%03d", seq)).md"
             return TranscriptEntry(
@@ -437,39 +481,35 @@ enum ScreenRenderer {
                 chunkSeq: seq
             )
         }
-        let meetings = [
-            "2026-07-21/101210_8a3f2c19_003.md": "Mobile release sync",
-            "2026-07-21/093000_8a3f2c19_002.md": "Planeamento do trimestre",
+        // (day, time, seq, session, meeting, origin, seconds, first words)
+        let rows: [(String, String, Int, String, String?, String?, Int, String)] = [
+            (today, "100930", 2, "a1c4e7f2", "Weekly product sync", nil, 420,
+             "So we ship the mobile build on Friday and keep the retention review for next week."),
+            (today, "100200", 1, "a1c4e7f2", "Weekly product sync", nil, 450,
+             "Okay, I think everyone’s here. Two things today: the mobile release and retention."),
+            (today, "091500", 1, "b8d20a6e", nil, "phone", 64,
+             "Okay, quick idea before I forget it: the inbox should sort by who is waiting on me."),
+            (today, "083000", 2, "c3e91f04", "Supplier call", nil, 600,
+             "If the second batch slips, we move the launch, not the quality bar."),
+            (today, "082000", 1, "c3e91f04", "Supplier call", nil, 720,
+             "Thanks for making time. We wanted to go over the delivery dates for March."),
+            (yesterday, "160500", 1, "d5f17b33", "Hiring loop debrief", nil, 1860,
+             "I think the take-home told us more than the whiteboard round did."),
+            (yesterday, "093000", 1, "e7a20c58", "Standup", nil, 540,
+             "Nothing blocking on my side, the export job is running on staging."),
         ]
-        let glances: [(String, String, Int, String, [String])] = [
-            ("2026-07-21/101210_8a3f2c19_003.md", "So the decision is to ship the mobile build on Friday and keep the retention review for next week.", 840, "", ["microphone", "system"]),
-            ("2026-07-21/093000_8a3f2c19_002.md", "Bom dia a todos, obrigado por entrarem na chamada. Hoje vamos rever o planeamento do trimestre.", 900, "", ["microphone", "system"]),
-            ("2026-07-21/091500_8a3f2c19_001.md", "Okay, quick idea before I forget it: the inbox should sort by who is waiting on me.", 312, "phone", ["microphone"]),
-            ("2026-07-18/112000_b71e0440_002.md", "The second part is pricing. We said three tiers, but I think two is cleaner for launch.", 600, "", ["microphone", "system"]),
-            ("2026-07-18/084500_b71e0440_001.md", "Morning. Yesterday I finished the export job; it's running on staging now.", 180, "", ["microphone"]),
-        ]
-        for (path, text, seconds, origin, sources) in glances {
-            TranscriptGlances.previewSeeds["/tmp/huske-preview/" + path] = TranscriptGlance(
-                excerpt: text, durationSeconds: seconds, audioSources: sources,
-                origin: origin.isEmpty ? nil : origin, meetingTitle: meetings[path])
+        var days: [String: [TranscriptEntry]] = [:]
+        for (day, time, seq, sid, meeting, origin, seconds, words) in rows {
+            let e = entry(day, time, seq, sid)
+            days[day, default: []].append(e)
+            TranscriptGlances.previewSeeds[e.url.path] = TranscriptGlance(
+                excerpt: words, durationSeconds: seconds,
+                audioSources: origin == "phone" ? ["microphone"] : ["microphone", "system"],
+                origin: origin, meetingTitle: meeting)
         }
         model.transcripts._previewInject(
             root: URL(fileURLWithPath: "/tmp/huske-preview"),
-            days: [
-                TranscriptDay(
-                    date: "2026-07-21",
-                    entries: [
-                        entry("2026-07-21", "101210", 3, "8a3f2c19"),
-                        entry("2026-07-21", "093000", 2, "8a3f2c19"),
-                        entry("2026-07-21", "091500", 1, "8a3f2c19"),
-                    ]),
-                TranscriptDay(
-                    date: "2026-07-18",
-                    entries: [
-                        entry("2026-07-18", "112000", 2, "b71e0440"),
-                        entry("2026-07-18", "084500", 1, "b71e0440"),
-                    ]),
-            ]
+            days: [today, yesterday].map { TranscriptDay(date: $0, entries: days[$0] ?? []) }
         )
         return model
     }
@@ -857,66 +897,79 @@ enum ScreenRenderer {
 
     /// The newest transcript in the transcripts fixture, cleaned up with
     /// Apple Intelligence, and the raw ASR output beside it. Synthetic text.
+    /// The two chunks of "Weekly product sync": the second one cleaned up by
+    /// Apple Intelligence with the transcriber's original beside it.
     private static func seedCleanedTranscript() {
-        let dir = "/tmp/huske-preview/2026-07-21/"
-        let front = """
+        let (today, _) = fixtureDays()
+        let dir = "/tmp/huske-preview/\(today)/"
+        func front(_ seq: Int, _ start: String, _ end: String, _ seconds: Int) -> String {
+            """
             ---
-            session_id: 20260721T093000_8a3f2c19
-            chunk_seq: 3
-            date: 2026-07-21
-            start_time: 2026-07-21T10:12:10-03:00
-            end_time: 2026-07-21T10:26:10-03:00
-            duration_seconds: 840
-            duration_actual_seconds: 840.0
+            session_id: 20260721T100200_a1c4e7f2
+            chunk_seq: \(seq)
+            date: \(today)
+            start_time: \(today)T\(start):00-03:00
+            end_time: \(today)T\(end):00-03:00
+            duration_seconds: \(seconds)
+            duration_actual_seconds: \(seconds).0
             gap_seconds: 0.0
             audio_sources:
               - microphone
               - system
-            model: parakeet:tdt-0.6b-v3
+            model: cohere:transcribe-2-nano
             language: en
             incomplete: false
-            huske_version: 0.15.0
-            meeting_title: Mobile release sync
+            huske_version: 0.18.0
+            meeting_title: Weekly product sync
             meeting_id: 5C1A9E2B-demo
-            meeting_start: '2026-07-21T10:00:00-03:00'
-            meeting_end: '2026-07-21T10:30:00-03:00'
             meeting_attendees:
+              - Ana Ruiz
               - Marta Alves
-              - João Pires
-              - Rui Costa
             """
-        let cleaned = front + """
+        }
+        let first = front(1, "10:02", "10:09", 450) + """
+
+            ---
+
+            # 10:02 – 10:09
+
+            [10:02:12 · system · Ana Ruiz] Okay, I think everyone’s here. Two things today: the mobile release and the retention numbers Marta pulled on Monday.
+
+            [10:02:31 · system · Marta Alves] Retention has been flat since October. Nothing alarming, but I’d rather understand it before we change onboarding again.
+
+            [10:03:04 · mic] Then let’s not tie the two together. The build is ready; the review can wait a week without costing us anything.
+            """
+        let cleanedFront = front(2, "10:09", "10:16", 420) + """
 
             postprocessed_by: apple:apple-on-device
-            postprocessed_at: 2026-07-21T10:26:31-03:00
-            raw_transcript: 101210_8a3f2c19_003.asr.txt
+            postprocessed_at: \(today)T10:16:31-03:00
+            raw_transcript: 100930_a1c4e7f2_002.asr.txt
             ---
 
-            # 10:12 – 10:26 (Tue 2026-07-21)
+            # 10:09 – 10:16
 
-            [10:12:10 · system] So the decision is to ship the mobile build on Friday and keep the retention review for next week.
-
-            [10:12:24 · mic] Agreed. I'll move the Kubernetes upgrade to Monday so it doesn't collide with the release.
-
-            [10:12:41 · system] Can you post the OKR dashboard link in Slack after the call?
-
-            [10:12:50 · mic] Sure, right after. And I'll ask Marta to review the pricing page.
             """
-        let raw = front + """
+        let cleaned = cleanedFront + """
+            [10:09:30 · system · Ana Ruiz] So we ship the mobile build on Friday and keep the retention review for next week.
+
+            [10:09:48 · mic] Agreed. I’ll move the Kubernetes upgrade to Monday so it doesn’t collide with the release.
+
+            [10:10:05 · system · Marta Alves] Can you post the OKR dashboard link in Slack after the call?
+            """
+        let raw = front(2, "10:09", "10:16", 420) + """
 
             ---
 
-            # 10:12 – 10:26 (Tue 2026-07-21)
+            # 10:09 – 10:16
 
-            [10:12:10 · system] so the decision is to ship the mobile build on friday and keep the retention review for next week
+            [10:09:30 · system · Ana Ruiz] so we ship the mobile build on friday and keep the retention review for next week
 
-            [10:12:24 · mic] agreed i'll move the cube ernetes upgrade to monday so it doesn't collide with the release
+            [10:09:48 · mic] agreed i'll move the cube ernetes upgrade to monday so it doesn't collide with the release
 
-            [10:12:41 · system] can you post the okay are dash board link in slack after the call
-
-            [10:12:50 · mic] sure right after and i'll ask marta to review the pricing page
+            [10:10:05 · system · Marta Alves] can you post the okay are dash board link in slack after the call
             """
-        TranscriptDetailView.previewDocuments[dir + "101210_8a3f2c19_003.md"] = TranscriptParser.parse(cleaned)
-        TranscriptDetailView.previewDocuments[dir + "101210_8a3f2c19_003.asr.txt"] = TranscriptParser.parse(raw)
+        TranscriptDocumentPane.previewDocuments[dir + "100200_a1c4e7f2_001.md"] = TranscriptParser.parse(first)
+        TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.md"] = TranscriptParser.parse(cleaned)
+        TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.asr.txt"] = TranscriptParser.parse(raw)
     }
 }
