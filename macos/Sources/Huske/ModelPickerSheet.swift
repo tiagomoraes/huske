@@ -1,11 +1,10 @@
 import HuskeKit
 import SwiftUI
 
-/// "Transcription model": every model the engine knows, as a list on the
-/// paper — read like a document, chosen with one plain button. The catalog,
-/// its order, the facts and the evidence all come from `huske models`
-/// (ADR 0006); this sheet only lays them out and runs `use`, `download` and
-/// `try`.
+/// "Transcription model": every model the engine knows, as a grouped list,
+/// chosen with one plain button. The catalog, its order, the facts and the
+/// evidence all come from `huske models` (ADR 0006); this sheet only lays
+/// them out and runs `use`, `download` and `try`.
 struct ModelPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
@@ -16,58 +15,44 @@ struct ModelPickerSheet: View {
     var body: some View {
         let store = model.models
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, Self.gutter)
-                .padding(.top, 22)
-                .padding(.bottom, 16)
-            hairline
-            PaneScroll {
-                VStack(alignment: .leading, spacing: 0) {
+            Form {
+                Section {
                     if let catalog = store.catalog {
-                        ForEach(Array(catalog.models.enumerated()), id: \.element.id) { index, item in
-                            if index > 0 { hairline }
+                        ForEach(catalog.models, id: \.id) { item in
                             ModelRow(item: item, language: language, confirmTry: $confirmTry)
                         }
                     } else if let error = store.loadError {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FieldNote("Couldn't list the models: \(CleanupWords.sentence(error))", color: Theme.err)
-                            Button("Try again") {
-                                Task { await store.refresh(binary: model.binaryURL) }
-                            }
-                            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
+                        SettingsNoticeRow(
+                            kind: .error,
+                            text: "Couldn't list the models. \(CleanupWords.sentence(error))",
+                            actionTitle: "Try again"
+                        ) {
+                            Task { await store.refresh(binary: model.binaryURL) }
                         }
-                        .padding(.vertical, 18)
                     } else {
-                        HStack(spacing: 8) {
-                            StateRing(kind: .progress(nil), size: 10)
-                            Text("Asking the engine for its models…")
-                                .font(.ui(12.5))
-                                .foregroundStyle(Theme.ink2)
-                        }
-                        .padding(.vertical, 18)
+                        SettingsProgressRow(text: "Asking the engine for its models…")
                     }
-                    hairline
-                    AnotherModelSection()
-                        .padding(.top, 18)
-                        .padding(.bottom, 22)
+                } header: {
+                    header
                 }
-                .padding(.horizontal, Self.gutter)
+                AnotherModelSection()
             }
-            hairline
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            Divider()
             HStack {
                 Spacer()
                 Button("Done") {
                     store.pickerVisible = false
                     dismiss()
                 }
-                .buttonStyle(SecondaryButtonStyle())
                 // Escape, not Return: Return belongs to the repo field.
                 .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
         }
-        .frame(width: 680)
+        .frame(width: 620)
         .background(Theme.canvas)
         .task {
             guard !rendering else { return }
@@ -91,25 +76,20 @@ struct ModelPickerSheet: View {
         }
     }
 
-    static let gutter: CGFloat = 26
-
-    /// The saved language setting — what the engine will actually use.
+    /// The saved language setting: what the engine will actually use.
     private var language: String {
         model.config.snapshot?.string("language") ?? ""
     }
 
-    private var hairline: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1)
-    }
-
     private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Transcription model")
-                .font(.ui(20, .semibold))
-                .kerning(-0.2)
+                .font(.ui(17, .semibold))
                 .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Text(subtitle)
-                .font(.ui(13))
+                .font(.ui(12))
+                .fontWeight(.regular)
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             if model.session.isBusy {
@@ -117,14 +97,16 @@ struct ModelPickerSheet: View {
                     Circle()
                         .fill(Theme.signal)
                         .frame(width: 6, height: 6)
-                    Text("The current recording keeps its model; the next one uses your choice.")
-                        .font(.ui(12.5))
+                        .accessibilityHidden(true)
+                    Text("The current recording keeps its model. The next one uses your choice.")
+                        .font(.ui(12))
+                        .fontWeight(.regular)
                         .foregroundStyle(Theme.ink)
                 }
-                .padding(.top, 5)
+                .padding(.top, 3)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 4)
     }
 
     private var subtitle: String {
@@ -140,6 +122,9 @@ struct ModelPickerSheet: View {
 
 // MARK: - one model
 
+/// A model as a Form row: what it is and the evidence on the left, with its
+/// smaller actions as links under the facts; the one main action (Use, or
+/// the state that replaces it) on the right.
 private struct ModelRow: View {
     @Environment(AppModel.self) private var model
     let item: TranscriptionModel
@@ -161,15 +146,16 @@ private struct ModelRow: View {
                 }
                 description(names: names)
                     .opacity(dim ? Self.dimmed : 1)
+                actions
                 tryArea
                 compactArea
                 problems
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             stateColumn
-                .frame(width: 128, alignment: .trailing)
+                .frame(minWidth: 84, alignment: .trailing)
         }
-        .padding(.vertical, 15)
+        .padding(.vertical, 6)
     }
 
     private static let dimmed = 0.5
@@ -181,10 +167,10 @@ private struct ModelRow: View {
             .font(.ui(13.5, .medium))
             .foregroundColor(Theme.ink)
         guard item.recommended else { return name }
-        return name
-            + Text("  ·  Recommended")
-                .font(.ui(12.5))
-                .foregroundColor(Theme.ink2)
+        let recommended = Text("  ·  Recommended")
+            .font(.ui(12.5))
+            .foregroundColor(Theme.ink2)
+        return Text("\(name)\(recommended)")
     }
 
     @ViewBuilder
@@ -227,11 +213,79 @@ private struct ModelRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !item.runtimeAvailable {
-                Text("This engine can't run \(item.familyLabel) models; updating it adds them.")
+                Text("This engine can't run \(item.familyLabel) models. Updating it adds them.")
                     .font(.ui(12))
                     .foregroundStyle(Theme.ink2)
             }
         }
+    }
+
+    // MARK: smaller actions
+
+    /// Try, Download and the compact build, as links under the facts.
+    @ViewBuilder
+    private var actions: some View {
+        let store = model.models
+        let canTry = item.runtimeAvailable && store.trying != item.id
+        let canDownload =
+            store.downloads[item.id] == nil && !item.downloaded && item.runtimeAvailable
+            && store.trying != item.id
+        let compact = compactAction
+        if canTry || canDownload || compact != nil {
+            HStack(spacing: 14) {
+                if canTry {
+                    Button(store.tries[item.id] == nil ? "Try on this Mac" : "Try again") {
+                        if item.downloaded {
+                            store.tryModel(item.id, binary: model.binaryURL)
+                        } else {
+                            confirmTry = item
+                        }
+                    }
+                    .disabled(store.trying != nil)
+                    .help("Transcribes a short made-up sample in your language, nothing you recorded.")
+                }
+                if canDownload {
+                    Button(item.sizeMB.map { "Download (\(ModelWords.size(mb: $0)))" } ?? "Download") {
+                        store.download(item.id, binary: model.binaryURL)
+                    }
+                    .help("Fetch it now instead of on first use.")
+                }
+                compact
+            }
+            .buttonStyle(.link)
+            .font(.ui(12))
+            .padding(.top, 3)
+        }
+    }
+
+    /// A full-precision Whisper model offers its compact version: the
+    /// catalog's published 4-bit build when there is one, else a copy made
+    /// on this Mac.
+    private var compactAction: AnyView? {
+        let store = model.models
+        let busy = store.choosing != nil || model.config.pendingWrites > 0
+        guard item.quantizable, item.runtimeAvailable, store.compaction?.id != item.id else { return nil }
+        if let compactID = item.compactID, let compact = store.catalog?.model(id: compactID) {
+            guard !compact.inUse else { return nil }
+            return AnyView(
+                Button("Use the 4-bit build") {
+                    Task {
+                        await store.use(compactID, binary: model.binaryURL, config: model.config)
+                    }
+                }
+                .disabled(busy)
+                .help(
+                    "Switch to \(compact.name): about a third of the memory"
+                        + (compact.sizeMB.map { ", \(ModelWords.size(mb: $0)) to download." } ?? ".")))
+        }
+        return AnyView(
+            Button("Make a 4-bit copy") {
+                store.makeCompact(item.id, binary: model.binaryURL, config: model.config)
+            }
+            .disabled(busy || store.compaction != nil)
+            .help(
+                (item.downloaded ? "Writes" : "Downloads the original, then writes")
+                    + " a 4-bit copy on this Mac, about a third of the memory, and uses it."))
     }
 
     // MARK: try
@@ -241,12 +295,13 @@ private struct ModelRow: View {
         let store = model.models
         if store.trying == item.id {
             HStack(spacing: 8) {
-                StateRing(kind: .progress(nil), size: 10)
+                ProgressView().controlSize(.small)
                 Text(item.downloaded ? "Transcribing a short sample…" : "Downloading, then transcribing a sample…")
                     .font(.ui(12))
                     .foregroundStyle(Theme.ink2)
                 Button("Stop") { store.cancelTry() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
+                    .buttonStyle(.link)
+                    .font(.ui(12))
             }
             .padding(.top, 6)
         } else {
@@ -255,26 +310,9 @@ private struct ModelRow: View {
                     .padding(.top, 6)
             }
             if let error = store.tryErrors[item.id] {
-                FieldNote("Couldn't try it: \(error)", color: Theme.err)
+                FieldNote("Couldn't try it. \(CleanupWords.sentence(error))", color: Theme.err)
                     .padding(.top, 2)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var tryButton: some View {
-        let store = model.models
-        if item.runtimeAvailable, store.trying != item.id {
-            Button(store.tries[item.id] == nil ? "Try on this Mac" : "Try again") {
-                if item.downloaded {
-                    store.tryModel(item.id, binary: model.binaryURL)
-                } else {
-                    confirmTry = item
-                }
-            }
-            .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-            .disabled(store.trying != nil)
-            .help("Transcribes a short made-up sample in your language — nothing you recorded.")
         }
     }
 
@@ -293,8 +331,7 @@ private struct ModelRow: View {
                         .font(.ui(12))
                         .foregroundStyle(Theme.ink2)
                     Text("\(Int((fraction * 100).rounded(.down)))%")
-                        .font(.ui(12))
-                        .monospacedDigit()
+                        .font(.figures(12))
                         .foregroundStyle(Theme.ink)
                 } else {
                     Text(item.downloaded || job.stage == "quantize"
@@ -303,46 +340,13 @@ private struct ModelRow: View {
                         .foregroundStyle(Theme.ink2)
                 }
                 Button("Stop") { store.cancelCompact() }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
+                    .buttonStyle(.link)
+                    .font(.ui(12))
             }
             .padding(.top, 6)
         } else if let error = store.compactErrors[item.id] {
-            FieldNote("Couldn't make the copy: \(error)", color: Theme.err)
+            FieldNote("Couldn't make the copy. \(CleanupWords.sentence(error))", color: Theme.err)
                 .padding(.top, 2)
-        }
-    }
-
-    /// A full-precision Whisper model offers its compact version: the
-    /// catalog's published 4-bit build when there is one, else a copy made
-    /// on this Mac.
-    @ViewBuilder
-    private var compactButton: some View {
-        let store = model.models
-        let busy = store.choosing != nil || model.config.pendingWrites > 0
-        if item.quantizable, item.runtimeAvailable, store.compaction?.id != item.id {
-            if let compactID = item.compactID, let compact = store.catalog?.model(id: compactID) {
-                if !compact.inUse {
-                    Button("Use the 4-bit build") {
-                        Task {
-                            await store.use(compactID, binary: model.binaryURL, config: model.config)
-                        }
-                    }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                    .disabled(busy)
-                    .help(
-                        "Switch to \(compact.name): about a third of the memory"
-                            + (compact.sizeMB.map { ", \(ModelWords.size(mb: $0)) to download." } ?? "."))
-                }
-            } else {
-                Button("Make a 4-bit copy") {
-                    store.makeCompact(item.id, binary: model.binaryURL, config: model.config)
-                }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                .disabled(busy || store.compaction != nil)
-                .help(
-                    (item.downloaded ? "Writes" : "Downloads the original, then writes")
-                        + " a 4-bit copy on this Mac — about a third of the memory — and uses it.")
-            }
         }
     }
 
@@ -362,7 +366,7 @@ private struct ModelRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let error = store.downloadErrors[item.id] {
-            FieldNote("Couldn't download it: \(error)", color: Theme.err)
+            FieldNote("Couldn't download it. \(CleanupWords.sentence(error))", color: Theme.err)
         }
     }
 
@@ -370,32 +374,32 @@ private struct ModelRow: View {
 
     private var stateColumn: some View {
         let store = model.models
-        return VStack(alignment: .trailing, spacing: 8) {
+        return VStack(alignment: .trailing, spacing: 6) {
             if item.inUse {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Theme.ink2)
+                        .accessibilityHidden(true)
                     Text("In use")
                         .font(.ui(12.5, .medium))
                         .foregroundStyle(Theme.ink)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 3)
             } else if store.choosing == item.id {
                 HStack(spacing: 6) {
-                    StateRing(kind: .progress(nil), size: 10)
+                    ProgressView().controlSize(.small)
                     Text("Choosing…")
                         .font(.ui(12))
                         .foregroundStyle(Theme.ink2)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 3)
             } else {
                 Button("Use") {
                     Task {
                         await store.use(item.id, binary: model.binaryURL, config: model.config)
                     }
                 }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
                 // `models use` writes the config file itself; let queued
                 // `config set` writes land first.
                 .disabled(
@@ -406,27 +410,19 @@ private struct ModelRow: View {
                     StateRing(kind: .progress(download.fraction), size: 11)
                     if let fraction = download.fraction {
                         Text("\(Int((fraction * 100).rounded(.down)))%")
-                            .font(.ui(12))
-                            .monospacedDigit()
+                            .font(.figures(12))
                             .foregroundStyle(Theme.ink)
                     } else {
                         Text("Downloading")
                             .font(.ui(12))
                             .foregroundStyle(Theme.ink2)
                     }
-                    Button("Cancel") { store.cancelDownload(item.id) }
-                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.ink2, hoverTint: Theme.ink))
-                        .help("Stop downloading; the next try picks up where it stopped.")
                 }
-            } else if !item.downloaded, item.runtimeAvailable, store.trying != item.id {
-                Button(item.sizeMB.map { "Download (\(ModelWords.size(mb: $0)))" } ?? "Download") {
-                    store.download(item.id, binary: model.binaryURL)
-                }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                .help("Fetch it now instead of on first use.")
+                Button("Cancel") { store.cancelDownload(item.id) }
+                    .buttonStyle(.link)
+                    .font(.ui(12))
+                    .help("Stop downloading. The next try picks up where it stopped.")
             }
-            tryButton
-            compactButton
         }
     }
 }
@@ -434,7 +430,7 @@ private struct ModelRow: View {
 // MARK: - a Try result
 
 /// "12.8× real time · loads in 2.8s", then what the model heard, set in
-/// Plex Serif like every other thing someone said.
+/// the reading face like every other thing someone said.
 private struct TrySampleView: View {
     let result: ModelTryResult
 
@@ -454,7 +450,8 @@ private struct TrySampleView: View {
 
     private var speed: Text {
         ModelWords.tryPieces(result).reduce(Text("")) { line, piece in
-            line + Text(piece.text).font(.ui(11.5, piece.number ? .medium : .regular))
+            let next = Text(piece.text).font(piece.number ? .figures(11.5, .medium) : .ui(11.5))
+            return Text("\(line)\(next)")
         }
         .foregroundColor(Theme.ink2)
     }
@@ -468,44 +465,31 @@ private struct AnotherModelSection: View {
     var body: some View {
         let store = model.models
         let draft = store.customDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Another model")
-                .font(.ui(13.5, .medium))
-                .foregroundStyle(Theme.ink)
-            Text("A Hugging Face repo (owner/name) or its link, or a folder on this Mac.")
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
+        Section {
             HStack(spacing: 8) {
                 ModelRepoField(
                     text: Binding(get: { store.customDraft }, set: { store.customDraft = $0 }),
                     prompt: "owner/model-name"
                 ) { use(draft) }
-                .frame(maxWidth: 380)
                 if store.choosing != nil, store.choosing == draft {
-                    StateRing(kind: .progress(nil), size: 10)
+                    ProgressView().controlSize(.small)
                 } else {
                     Button("Use") { use(draft) }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
                         .disabled(draft.isEmpty || store.choosing != nil || model.config.pendingWrites > 0)
                 }
             }
-            .padding(.top, 2)
             if store.convertible != nil {
                 ConvertRow()
             } else if let error = store.customError {
-                Text(verbatim: error)
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.err)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 460, alignment: .leading)
+                SettingsNoticeRow(kind: .error, text: error)
             }
-            Text(familiesLine)
-                .font(.ui(11.5))
-                .foregroundStyle(Theme.ink2)
-                .padding(.top, 2)
+        } header: {
+            SettingsSectionHeader(
+                title: "Another model",
+                detail: "A Hugging Face repo (owner/name) or its link, or a folder on this Mac.")
+        } footer: {
+            FormNote(familiesLine)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var familiesLine: String {
@@ -535,83 +519,55 @@ private struct ConvertRow: View {
 
     var body: some View {
         let store = model.models
-        VStack(alignment: .leading, spacing: 6) {
-            Text("This is a Whisper fine-tune in a format Huske converts once: it downloads the original and keeps a copy for this Mac.")
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 460, alignment: .leading)
-            HStack(spacing: 8) {
-                if let progress = store.conversion {
+        LabeledContent {
+            if let progress = store.conversion {
+                HStack(spacing: 8) {
                     StateRing(kind: .progress(progress.fraction), size: 10)
                     Text(progress.fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "Starting")
-                        .font(.ui(12))
-                        .monospacedDigit()
+                        .font(.figures(12))
                         .foregroundStyle(Theme.ink)
                     Button("Cancel") { store.cancelConversion() }
-                        .buttonStyle(.plain)
-                        .font(.ui(12))
-                        .foregroundStyle(Theme.ink2)
-                } else {
-                    Button("Convert and use") {
-                        store.convertAndUse(binary: model.binaryURL, config: model.config)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                }
+            } else {
+                Button("Convert and use") {
+                    store.convertAndUse(binary: model.binaryURL, config: model.config)
                 }
             }
+        } label: {
+            Text("Convert this fine-tune")
+            Text(
+                "It's a Whisper fine-tune in a format Huske converts once: it downloads the "
+                    + "original and keeps a copy for this Mac.")
             if let error = store.conversionError {
-                Text(verbatim: error)
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.err)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 460, alignment: .leading)
+                SettingDetail(error, color: Theme.err)
             }
         }
     }
 }
 
-/// A one-line field in the pane's chrome for a repo id or a folder path
-/// (mono: it is an identifier). Under the offscreen renderer it draws its
-/// text or prompt statically.
+/// A one-line field for a repo id or a folder path (mono: it is an
+/// identifier). Under the offscreen renderer it draws its text or prompt.
 private struct ModelRepoField: View {
     @Binding var text: String
     let prompt: String
     let onSubmit: () -> Void
 
-    @FocusState private var focused: Bool
     @Environment(\.screenRendering) private var rendering
 
     var body: some View {
-        Group {
-            if rendering {
-                Text(text.isEmpty ? prompt : text)
-                    .font(.code(11.5))
-                    .foregroundStyle(text.isEmpty ? Theme.ink3 : Theme.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                TextField(
-                    "", text: $text,
-                    prompt: Text(prompt).font(.code(11.5)).foregroundStyle(Theme.ink3)
-                )
-                .textFieldStyle(.plain)
-                .font(.code(11.5))
-                .foregroundStyle(Theme.ink)
-                .focused($focused)
+        if rendering {
+            Text(text.isEmpty ? prompt : text)
+                .font(.code(12))
+                .foregroundStyle(text.isEmpty ? Theme.ink3 : Theme.ink)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            TextField("", text: $text, prompt: Text(prompt))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.code(12))
+                .accessibilityLabel("Hugging Face repo or folder")
                 .onSubmit(onSubmit)
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.field)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
-        )
-        .animation(Theme.easeFast, value: focused)
     }
 }
