@@ -235,16 +235,17 @@ enum ScreenRenderer {
         popoverRecording.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
         let popoverIdle = makeIdleModel()
         popoverIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
-        for (name, popoverModel, line, height) in [
+        // The recording one is titled by the meeting its transcript names.
+        for (name, popoverModel, line, title, height) in [
             ("menubar-popover-recording", popoverRecording,
              "So the decision is to ship the mobile build on Friday and keep the retention review for next week.",
-             CGFloat(520)),
-            ("menubar-popover-idle", popoverIdle, nil, CGFloat(440)),
+             "Weekly product sync", CGFloat(520)),
+            ("menubar-popover-idle", popoverIdle, nil, nil, CGFloat(440)),
         ] {
             sized.append(
                 (name, AnyView(
                     VStack(spacing: 0) {
-                        MenuBarPopover(previewLine: line).environment(popoverModel)
+                        MenuBarPopover(previewLine: line, previewTitle: title).environment(popoverModel)
                         Spacer(minLength: 0)
                     }
                     .background(Theme.raised)),

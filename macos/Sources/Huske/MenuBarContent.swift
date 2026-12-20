@@ -53,9 +53,9 @@ enum MenuBarWords {
 
 // MARK: - popover (the `.window` style MenuBarExtra)
 
-/// The menu bar extra as a small glass window: the session's time, what is
-/// being recorded, the last line Huske wrote down, and the controls. When
-/// nothing is recording, Record and the day's meetings.
+/// The menu bar extra as a small glass window: what is being recorded (titled
+/// as Now titles it), the session's time, the last line Huske wrote down, and
+/// the controls. When nothing is recording, Record and the day's meetings.
 ///
 /// Meant for `MenuBarExtra { MenuBarPopover() } .menuBarExtraStyle(.window)`.
 /// The window draws the glass; this view draws none of its own.
@@ -66,8 +66,13 @@ struct MenuBarPopover: View {
 
     /// Offscreen renders: stands in for the last transcribed line.
     var previewLine: String?
+    /// Offscreen renders: stands in for the meeting the transcript names.
+    var previewTitle: String?
 
     @State private var lastLine: String?
+    /// The meeting the engine matched, from this session's newest transcript
+    /// chunk that names one (`meeting_title`), as Now reads it.
+    @State private var meetingTitle: (session: String, title: String)?
     @State private var window: NSWindow?
 
     static let width: CGFloat = 320
@@ -103,9 +108,9 @@ struct MenuBarPopover: View {
             // The offscreen renderer draws AppKit views as placeholders.
             if !rendering { MenuBarWindowReader(window: $window) }
         }
-        .animation(Theme.ease, value: session.isBusy)
+        .motion(Theme.ease, value: session.isBusy)
         .task(id: session.snapshot?.lastSavedPath) {
-            await loadLastLine(from: session.snapshot?.lastSavedPath)
+            await loadLast(from: session.snapshot?.lastSavedPath, sessionId: session.snapshot?.sessionId)
         }
     }
 
@@ -117,26 +122,18 @@ struct MenuBarPopover: View {
 
     @ViewBuilder
     private func recording(_ snap: ControlSnapshot) -> some View {
-        let state = MenuBarWords.state(snap)
-        HStack(alignment: .firstTextBaseline) {
-            clock(startedAt: snap.sessionStartedAt)
-            Spacer()
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(snap.paused || snap.stopping ? Theme.ink3 : Theme.signal)
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
-                Text(state)
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink2)
-            }
-        }
         Text(title(snap))
-            .font(.ui(13, .medium))
+            .font(.ui(13.5, .semibold))
             .foregroundStyle(Theme.ink)
             .lineLimit(1)
             .truncationMode(.tail)
-            .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline) {
+            clock(startedAt: snap.sessionStartedAt)
+            Spacer()
+            stateMark(snap)
+        }
+        .padding(.top, 2)
 
         if let line = previewLine ?? lastLine {
             Rectangle().fill(Theme.hairline).frame(height: 1).padding(.top, 12)
@@ -152,15 +149,22 @@ struct MenuBarPopover: View {
                 .help("The last line Huske transcribed")
         }
 
-        GlassGroup(spacing: 8) {
-            HStack(spacing: 8) {
-                Button(snap.paused ? "Resume" : "Pause") { model.session.pauseResume() }
-                    .buttonStyle(PopoverPillStyle())
-                    .disabled(snap.stopping)
-                Button("Stop") { model.session.requestStop() }
-                    .buttonStyle(PopoverPillStyle(kind: .stop))
-                    .disabled(snap.stopping)
+        HStack(spacing: 8) {
+            Button {
+                model.session.pauseResume()
+            } label: {
+                Text(snap.paused ? "Resume" : "Pause").frame(maxWidth: .infinity)
             }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(snap.stopping)
+            Button {
+                model.session.requestStop()
+            } label: {
+                // Red is recording's colour: the word that ends it wears it.
+                Text("Stop").foregroundStyle(Theme.signal).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(snap.stopping)
         }
         .padding(.top, 14)
 
@@ -189,16 +193,39 @@ struct MenuBarPopover: View {
         }
     }
 
-    /// The meeting being recorded, when the calendar says one is happening;
-    /// otherwise when this recording began.
+    /// Now's title: the meeting's name when the engine matched one, else
+    /// when this recording began.
     private func title(_ snap: ControlSnapshot) -> String {
-        if let meeting = model.calendar.nextMeeting, meeting.isHappening(at: model.calendar.now) {
-            return meeting.displayTitle
+        if let title = previewTitle ?? meetingTitle.flatMap({ $0.session == snap.sessionId ? $0.title : nil }) {
+            return title
         }
-        if let started = snap.sessionStartedAt {
-            return "Recording since \(started.formatted(date: .omitted, time: .shortened))"
+        guard let started = snap.sessionStartedAt else { return "Recording" }
+        return "Recording \(started.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// The state, said once: the clock running is "recording", so that is
+    /// only the red dot; paused and finishing get their word.
+    @ViewBuilder
+    private func stateMark(_ snap: ControlSnapshot) -> some View {
+        if snap.paused || snap.stopping {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Theme.ink3)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                Text(MenuBarWords.state(snap))
+                    .font(.ui(12))
+                    .foregroundStyle(Theme.ink2)
+            }
+        } else {
+            Circle()
+                .fill(Theme.signal)
+                .frame(width: 8, height: 8)
+                // On the digits' middle, not their baseline.
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 12 }
+                .accessibilityElement()
+                .accessibilityLabel("Recording")
         }
-        return "Recording"
     }
 
     @ViewBuilder
@@ -248,10 +275,14 @@ struct MenuBarPopover: View {
                 .foregroundStyle(Theme.ink3)
         }
 
-        Button("Record") { model.startRecording() }
-            .buttonStyle(PopoverPillStyle(kind: .record))
-            .disabled(model.binaryMissing)
-            .padding(.top, 14)
+        Button {
+            model.startRecording()
+        } label: {
+            Text("Record").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(StopButtonStyle())
+        .disabled(model.binaryMissing)
+        .padding(.top, 14)
 
         let calendar = model.calendar
         if let next = calendar.nextMeeting {
@@ -302,32 +333,39 @@ struct MenuBarPopover: View {
         }
     }
 
-    /// Join and record, Join, Record: the same choices the menu offers.
+    /// Join and Record, Join, Record: the same choices the menu offers, as
+    /// plain buttons; the popover's one lit button is Record (or Stop).
     @ViewBuilder
     private func meetingButtons(_ meeting: MeetingEvent) -> some View {
         let state = model.calendar.recordingState
         HStack(spacing: 8) {
             if meeting.hasCallLink {
                 if state != .recording {
-                    Button("Join and Record") {
+                    Button {
                         model.calendar.perform(.joinAndRecord, on: meeting)
                         close()
+                    } label: {
+                        // Its own width; the shorter choices share the rest.
+                        Text("Join and Record").lineLimit(1).fixedSize()
                     }
-                    // Its own width; the shorter choices share the rest.
-                    .buttonStyle(PopoverPillStyle(stretches: false))
+                    .buttonStyle(SecondaryButtonStyle())
                     .disabled(model.binaryMissing)
                 }
-                Button("Join") {
+                Button {
                     model.calendar.perform(.join, on: meeting)
                     close()
+                } label: {
+                    Text("Join").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PopoverPillStyle())
+                .buttonStyle(SecondaryButtonStyle())
             }
             if state != .recording {
-                Button(state == .paused ? "Resume" : "Record") {
+                Button {
                     model.calendar.perform(.record, on: meeting)
+                } label: {
+                    Text(state == .paused ? "Resume" : "Record").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PopoverPillStyle())
+                .buttonStyle(SecondaryButtonStyle())
                 .disabled(model.binaryMissing)
             }
         }
@@ -406,87 +444,31 @@ struct MenuBarPopover: View {
 
     // MARK: last line
 
-    /// The newest line of the newest transcript, read off the main actor.
-    /// Nothing when there is none yet, or it cannot be read.
-    private func loadLastLine(from path: String?) async {
+    /// The newest line of the newest transcript, and the meeting it names,
+    /// read off the main actor. Nothing when there is none yet, it cannot be
+    /// read, or it belongs to an earlier session.
+    private func loadLast(from path: String?, sessionId: String?) async {
         guard let path, !rendering else {
             lastLine = nil
             return
         }
-        let line = await Task.detached(priority: .utility) { () -> String? in
+        let current = sessionId ?? ""
+        let read = await Task.detached(priority: .utility) { () -> (line: String?, title: String?) in
             guard let text = try? String(contentsOfFile: path, encoding: .utf8),
                   let document = TranscriptParser.parse(text)
-            else { return nil }
+            else { return (nil, nil) }
+            // As Now does: a chunk from another session says nothing about this one.
+            if !document.meta.sessionId.isEmpty, !current.isEmpty, document.meta.sessionId != current {
+                return (nil, nil)
+            }
             let last = document.runs.last { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            return last?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (last?.text.trimmingCharacters(in: .whitespacesAndNewlines), document.meta.meetingTitle)
         }.value
         guard !Task.isCancelled else { return }
-        lastLine = line
-    }
-}
-
-/// The popover's buttons: soft capsules side by side, as wide as they can be.
-/// Stop reads in the signal red; Record is lit with it. Red means recording.
-private struct PopoverPillStyle: ButtonStyle {
-    enum Kind { case plain, stop, record }
-    var kind: Kind = .plain
-    /// Takes all the width it is offered (shared with its neighbours).
-    var stretches = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        PillBody(configuration: configuration, kind: kind, stretches: stretches)
-    }
-
-    private struct PillBody: View {
-        let configuration: Configuration
-        let kind: Kind
-        let stretches: Bool
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.ui(12.5, .medium))
-                .foregroundStyle(foreground)
-                .lineLimit(1)
-                .fixedSize(horizontal: !stretches, vertical: false)
-                .frame(maxWidth: stretches ? .infinity : nil)
-                .padding(.vertical, 7)
-                .padding(.horizontal, stretches ? 10 : 14)
-                .background {
-                    ZStack {
-                        Capsule().fill(fill)
-                        // Hover and press deepen the wash one step each.
-                        if kind != .record, hovering || configuration.isPressed {
-                            Capsule().fill(Theme.selection)
-                        }
-                        if kind != .record, configuration.isPressed {
-                            Capsule().fill(Theme.selection)
-                        }
-                    }
-                }
-                .contentShape(Capsule())
-                .opacity(isEnabled ? 1 : 0.45)
-                .hoverTracking($hovering)
-                .animation(Theme.easeFast, value: hovering)
-        }
-
-        private var foreground: Color {
-            switch kind {
-            case .plain: return Theme.ink
-            case .stop: return Theme.signal
-            case .record: return .white
-            }
-        }
-
-        private var fill: Color {
-            switch kind {
-            case .record:
-                return Theme.signal.opacity(configuration.isPressed ? 0.8 : (hovering ? 0.92 : 1))
-            case .plain, .stop:
-                return Theme.selection
-            }
-        }
+        lastLine = read.line
+        // A later chunk without the meeting keeps the name an earlier one
+        // gave; `title(_:)` drops it once another session is recording.
+        if let title = read.title, let sessionId { meetingTitle = (sessionId, title) }
     }
 }
 
