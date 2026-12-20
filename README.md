@@ -77,8 +77,9 @@ it about your day.
   drop|annotate|off`). See `docs/adr/0012-webrtc-aec3-and-single-clock-capture.md`.
 - **Resilient** — graceful stop finalizes the partial chunk; SIGKILL + restart
   auto-recovers orphaned audio.
-- **Native macOS app** — huske's face: live level meters, start/stop/pause,
-  a ⌘K command palette, mid-session toggles, a transcript browser with search,
+- **Native macOS app** — huske's face: a live view of what is being recorded
+  and the last lines transcribed, start/stop/pause in the toolbar, a ⌘K
+  command palette, mid-session toggles, a transcript reader with search,
   a setup check, an engine-validated Settings window, and open-at-login +
   record-on-open switches, plus a menu bar extra. It also attaches to sessions
   started from the terminal or at login. Built from source in `macos/`; see

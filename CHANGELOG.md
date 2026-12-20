@@ -21,6 +21,19 @@ This project uses semantic versioning after the first public release.
   sync and Doctor left the sidebar, which now holds Now, Transcripts and
   iPhone (⌘1–3). Doctor is now **Settings → Engine → Check setup**, next to
   the engine picker.
+- **Now is one quiet page.** It shows the meeting and who is in it, the
+  elapsed time, the live level as a single line, and the last lines
+  transcribed. Levels in dB, the chunk and queue, memory, the activity log,
+  and the screenshot and cleanup switches moved behind the **ⓘ** button.
+- **Transcripts lists conversations, not chunks.** The pieces of one
+  recording read as one document, set in New York with speaker names and
+  times from the start. Search is in the toolbar.
+- **The menu bar extra is a small glass window.** It shows the time, the
+  meeting, the last line transcribed, and Pause and Stop, or Record and
+  today's meetings when idle.
+- **Settings tabs are native grouped forms**, with one row per setting and
+  its explanation under it. Silence and chunk lengths are now menus of preset
+  durations.
 
 ## 0.18.0 - 2026-12-14
 

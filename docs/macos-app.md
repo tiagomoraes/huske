@@ -17,19 +17,26 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   **Record** button when idle; while recording, the Huske mark moving with
   the levels, the elapsed time, pause, and a two-step stop (click once to
   arm, again to stop). Clicking the time opens Now.
-- **Now** — the live session: microphone + system-audio level meters (peak
-  hold), current chunk and elapsed time, transcription queue state, warnings,
-  and a live activity feed. Toggle periodic screenshots and transcript
-  cleanup mid-session, and switch the microphone without restarting.
+- **Now** — the live session as one quiet page: the meeting's name and who
+  is in it, the elapsed time, the live level drawn as a single line, and the
+  last few lines transcribed (in New York, with who said them and "Transcribed
+  up to 25:02"). Switch the microphone from the menu beside the title without
+  restarting. The **ⓘ** button opens the session details: per-source levels,
+  the current chunk and transcription queue, memory, the activity log, and the
+  mid-session switches for periodic screenshots and transcript cleanup.
+  Engine warnings show as notices with the fix beside them.
 - **Attach** — if a session is already recording (started by `huske run` in a
   terminal or by the login LaunchAgent), the app finds its control socket and
   becomes a remote control for it.
-- **Transcripts** — a day-grouped browser over `~/huske/transcripts` with
-  per-run rendering (mic / system / echo badges and timestamps), full-text
-  search, raw-Markdown view, Reveal in Finder, and open-in-editor. A
+- **Transcripts** — your conversations, grouped by day: the chunks of one
+  recording (same session, meeting and source) read as one document, with its
+  title, length and first words in the list. The document is set in New York
+  with who spoke and when (counted from the start of the conversation).
+  Search lives in the toolbar; a raw-Markdown view, Show in Finder, and
+  open-in-editor are in the **⋯** menu and each row's context menu. A
   cleaned-up transcript says which model cleaned it ("Cleaned up with Apple
-  Intelligence") and has a "Show original" switch that shows the untouched
-  transcript from the sibling `.asr.txt`.
+  Intelligence") and has a **Cleaned / Original** switch that shows the
+  untouched transcript from the sibling `.asr.txt`.
 - **Sync** (Settings → Sync) — configures a private Git repository, branch, and automatic
   transcript publishing without requiring a terminal. **Connect GitHub** signs
   in with the Huske Sync GitHub App (a code entered on GitHub, no SSH), lists
@@ -64,9 +71,11 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   Recording covers audio, calls, chunking, storage and extras; Transcription
   serves transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
-- **Menu bar extra** — recording state at a glance with quick actions; the
+- **Menu bar extra** — a small glass window: while recording, the elapsed
+  time, what is being recorded, the last line transcribed, Pause and Stop,
+  and the screenshot and cleanup switches; when idle, **Record**. The main
   window can be closed while recording continues. With a calendar connected it
-  also lists the meeting happening now (or next) and the rest of today, each
+  also shows the meeting happening now (or next) and the rest of today, each
   with **Join and Record**, **Join** and **Record**.
 - **Calendar** (Settings → Calendar, ADR 0016) — reads the calendars already on
   this Mac through EventKit: iCloud, Google, Exchange, anything in System
