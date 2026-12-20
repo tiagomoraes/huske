@@ -51,6 +51,11 @@ final class ModelsStore {
 
     /// A choice is under way: its download, or `models use` itself.
     var isChoosing: Bool { choosing != nil || fetching != nil }
+
+    /// The model a `models delete` is running for.
+    private(set) var deleting: String?
+    /// Why a delete failed, by model id.
+    private(set) var deleteErrors: [String: String] = [:]
     /// A refusal for a catalog row, by id.
     private(set) var useErrors: [String: String] = [:]
     /// A refusal for the "Another model" field, verbatim.
@@ -326,6 +331,26 @@ final class ModelsStore {
 
     func cancelDownload(_ id: String) {
         downloadTasks[id]?.cancel()
+    }
+
+    // MARK: delete
+
+    /// Delete what Huske downloaded or wrote for `id`, then list again so the
+    /// row offers Download and Use.
+    func delete(_ id: String, binary: URL?) async {
+        guard let binary, deleting == nil else { return }
+        deleting = id
+        deleteErrors[id] = nil
+        do {
+            let result = try await ModelsBridge.delete(binary: binary, id: id)
+            if let error = result.error {
+                deleteErrors[id] = CleanupWords.sentence(error)
+            }
+        } catch {
+            deleteErrors[id] = AppModel.describe(error)
+        }
+        deleting = nil
+        await refresh(binary: binary)
     }
 
     // MARK: try

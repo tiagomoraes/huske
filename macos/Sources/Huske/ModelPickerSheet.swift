@@ -12,6 +12,8 @@ struct ModelPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// A Try that would download the model first, waiting for a yes.
     @State private var confirmTry: TranscriptionModel?
+    /// A model to delete from this Mac, waiting for a yes.
+    @State private var confirmDelete: TranscriptionModel?
 
     var body: some View {
         let store = model.models
@@ -20,7 +22,9 @@ struct ModelPickerSheet: View {
                 Section {
                     if let catalog = store.catalog {
                         ForEach(catalog.models, id: \.id) { item in
-                            ModelRow(item: item, language: language, confirmTry: $confirmTry)
+                            ModelRow(
+                                item: item, language: language,
+                                confirmTry: $confirmTry, confirmDelete: $confirmDelete)
                         }
                     } else if let error = store.loadError {
                         SettingsNoticeRow(
@@ -41,6 +45,21 @@ struct ModelPickerSheet: View {
             .formStyle(.grouped)
             .buttonBorderShape(.capsule)
             .scrollContentBackground(.hidden)
+            // Here, not beside the Try alert: one alert per view.
+            .alert(
+                confirmDelete.map { "Delete \($0.name) from this Mac?" } ?? "",
+                isPresented: Binding(
+                    get: { confirmDelete != nil },
+                    set: { if !$0 { confirmDelete = nil } }),
+                presenting: confirmDelete
+            ) { item in
+                Button("Delete", role: .destructive) {
+                    Task { await store.delete(item.id, binary: model.binaryURL) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text(ModelWords.deleteMessage(item))
+            }
             Divider()
             HStack {
                 Spacer()
@@ -134,6 +153,7 @@ private struct ModelRow: View {
     let item: TranscriptionModel
     let language: String
     @Binding var confirmTry: TranscriptionModel?
+    @Binding var confirmDelete: TranscriptionModel?
 
     var body: some View {
         let names = model.cleanup.languages
@@ -238,7 +258,13 @@ private struct ModelRow: View {
             item.inUse && store.downloads[item.id] == nil && !item.downloaded
             && item.runtimeAvailable && store.trying != item.id
         let compact = compactAction
-        if canTry || canDownload || compact != nil {
+        // Not the model in use (the next recording would download it again),
+        // nor one with something running on it.
+        let canDelete =
+            item.removable && !item.inUse && store.downloads[item.id] == nil
+            && store.trying != item.id && store.compaction?.id != item.id
+            && store.choosing != item.id
+        if canTry || canDownload || compact != nil || canDelete {
             HStack(spacing: 14) {
                 if canTry {
                     Button(store.tries[item.id] == nil ? "Try on This Mac" : "Try Again") {
@@ -258,10 +284,36 @@ private struct ModelRow: View {
                     .help("Fetch it now, so the next recording doesn't wait for it.")
                 }
                 compact
+                if canDelete {
+                    deleteAction
+                }
             }
             .buttonStyle(.link)
             .font(.ui(12))
             .padding(.top, 3)
+        }
+    }
+
+    @ViewBuilder
+    private var deleteAction: some View {
+        let store = model.models
+        if store.deleting == item.id {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Deleting…")
+                    .foregroundStyle(Theme.ink2)
+            }
+        } else {
+            Button(item.diskMB.map { "Delete (\(ModelWords.size(mb: $0)))" } ?? "Delete") {
+                confirmDelete = item
+            }
+            // A running session keeps the model it started with, which may
+            // no longer be the one in use.
+            .disabled(store.deleting != nil || model.session.isBusy)
+            .help(
+                model.session.isBusy
+                    ? "Delete it after this recording: it may be the model transcribing it."
+                    : "Remove it from this Mac to free the space.")
         }
     }
 
@@ -396,6 +448,9 @@ private struct ModelRow: View {
         }
         if let error = store.downloadErrors[item.id] {
             FieldNote("Couldn't download it. \(CleanupWords.sentence(error))", color: Theme.err)
+        }
+        if let error = store.deleteErrors[item.id] {
+            FieldNote("Couldn't delete it. \(error)", color: Theme.err)
         }
     }
 

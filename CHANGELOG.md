@@ -6,6 +6,17 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Added
+
+- **Delete a transcription model from this Mac.** In Huske.app, a downloaded
+  model's row offers **Delete (size)**, after a confirmation, everywhere
+  except on the model in use and during a recording. On the command line it is
+  `huske models delete <model>`. Huske deletes only what it put there itself:
+  its download in the Hugging Face cache, or a copy it converted or made
+  compact in `models_root`. It refuses the model in use and never deletes a
+  folder you pointed it at. `huske models --json` reports `removable` and
+  `disk_mb` for each model.
+
 ### Changed
 
 - **Huske.app has a calmer, lighter design.** System type replaces IBM Plex:
@@ -51,7 +62,8 @@ This project uses semantic versioning after the first public release.
   Apple typography (SF Pro, New York serif transcripts, SF tabular figures)
   scaling cleanly through Accessibility Dynamic Type sizes, floating Liquid
   Glass header pill and recording deck, the Mac's record shutter (a thin ring
-  around a solid red disc, with no glow) that closes into Stop, a flowing
+  around a solid red disc, with no glow) that closes into Stop, flat pause
+  and play buttons with no drop shadow, a flowing
   100-sample live
   trace, a live-scrubbing audio player with haptics, dark-enforced QR scanner
   chrome, sanitized failure messages, and Dynamic Island / Lock Screen fixes

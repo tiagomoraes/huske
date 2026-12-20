@@ -80,8 +80,11 @@ def _layout_code(problem: str) -> str:
     return "needs_conversion" if "huske models convert" in problem else "unloadable"
 
 
-def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str, Any]:
+def model_payload(
+    spec: ModelSpec, current: ModelSpec | None = None, models_root: Path | None = None
+) -> dict[str, Any]:
     family = FAMILIES.get(spec.family)
+    owned = catalog.owned_paths(spec, models_root)
     return {
         "id": spec.id,
         "name": spec.name,
@@ -110,6 +113,10 @@ def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str
         # The catalog's published 4-bit build of this model (prefer it to a local copy).
         "compact_id": spec.compact,
         "downloaded": is_downloaded(spec),
+        # `huske models delete` would free `disk_mb`: files Huske put there
+        # itself (its cache entry or a copy in models_root), never your folder.
+        "removable": bool(owned),
+        "disk_mb": round(catalog.disk_bytes(owned) / 1_000_000) if owned else None,
         "in_use": current is not None and current.repo == spec.repo,
         "runtime_available": bool(family and family.available()),
     }
@@ -152,8 +159,8 @@ def run_list(*, json_output: bool, config_path: Path | None) -> int:
     if json_output:
         _out(
             {
-                "current": model_payload(current, current) if current else None,
-                "models": [model_payload(m, current) for m in models],
+                "current": model_payload(current, current, root) if current else None,
+                "models": [model_payload(m, current, root) for m in models],
                 "families": [
                     {
                         "name": f.name,
@@ -200,7 +207,7 @@ def run_info(model: str, *, json_output: bool, config_path: Path | None) -> int:
     except ValueError as exc:
         _err(str(exc), json_output)
         return 2
-    payload = model_payload(spec, current)
+    payload = model_payload(spec, current, cfg.models_root)
     if json_output:
         _out(payload)
         return 0
@@ -301,7 +308,7 @@ def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -
     codes.append("applies_next_session")
     if json_output:
         # `note_codes` parallels `notes` so a UI can say each in its own words.
-        _out({"model": model_payload(spec, spec), "written": updates, "notes": notes,
+        _out({"model": model_payload(spec, spec, cfg.models_root), "written": updates, "notes": notes,
               "note_codes": codes, "error": None})
     else:
         print(f"Now using {spec.name}.", flush=True)
@@ -439,6 +446,47 @@ def run_download(model: str | None, *, json_output: bool, config_path: Path | No
     return 0
 
 
+# -- delete --------------------------------------------------------------------
+
+
+def run_delete(model: str, *, json_output: bool, config_path: Path | None) -> int:
+    """Delete what Huske downloaded or wrote for ``model``. Refuses the model in
+    use (the next recording would only download it again) and any folder Huske
+    didn't make."""
+    try:
+        cfg = _load(config_path)
+        spec = _find(model, cfg)
+        current = resolve_model(cfg)
+    except ValueError as exc:
+        _err(str(exc), json_output, id=model)
+        return 2
+    if current is not None and current.repo == spec.repo:
+        _err(f"{spec.name} is the model in use; choose another one before deleting it",
+             json_output, id=spec.id, code="in_use")
+        return 2
+    paths = catalog.owned_paths(spec, cfg.models_root)
+    if not paths:
+        if spec.repo.startswith(("/", "~", ".")) and Path(spec.repo).expanduser().is_dir():
+            _err(f"{spec.repo} is a folder Huske didn't make, so it stays; "
+                 "delete it yourself if you mean to", json_output, id=spec.id, code="not_ours")
+            return 2
+        if json_output:
+            _out({"id": spec.id, "deleted": False, "freed_mb": 0, "error": None})
+        else:
+            print(f"{spec.name} isn't on this Mac.", flush=True)
+        return 0
+    try:
+        freed = catalog.delete_paths(paths)
+    except OSError as exc:
+        _err(f"couldn't delete {spec.name}: {exc}", json_output, id=spec.id)
+        return 1
+    if json_output:
+        _out({"id": spec.id, "deleted": True, "freed_mb": round(freed / 1_000_000), "error": None})
+    else:
+        print(f"Deleted {spec.name} ({_size_text(round(freed / 1_000_000))} freed).", flush=True)
+    return 0
+
+
 # -- try -----------------------------------------------------------------------
 
 
@@ -550,7 +598,7 @@ def run_try(
     text = " ".join(s.text for s in segments).strip()
     payload = {
         "ok": True,
-        "model": model_payload(spec, resolve_model(cfg)),
+        "model": model_payload(spec, resolve_model(cfg), cfg.models_root),
         "audio_seconds": round(seconds_audio, 1),
         "load_seconds": round(loaded, 1),
         "seconds": round(elapsed, 2),

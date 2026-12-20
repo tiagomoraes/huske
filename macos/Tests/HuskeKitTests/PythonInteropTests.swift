@@ -386,6 +386,13 @@ final class PythonInteropTests: XCTestCase {
             return XCTFail("expected a refusal, got \(String(describing: event))")
         }
         XCTAssertFalse(message.isEmpty)
+
+        // Delete refuses the model in use, before it looks at the disk.
+        if let inUse = after.current?.id {
+            let kept = try run(["models", "delete", inUse, "--json", "--config", config])
+            XCTAssertEqual(kept.status, 2)
+            XCTAssertEqual(try ModelsBridge.parseDelete(kept.stdout).code, "in_use")
+        }
     }
 
     /// Cloud sync's GitHub sign-in is rendered from `huske sync status --json`.

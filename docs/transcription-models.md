@@ -21,6 +21,7 @@ huske models info whisper-large-v3-turbo
 huske models use             # pick from a numbered list
 huske models use whisper-large-v3-turbo
 huske models download whisper-large-v3-turbo   # fetch now instead of on first use
+huske models delete whisper-large-v3-turbo     # free the space (not the model in use)
 huske models try whisper-large-v3-turbo        # speed on this Mac, on a synthetic sample
 huske models try whisper-large-v3-turbo --audio ~/Desktop/sample.m4a
 huske models convert <repo>                    # a transformers Whisper fine-tune → MLX
@@ -36,7 +37,10 @@ main branch.
 
 In Huske.app: Settings → Transcription → **Model** → Change… A model that
 isn't on this Mac offers **Download and Use**: Huske downloads it and switches
-only when it's done, so no recording waits on a download.
+only when it's done, so no recording waits on a download. A downloaded model
+other than the one in use offers **Delete**, which removes only what Huske put
+there itself (its download, or a copy it converted or made compact in
+`models_root`), never a folder you pointed it at.
 
 The choice is stored as `asr_model` in `~/.config/huske/config.toml` and applies
 from the next recording (a running session keeps its model). `huske run

@@ -22,7 +22,10 @@ CLI and Huske.app — goes through it, so the precedence lives here:
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import stat
 import tomllib
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -496,6 +499,72 @@ def converted_folder(spec: ModelSpec, models_root: Path | None = None) -> Path:
     """Where a converted copy of ``spec`` lives (or will live)."""
     root = Path(models_root or DEFAULT_MODELS_ROOT).expanduser()
     return root / spec.repo.rstrip("/").rsplit("/", 1)[-1]
+
+
+def hub_cache_folder(repo: str) -> Path:
+    """The Hugging Face cache folder that holds every revision of ``repo``."""
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    return Path(HF_HUB_CACHE) / f"models--{repo.replace('/', '--')}"
+
+
+def owned_paths(spec: ModelSpec, models_root: Path | None = None) -> list[Path]:
+    """What deleting ``spec`` frees, only what exists: the folders Huske itself
+    put on disk for it. That means its Hugging Face cache entry, or a copy
+    converted or quantized into ``models_root``. Never a folder someone pointed
+    Huske at (one outside ``models_root``). No network."""
+    root = Path(models_root or DEFAULT_MODELS_ROOT).expanduser().resolve()
+
+    def ours(path: Path) -> Path | None:
+        # Resolved, so a symlink out of models_root is not ours either.
+        try:
+            resolved = path.expanduser().resolve()
+        except OSError:
+            return None
+        inside = resolved != root and resolved.is_relative_to(root)
+        return resolved if inside and resolved.is_dir() else None
+
+    found: list[Path] = []
+    if spec.repo.startswith(("/", "~", ".")):
+        folder = ours(Path(spec.repo))
+        return [folder] if folder else []
+    if spec.local_path and (folder := ours(Path(spec.local_path))):
+        found.append(folder)
+    try:
+        cache = hub_cache_folder(spec.repo)
+    except Exception:
+        return found
+    if cache.is_dir():
+        found.append(cache)
+    return found
+
+
+def disk_bytes(paths: list[Path]) -> int:
+    """Bytes of the regular files under ``paths``. The Hugging Face cache
+    links snapshot files to its blobs, so symlinks are skipped: each file
+    counts once."""
+    total = 0
+    for base in paths:
+        for folder, _dirs, files in os.walk(base):
+            for name in files:
+                try:
+                    info = os.lstat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+    return total
+
+
+def delete_paths(paths: list[Path]) -> int:
+    """Delete ``paths`` (from :func:`owned_paths`) and return the bytes freed."""
+    freed = disk_bytes(paths)
+    for path in paths:
+        shutil.rmtree(path)
+        if path.name.startswith("models--"):
+            # huggingface_hub keeps a lock folder per repo beside the cache.
+            shutil.rmtree(path.parent / ".locks" / path.name, ignore_errors=True)
+    return freed
 
 
 def with_models_root(spec: ModelSpec, models_root: Path | None) -> ModelSpec:
