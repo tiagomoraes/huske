@@ -28,10 +28,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     # ...and a repo whose name says nothing has a config.json of no known family.
     monkeypatch.setattr(catalog, "probe_family", lambda repo: None)
     # The Hugging Face cache lives in the test's folder, never the real one.
-    monkeypatch.setattr(
-        catalog, "hub_cache_folder",
-        lambda repo: tmp_path / "hub" / f"models--{repo.replace('/', '--')}",
-    )
+    monkeypatch.setattr(catalog, "hub_cache_root", lambda: tmp_path / "hub")
+    catalog._scan_hub.cache_clear()
     config = tmp_path / "config.toml"
     config.write_text('language = "pt"\n', encoding="utf-8")
     return {"runner": CliRunner(), "config": config}
@@ -355,14 +353,18 @@ def test_payload_says_what_can_be_made_compact(env: dict[str, Any]) -> None:
 
 
 def _cache(tmp_path: Path, repo: str, size: int = 2_000_000) -> Path:
-    """A Hugging Face cache entry: one blob, linked from a snapshot."""
+    """A Hugging Face cache entry: one blob, linked from a snapshot that
+    `refs/main` names, as huggingface_hub writes it."""
     folder = tmp_path / "hub" / f"models--{repo.replace('/', '--')}"
+    revision = "0" * 40
     (folder / "blobs").mkdir(parents=True)
-    (folder / "blobs" / "abc").write_bytes(b"0" * size)
-    (folder / "snapshots" / "rev").mkdir(parents=True)
-    (folder / "snapshots" / "rev" / "weights.npz").symlink_to(folder / "blobs" / "abc")
-    lock = tmp_path / "hub" / ".locks" / folder.name
-    lock.mkdir(parents=True)
+    (folder / "blobs" / ("a" * 64)).write_bytes(b"0" * size)
+    (folder / "refs").mkdir()
+    (folder / "refs" / "main").write_text(revision, encoding="utf-8")
+    (folder / "snapshots" / revision).mkdir(parents=True)
+    (folder / "snapshots" / revision / "weights.npz").symlink_to(
+        Path("..") / ".." / "blobs" / ("a" * 64))
+    (tmp_path / "hub" / ".locks" / folder.name).mkdir(parents=True)
     return folder
 
 
@@ -372,7 +374,7 @@ def test_delete_removes_a_cached_model_and_reports_what_it_freed(
     folder = _cache(tmp_path, "mlx-community/whisper-base-mlx")
     code, payload = _run(env, "models", "--json")
     row = next(m for m in payload["models"] if m["id"] == "whisper-base")
-    assert row["removable"] is True and row["disk_mb"] == 2, "the symlink counts once"
+    assert row["removable"] is True and row["disk_mb"] == 2
     assert next(m for m in payload["models"] if m["id"] == "whisper-small")["removable"] is False
 
     code, payload = _run(env, "models", "delete", "whisper-base", "--json")

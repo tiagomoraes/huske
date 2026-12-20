@@ -501,18 +501,39 @@ def converted_folder(spec: ModelSpec, models_root: Path | None = None) -> Path:
     return root / spec.repo.rstrip("/").rsplit("/", 1)[-1]
 
 
-def hub_cache_folder(repo: str) -> Path:
-    """The Hugging Face cache folder that holds every revision of ``repo``."""
+def hub_cache_root() -> Path:
+    """Where huggingface_hub caches downloads (``HF_HUB_CACHE``)."""
     from huggingface_hub.constants import HF_HUB_CACHE
 
-    return Path(HF_HUB_CACHE) / f"models--{repo.replace('/', '--')}"
+    return Path(HF_HUB_CACHE)
 
 
-def owned_paths(spec: ModelSpec, models_root: Path | None = None) -> list[Path]:
-    """What deleting ``spec`` frees, only what exists: the folders Huske itself
-    put on disk for it. That means its Hugging Face cache entry, or a copy
-    converted or quantized into ``models_root``. Never a folder someone pointed
-    Huske at (one outside ``models_root``). No network."""
+@cache
+def _scan_hub(root: str) -> Any:
+    from huggingface_hub import scan_cache_dir
+
+    return scan_cache_dir(root)
+
+
+def _hub_repo(repo: str) -> Any | None:
+    """huggingface_hub's own record of ``repo`` in its cache, or ``None``.
+
+    Sizes and deletes go through it because it knows the cache's layout: in
+    huggingface_hub 2.x a repo's folder only *links* to its weights, which live
+    once in a cache-wide shared blob store, so deleting the folder alone would
+    free nothing."""
+    if repo.startswith(("/", "~", ".")):
+        return None
+    try:
+        scan = _scan_hub(str(hub_cache_root()))
+    except Exception:  # no cache yet, or one this huggingface_hub can't read
+        return None
+    return next((r for r in scan.repos if r.repo_type == "model" and r.repo_id == repo), None)
+
+
+def _local_copies(spec: ModelSpec, models_root: Path | None) -> list[Path]:
+    """Copies of ``spec`` Huske converted or quantized into ``models_root``.
+    Never a folder someone pointed Huske at (one outside ``models_root``)."""
     root = Path(models_root or DEFAULT_MODELS_ROOT).expanduser().resolve()
 
     def ours(path: Path) -> Path | None:
@@ -524,25 +545,15 @@ def owned_paths(spec: ModelSpec, models_root: Path | None = None) -> list[Path]:
         inside = resolved != root and resolved.is_relative_to(root)
         return resolved if inside and resolved.is_dir() else None
 
-    found: list[Path] = []
     if spec.repo.startswith(("/", "~", ".")):
         folder = ours(Path(spec.repo))
         return [folder] if folder else []
-    if spec.local_path and (folder := ours(Path(spec.local_path))):
-        found.append(folder)
-    try:
-        cache = hub_cache_folder(spec.repo)
-    except Exception:
-        return found
-    if cache.is_dir():
-        found.append(cache)
-    return found
+    folder = ours(Path(spec.local_path)) if spec.local_path else None
+    return [folder] if folder else []
 
 
 def disk_bytes(paths: list[Path]) -> int:
-    """Bytes of the regular files under ``paths``. The Hugging Face cache
-    links snapshot files to its blobs, so symlinks are skipped: each file
-    counts once."""
+    """Bytes of the regular files under ``paths`` (symlinks skipped)."""
     total = 0
     for base in paths:
         for folder, _dirs, files in os.walk(base):
@@ -556,14 +567,36 @@ def disk_bytes(paths: list[Path]) -> int:
     return total
 
 
-def delete_paths(paths: list[Path]) -> int:
-    """Delete ``paths`` (from :func:`owned_paths`) and return the bytes freed."""
-    freed = disk_bytes(paths)
-    for path in paths:
-        shutil.rmtree(path)
-        if path.name.startswith("models--"):
-            # huggingface_hub keeps a lock folder per repo beside the cache.
-            shutil.rmtree(path.parent / ".locks" / path.name, ignore_errors=True)
+def model_footprint(spec: ModelSpec, models_root: Path | None = None) -> int | None:
+    """Bytes on disk that :func:`delete_model` would remove: what Huske put
+    there itself, its Hugging Face download or a copy in ``models_root``.
+    ``None`` when there is none. No network."""
+    folders = _local_copies(spec, models_root)
+    repo = _hub_repo(spec.repo)
+    if not folders and repo is None:
+        return None
+    return disk_bytes(folders) + (int(repo.size_on_disk) if repo is not None else 0)
+
+
+def delete_model(spec: ModelSpec, models_root: Path | None = None) -> int | None:
+    """Delete what Huske put on disk for ``spec``; the bytes freed, or ``None``
+    when there was nothing. A weight file another cached repo also uses stays."""
+    folders = _local_copies(spec, models_root)
+    repo = _hub_repo(spec.repo)
+    if not folders and repo is None:
+        return None
+    freed = disk_bytes(folders)
+    for folder in folders:
+        shutil.rmtree(folder)
+    if repo is not None:
+        root = hub_cache_root()
+        strategy = _scan_hub(str(root)).delete_revisions(
+            *(revision.commit_hash for revision in repo.revisions))
+        freed += int(strategy.expected_freed_size)
+        strategy.execute()
+        # The repo's lock folder, which the strategy leaves behind.
+        shutil.rmtree(root / ".locks" / Path(repo.repo_path).name, ignore_errors=True)
+        _scan_hub.cache_clear()
     return freed
 
 

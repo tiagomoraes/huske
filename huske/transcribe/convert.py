@@ -233,18 +233,22 @@ def fetch_and_convert(
 
         import threading
 
+        from huske.transcribe.hub_progress import ByteProgress
+
+        fetched = ByteProgress()
         done = threading.Event()
 
         def watch() -> None:
             while not done.wait(0.5):
                 if on_progress is not None:
                     got = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
-                    on_progress(got, total)
+                    on_progress(max(got, fetched.bytes), total or fetched.total or None)
 
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
         try:
-            snapshot_download(repo, local_dir=folder, allow_patterns=patterns)
+            snapshot_download(
+                repo, local_dir=folder, allow_patterns=patterns, tqdm_class=fetched.tqdm_class())
         finally:
             done.set()
             watcher.join(timeout=1.0)

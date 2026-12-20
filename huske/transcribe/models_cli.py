@@ -31,6 +31,7 @@ from huske.transcribe.catalog import (
     with_models_root,
 )
 from huske.transcribe.engines import FAMILIES
+from huske.transcribe.hub_progress import ByteProgress
 
 _SAMPLES: dict[str, str] = {
     "pt": "Bom dia, pessoal. Hoje a gente vai revisar o planejamento do trimestre, "
@@ -84,7 +85,7 @@ def model_payload(
     spec: ModelSpec, current: ModelSpec | None = None, models_root: Path | None = None
 ) -> dict[str, Any]:
     family = FAMILIES.get(spec.family)
-    owned = catalog.owned_paths(spec, models_root)
+    footprint = catalog.model_footprint(spec, models_root)
     return {
         "id": spec.id,
         "name": spec.name,
@@ -115,8 +116,8 @@ def model_payload(
         "downloaded": is_downloaded(spec),
         # `huske models delete` would free `disk_mb`: files Huske put there
         # itself (its cache entry or a copy in models_root), never your folder.
-        "removable": bool(owned),
-        "disk_mb": round(catalog.disk_bytes(owned) / 1_000_000) if owned else None,
+        "removable": footprint is not None,
+        "disk_mb": round(footprint / 1_000_000) if footprint is not None else None,
         "in_use": current is not None and current.repo == spec.repo,
         "runtime_available": bool(family and family.available()),
     }
@@ -369,25 +370,27 @@ def download(
     )
     blobs = _blobs_dir(spec.repo)
     start = _dir_bytes(blobs)
+    fetched = ByteProgress()
     done = threading.Event()
 
     def watch() -> None:
         while not done.wait(0.5):
             if on_progress is not None:
-                on_progress(_dir_bytes(blobs), total)
+                on_progress(max(_dir_bytes(blobs), fetched.bytes), total or fetched.total or None)
 
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
         # Only the files the family's runtime reads: some repos also ship a
         # build for another runtime that would double the download.
-        path = Path(snapshot_download(spec.repo, allow_patterns=patterns))
+        path = Path(snapshot_download(
+            spec.repo, allow_patterns=patterns, tqdm_class=fetched.tqdm_class()))
     finally:
         done.set()
         watcher.join(timeout=1.0)
     if on_progress is not None:
-        final = _dir_bytes(blobs)
-        on_progress(max(final, start), total or final)
+        final = max(_dir_bytes(blobs), start, fetched.bytes)
+        on_progress(total or final, total or final)
     return path
 
 
@@ -464,8 +467,12 @@ def run_delete(model: str, *, json_output: bool, config_path: Path | None) -> in
         _err(f"{spec.name} is the model in use; choose another one before deleting it",
              json_output, id=spec.id, code="in_use")
         return 2
-    paths = catalog.owned_paths(spec, cfg.models_root)
-    if not paths:
+    try:
+        freed = catalog.delete_model(spec, cfg.models_root)
+    except OSError as exc:
+        _err(f"couldn't delete {spec.name}: {exc}", json_output, id=spec.id)
+        return 1
+    if freed is None:
         if spec.repo.startswith(("/", "~", ".")) and Path(spec.repo).expanduser().is_dir():
             _err(f"{spec.repo} is a folder Huske didn't make, so it stays; "
                  "delete it yourself if you mean to", json_output, id=spec.id, code="not_ours")
@@ -475,11 +482,6 @@ def run_delete(model: str, *, json_output: bool, config_path: Path | None) -> in
         else:
             print(f"{spec.name} isn't on this Mac.", flush=True)
         return 0
-    try:
-        freed = catalog.delete_paths(paths)
-    except OSError as exc:
-        _err(f"couldn't delete {spec.name}: {exc}", json_output, id=spec.id)
-        return 1
     if json_output:
         _out({"id": spec.id, "deleted": True, "freed_mb": round(freed / 1_000_000), "error": None})
     else:
@@ -663,18 +665,20 @@ def _download_into(
     from huggingface_hub import snapshot_download
 
     total = _repo_total_bytes(repo, patterns)
+    fetched = ByteProgress()
     done = threading.Event()
 
     def watch() -> None:
         while not done.wait(0.5):
             got = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
-            report(got, total)
+            report(max(got, fetched.bytes), total or fetched.total or None)
 
     folder.mkdir(parents=True, exist_ok=True)
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        snapshot_download(repo, local_dir=folder, allow_patterns=patterns)
+        snapshot_download(
+            repo, local_dir=folder, allow_patterns=patterns, tqdm_class=fetched.tqdm_class())
     finally:
         done.set()
         watcher.join(timeout=1.0)
