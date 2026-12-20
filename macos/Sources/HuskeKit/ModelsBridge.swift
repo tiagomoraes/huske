@@ -742,9 +742,11 @@ public enum ModelWords {
 
     /// The Dictionary card's line under the word list.
     public static func dictionaryNote(_ model: TranscriptionModel) -> String {
-        guard model.dictionary == "prompt" else { return "One per line, most important first." }
+        guard model.dictionary == "prompt" else {
+            return "Most important first — press Return to add, drag to reorder."
+        }
         let family = model.familyLabel.isEmpty ? "This model" : model.familyLabel
-        return "One per line, most important first. \(family) also hears these words more readily."
+        return "Most important first; drag to reorder. \(family) also hears these more readily."
     }
 
     /// The language name for a config code: the engine's own list first.
