@@ -1,4 +1,4 @@
-// The floating hardware recorder: a jewel-like Liquid Glass shutter when idle,
+// The floating hardware recorder: a solid red shutter when idle (the Mac's),
 // morphing into a floating Liquid Glass recording deck while active — editable
 // title, large light tabular elapsed clock, the signature "Still water" flowing
 // single trace driven by measured audio levels, and centered hardware transport.
@@ -73,7 +73,7 @@ struct RecorderPanel: View {
 
     private var idleDock: some View {
         VStack(spacing: 10) {
-            RecordButton(isRecording: false, glassHalo: true) {
+            RecordButton(isRecording: false) {
                 Task { await recorder.start() }
             }
             .disabled(recorder.isStarting)
@@ -209,7 +209,7 @@ struct RecorderPanel: View {
     private var controls: some View {
         HStack(alignment: .center, spacing: 28) {
             pauseResumeButton
-            RecordButton(isRecording: true, glassHalo: false) { recorder.stop() }
+            RecordButton(isRecording: true) { recorder.stop() }
             Color.clear
                 .frame(width: 52, height: 52)
                 .accessibilityHidden(true)
@@ -230,8 +230,7 @@ struct RecorderPanel: View {
                 diameter: 52,
                 fill: paused ? Brand.ink : Color.primary.opacity(0.08),
                 foreground: paused ? Brand.canvas : Brand.ink,
-                bordered: !paused,
-                elevated: paused))
+                bordered: !paused))
         .accessibilityLabel(paused ? "Resume recording" : "Pause recording")
     }
 }
@@ -266,66 +265,60 @@ struct ElapsedReadout: View {
     }
 }
 
-/// Hardware REC / Stop shutter: consistent 76 pt outer diameter across idle &
-/// active states so the red disc stays anchored in place as it morphs into a
-/// rounded square.
+/// Hardware REC / Stop shutter, the same instrument as the Mac's menu bar
+/// `RecordShutter`: a hairline ring around a flat, solid `signal` disc. No
+/// gloss, glow or glass: the red is the only thing on it. The disc tucks in
+/// under the finger, and closes in place into the rounded Stop square at a
+/// constant 76 pt, so it never shifts as the dock morphs into the deck.
 struct RecordButton: View {
     let isRecording: Bool
-    var glassHalo: Bool = false
     let action: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        Button(action: action) {
-            let core = RoundedRectangle(cornerRadius: isRecording ? 7 : 31, style: .continuous)
-                .fill(Brand.signal)
-                .overlay(
-                    RoundedRectangle(cornerRadius: isRecording ? 7 : 31, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.22), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom))
-                )
-                .shadow(
-                    color: Brand.signal.opacity(colorScheme == .dark ? 0.30 : 0.26),
-                    radius: isRecording ? 4 : 7,
-                    y: isRecording ? 1 : 3)
-                .frame(width: isRecording ? 26 : 60, height: isRecording ? 26 : 60)
-
-            Group {
-                if glassHalo {
-                    core
-                        .frame(width: 76, height: 76)
-                        .glassSurface(in: Circle(), interactive: true)
-                } else {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(Brand.ink.opacity(colorScheme == .dark ? 0.28 : 0.22), lineWidth: 2)
-                            .frame(width: 76, height: 76)
-                        core
-                    }
-                    .frame(width: 76, height: 76)
-                }
-            }
-            .contentShape(Circle())
-            .motion(Brand.ease, value: isRecording)
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(isRecording ? "Stop and save recording" : "Start recording")
-        .accessibilityAddTraits(.isButton)
+        // The style draws the shutter: only it knows when it is pressed.
+        Button(action: action) { Color.clear }
+            .buttonStyle(ShutterStyle(closed: isRecording))
+            .accessibilityLabel(isRecording ? "Stop and save recording" : "Start recording")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
-private struct PressScaleStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+private struct ShutterStyle: ButtonStyle {
+    let closed: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.93 : 1)
-            .motion(Brand.easeFast, value: configuration.isPressed)
+        Shutter(closed: closed, pressed: configuration.isPressed)
+    }
+}
+
+private struct Shutter: View {
+    let closed: Bool
+    let pressed: Bool
+
+    static let size: CGFloat = 76
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // The macOS shutter's proportions: ring 4, gap 6, disc 56 at 76 pt.
+        let size = Self.size
+        let ring = (size * 0.052 * 4).rounded() / 4
+        let gap = (size * 0.08 * 4).rounded() / 4
+        let open = size - 2 * (ring + gap)
+        let side = closed ? (open * 0.54).rounded() : open
+        let corner = closed ? (side * 0.28).rounded() : side / 2
+        ZStack {
+            Circle()
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: ring)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Brand.signal)
+                .frame(width: side, height: side)
+                .scaleEffect(pressed ? 0.86 : 1)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .motion(Brand.easeFast, value: pressed)
+        .motion(Brand.ease, value: closed)
     }
 }
 

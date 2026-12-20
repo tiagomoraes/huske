@@ -22,11 +22,13 @@ else**.
    stacks.
 2. **Colour only when it means something.** ~95% neutral canvas and ink.
    `signal` red appears strictly for active recording (the REC shutter, live
-   dot, armed Stop pill, and the live trace tip). Never use amber, decorative
-   accent fills, or green "done" chips — done is the calm default state.
+   dot, armed Stop pill, and the live trace tip), and always as a flat, solid
+   fill: never a glow, a gradient sheen or a coloured shadow. Never use amber,
+   decorative accent fills, or green "done" chips — done is the calm default
+   state.
 3. **Liquid Glass belongs to floating chrome, never content.** Toolbar clusters,
-   floating macOS popovers, the iPhone header Mac pill, the floating iPhone REC
-   shutter, and the active recording deck use native Liquid Glass on macOS 26 /
+   floating macOS popovers, the iPhone header Mac pill, and the active
+   recording deck use native Liquid Glass on macOS 26 /
    iOS 26 (falling back to Apple materials with a top-lit hairline on earlier
    OS versions). Reading surfaces and lists stay flat and opaque.
 4. **Native Apple typography carries the hierarchy.** Zero bundled third-party
@@ -211,8 +213,10 @@ and the live trace flattens cleanly while levels still read out numerically.
   top; hairline-separated day sections with New York serif excerpts and
   proportional `StateRing` states; leading swipe / context menu / VoiceOver
   `Try Again` on failed items.
-- **Floating hardware recorder:** 76 pt Liquid Glass shutter cradling a 60 pt
-  signal-red disc over a clean bottom scrim; morphs into a concentric 38 pt
+- **Floating hardware recorder:** the Mac's shutter at 76 pt, a 4 pt hairline
+  ring around a flat, solid 56 pt `signal` disc (no gloss, glow or glass) that
+  tucks in under the finger and closes in place into a 30 pt rounded Stop
+  square, over a clean bottom scrim; morphs into a concentric 38 pt
   tinted Liquid Glass deck with editable title, scaled light tabular clock,
   100-sample flowing "Still water" trace, status line, and centered Stop +
   Pause controls.

@@ -50,7 +50,9 @@ This project uses semantic versioning after the first public release.
   Cool porcelain/obsidian surfaces with Increase Contrast support, native
   Apple typography (SF Pro, New York serif transcripts, SF tabular figures)
   scaling cleanly through Accessibility Dynamic Type sizes, floating Liquid
-  Glass header pill and hardware REC shutter/deck, a flowing 100-sample live
+  Glass header pill and recording deck, the Mac's record shutter (a thin ring
+  around a solid red disc, with no glow) that closes into Stop, a flowing
+  100-sample live
   trace, a live-scrubbing audio player with haptics, dark-enforced QR scanner
   chrome, sanitized failure messages, and Dynamic Island / Lock Screen fixes
   (saved-state controls, hour-long durations, camera-safe paused label, and
