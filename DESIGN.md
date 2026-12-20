@@ -120,7 +120,7 @@ Generated identically for macOS (`macos/scripts/generate-icon.swift`) and iOS
 
 - **Concentric radii:** inner radius = outer radius − inset.
   - macOS: `4 / 6 / 8 / 14 pt`, full `Capsule` for buttons and toolbar chrome.
-  - iOS: `8 / 14 / 20 / 28 pt`, `34 pt` continuous corners on the floating active
+  - iOS: `8 / 16 / 20 / 28 pt`, `38 pt` continuous corners on the floating active
     recording deck (concentric with iPhone display corners at 12 pt inset),
     full `Capsule` for buttons and status pills.
 - **No bordered card grids:** use `WellGroup` (borderless `well` fill) on iOS
@@ -206,7 +206,7 @@ and the live trace flattens cleanly while levels still read out numerically.
   proportional `StateRing` states; leading swipe / context menu / VoiceOver
   `Try Again` on failed items.
 - **Floating hardware recorder:** 76 pt Liquid Glass shutter cradling a 60 pt
-  signal-red disc over a clean bottom scrim; morphs into a concentric 34 pt
+  signal-red disc over a clean bottom scrim; morphs into a concentric 38 pt
   tinted Liquid Glass deck with editable title, scaled light tabular clock,
   100-sample flowing "Still water" trace, status line, and centered Stop +
   Pause controls.

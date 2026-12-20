@@ -178,13 +178,17 @@ const Walk = ({ theme = "light" }) => (
       </div>
       <div className="surfaces">
         <figure>
-          <img src="assets/iphone/lock-screen.webp" width="804" height="387" loading="lazy"
-            alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 13:00, with Pause and Stop."/>
+          <div className="surface-stage">
+            <img src="assets/iphone/lock-screen.webp" width="742" height="243" loading="lazy"
+              alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 13:00, with Pause and Stop."/>
+          </div>
           <figcaption>On the Lock Screen.</figcaption>
         </figure>
         <figure>
-          <img src="assets/iphone/dynamic-island.webp" width="804" height="320" loading="lazy"
-            alt="The expanded Dynamic Island: Recording, 12:44, Supplier call — follow-up, with Pause and Stop."/>
+          <div className="surface-stage">
+            <img src="assets/iphone/dynamic-island.webp" width="742" height="274" loading="lazy"
+              alt="The expanded Dynamic Island: Recording, 12:44, Supplier call — follow-up, with Pause and Stop."/>
+          </div>
           <figcaption>In the Dynamic Island.</figcaption>
         </figure>
       </div>

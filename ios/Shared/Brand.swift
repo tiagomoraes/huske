@@ -64,11 +64,11 @@ enum Brand {
     // MARK: geometry (concentric radii)
 
     static let radiusSM: CGFloat = 8
-    static let radiusMD: CGFloat = 14
+    static let radiusMD: CGFloat = 16
     static let radiusLG: CGFloat = 20
     static let radiusXL: CGFloat = 28
     /// Concentric with iPhone display bezel at 12 pt horizontal inset.
-    static let radiusDeck: CGFloat = 34
+    static let radiusDeck: CGFloat = 38
 
     // MARK: motion (ease-out quint; 160 / 240 / 420 ms — mirrors macOS)
 
