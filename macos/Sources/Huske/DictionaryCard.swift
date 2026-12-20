@@ -3,10 +3,10 @@ import SwiftUI
 
 /// The custom dictionary: words to spell your way (`vocabulary`) as a wrapping
 /// flow of reorderable pills, and fixed corrections (`vocabulary_replacements`)
-/// as an inline composer above a scannable rule list. The engine decides what
-/// each list does per transcription model (`dictionary` in `huske models`:
-/// `prompt`, `boost` or `none`); this card only edits them and says so.
-struct DictionaryCard: View {
+/// as an inline composer above a list of rules. The engine decides what each
+/// list does per transcription model (`dictionary` in `huske models`:
+/// `prompt`, `boost` or `none`); these sections only edit them and say so.
+struct DictionarySections: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
 
@@ -43,102 +43,100 @@ struct DictionaryCard: View {
     private static let arrowWidth: CGFloat = 14
     private static let actionWidth: CGFloat = 52
     private static let wordsScrollThreshold = 48
-    private static let correctionsScrollThreshold = 10
 
     var body: some View {
         let config = model.config
         let words = config.stringList("vocabulary")
         let table = config.stringMap("vocabulary_replacements")
+        let entries = Self.sortedEntries(from: table)
         // What the dictionary does depends on the model in use; the engine
         // name stands in when the catalog isn't known (older engines).
         let current = model.capabilities?.modelsCLI == true ? model.models.current : nil
         let engine = config.string("asr_engine", default: "parakeet")
         let mode = current?.dictionary ?? (engine == "whisper" ? "prompt" : "boost")
 
-        Card {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    SectionLabel("Dictionary")
-                    Text("Names, products and jargon you want spelled your way.")
-                        .font(.ui(12))
-                        .foregroundStyle(Theme.ink2)
-                }
-
-                wordsSection(words: words, config: config, current: current, mode: mode)
-
-                hairline
-
-                correctionsSection(table: table, config: config)
-
-                if mode == "boost" {
-                    hairline
-                    SettingToggle(
-                        isOn: config.boolBinding("parakeet_word_boost"),
-                        title: "Listen for these words while transcribing",
-                        subtitle: "Spells more of them right; transcription takes about four times longer.")
-                }
-            }
-        }
-    }
-
-    private var hairline: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1)
-    }
-
-    // MARK: - words section
-
-    private func wordsSection(
-        words: [String], config: ConfigStore, current: TranscriptionModel?, mode: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            sectionHeader(
-                "Words",
-                explicit: config.isExplicit("vocabulary"),
-                count: words.isEmpty ? nil : "\(words.count) \(words.count == 1 ? "word" : "words")")
-
-            HStack(spacing: 8) {
-                InlineField(
-                    text: $wordDraft,
-                    prompt: words.isEmpty
-                        ? "Add a word — e.g. Kubernetes, OKR, Marta Ribeiro"
-                        : "Add a word…",
-                    isFocused: wordInputFocused
-                ) {
-                    commitWordDraft()
-                }
-                .focused($wordInputFocused)
-                .onChange(of: wordDraft) { oldValue, newValue in
-                    handleWordDraftChange(from: oldValue, to: newValue)
-                }
-                .onChange(of: wordInputFocused) { _, focused in
-                    if !focused, !CleanupWords.normalizedEntry(wordDraft).isEmpty {
-                        commitWordDraft()
-                    }
-                }
-
-                Button {
-                    commitWordDraft()
-                } label: {
-                    Text("Add")
-                        .padding(.vertical, 1)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-                .frame(width: Self.actionWidth)
-                .disabled(CleanupWords.normalizedEntry(wordDraft).isEmpty)
-            }
-
+        Section {
+            wordComposer(words)
             if !words.isEmpty {
                 wordCloud(words)
             }
+            if mode == "boost" {
+                ConfigToggle(
+                    key: "parakeet_word_boost",
+                    title: "Listen for these words while transcribing",
+                    detail: "Spells more of them right. Transcription takes about four times longer.")
+            }
+        } header: {
+            SettingsSectionHeader(
+                title: "Dictionary",
+                detail: wordsNote(current: current, mode: mode),
+                explicit: config.isExplicit("vocabulary"),
+                count: words.isEmpty ? nil : "\(words.count) \(words.count == 1 ? "word" : "words")")
+        }
 
-            FieldNote(
-                current.map(ModelWords.dictionaryNote)
-                    ?? (mode == "prompt"
-                        ? "Most important first; drag to reorder. "
-                            + "Whisper also hears these more readily."
-                        : "Most important first — press Return to add, drag to reorder."))
-                .frame(maxWidth: 520, alignment: .leading)
+        Section {
+            correctionComposer
+            ForEach(entries) { entry in
+                if editingCorrectionKey == entry.heard {
+                    editingCorrectionRow
+                } else {
+                    CorrectionRuleRow(
+                        heard: entry.heard,
+                        written: entry.written,
+                        arrowWidth: Self.arrowWidth,
+                        actionWidth: Self.actionWidth,
+                        isHighlighted: highlightedCorrectionKey == entry.heard,
+                        onEdit: { startEditingCorrection(entry) },
+                        onRemove: { removeCorrection(key: entry.heard) }
+                    )
+                }
+            }
+        } header: {
+            SettingsSectionHeader(
+                title: "Corrections",
+                detail: "When Huske hears the left, it writes the right.",
+                explicit: config.isExplicit("vocabulary_replacements"),
+                count: entries.isEmpty
+                    ? nil
+                    : "\(entries.count) \(entries.count == 1 ? "correction" : "corrections")")
+        } footer: {
+            FormNote("Corrections apply to every transcript, and both lists guide transcript cleanup.")
+        }
+    }
+
+    /// What the word list is for, and what this model does with it.
+    private func wordsNote(current: TranscriptionModel?, mode: String) -> String {
+        let base = "Names, products and jargon to spell your way. Most important first. Drag to reorder."
+        guard mode == "prompt" else { return base }
+        let family = current.map { $0.familyLabel.isEmpty ? "This model" : $0.familyLabel } ?? "Whisper"
+        return base + " \(family) also hears these more readily."
+    }
+
+    // MARK: - words
+
+    private func wordComposer(_ words: [String]) -> some View {
+        HStack(spacing: 8) {
+            TextField(
+                "", text: $wordDraft,
+                prompt: Text(words.isEmpty ? "Add a word, like Kubernetes or Marta Ribeiro" : "Add a word…")
+            )
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .accessibilityLabel("Add a word")
+            .focused($wordInputFocused)
+            .onSubmit { commitWordDraft() }
+            .onChange(of: wordDraft) { oldValue, newValue in
+                handleWordDraftChange(from: oldValue, to: newValue)
+            }
+            .onChange(of: wordInputFocused) { _, focused in
+                if !focused, !CleanupWords.normalizedEntry(wordDraft).isEmpty {
+                    commitWordDraft()
+                }
+            }
+
+            Button("Add") { commitWordDraft() }
+                .frame(width: Self.actionWidth)
+                .disabled(CleanupWords.normalizedEntry(wordDraft).isEmpty)
         }
     }
 
@@ -149,7 +147,7 @@ struct DictionaryCard: View {
                 wordPill(for: word, in: words)
             }
         }
-        .padding(.top, 2)
+        .padding(.vertical, 4)
 
         if !rendering && words.count > Self.wordsScrollThreshold {
             ScrollView {
@@ -283,144 +281,72 @@ struct DictionaryCard: View {
         }
     }
 
-    // MARK: - corrections section
+    // MARK: - corrections
 
-    private func correctionsSection(table: [String: String], config: ConfigStore) -> some View {
-        let entries = Self.sortedEntries(from: table)
+    private var correctionComposer: some View {
         let canAdd =
             !CleanupWords.normalizedEntry(newHeard).isEmpty
             && !CleanupWords.normalizedEntry(newWritten).isEmpty
 
-        return VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(
-                "Corrections",
-                explicit: config.isExplicit("vocabulary_replacements"),
-                count: entries.isEmpty
-                    ? nil
-                    : "\(entries.count) \(entries.count == 1 ? "correction" : "corrections")")
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text("Heard as")
-                        .padding(.leading, 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Color.clear.frame(width: Self.arrowWidth, height: 1)
-                    Text("Write as")
-                        .padding(.leading, 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Color.clear.frame(width: Self.actionWidth, height: 1)
-                }
-                .font(.ui(11.5))
-                .foregroundStyle(Theme.ink2)
-
-                HStack(spacing: 8) {
-                    InlineField(
-                        text: $newHeard,
-                        prompt: "cube ernetes",
-                        isFocused: correctionFocus == .newHeard
-                    ) {
-                        if CleanupWords.normalizedEntry(newWritten).isEmpty {
-                            correctionFocus = .newWritten
-                        } else {
-                            commitNewCorrection(refocus: true)
-                        }
-                    }
-                    .focused($correctionFocus, equals: .newHeard)
-
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Theme.ink3)
-                        .frame(width: Self.arrowWidth)
-
-                    InlineField(
-                        text: $newWritten,
-                        prompt: "Kubernetes",
-                        isFocused: correctionFocus == .newWritten
-                    ) {
-                        if CleanupWords.normalizedEntry(newHeard).isEmpty {
-                            correctionFocus = .newHeard
-                        } else {
-                            commitNewCorrection(refocus: true)
-                        }
-                    }
-                    .focused($correctionFocus, equals: .newWritten)
-
-                    Button {
+        return HStack(spacing: 8) {
+            TextField("", text: $newHeard, prompt: Text("Heard as"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Heard as")
+                .focused($correctionFocus, equals: .newHeard)
+                .onSubmit {
+                    if CleanupWords.normalizedEntry(newWritten).isEmpty {
+                        correctionFocus = .newWritten
+                    } else {
                         commitNewCorrection(refocus: true)
-                    } label: {
-                        Text("Add")
-                            .padding(.vertical, 1)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
-                    .frame(width: Self.actionWidth)
-                    .disabled(!canAdd)
-                }
-            }
-            .onChange(of: correctionFocus) { oldFocus, newFocus in
-                let leftComposer =
-                    (oldFocus == .newHeard || oldFocus == .newWritten)
-                    && newFocus != .newHeard && newFocus != .newWritten
-                if leftComposer {
-                    commitNewCorrection(refocus: false)
-                }
-                let leftEditor =
-                    (oldFocus == .editHeard || oldFocus == .editWritten)
-                    && newFocus != .editHeard && newFocus != .editWritten
-                if leftEditor {
-                    if cancellingCorrectionEdit {
-                        cancellingCorrectionEdit = false
-                    } else if editingCorrectionKey != nil {
-                        commitEditedCorrection()
                     }
                 }
-            }
 
-            if !entries.isEmpty {
-                correctionList(entries)
-                    .padding(.top, 2)
-            }
+            arrow
 
-            FieldNote("Corrections apply to every transcript, and both lists guide transcript cleanup.")
-                .frame(maxWidth: 520, alignment: .leading)
+            TextField("", text: $newWritten, prompt: Text("Write as"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Write as")
+                .focused($correctionFocus, equals: .newWritten)
+                .onSubmit {
+                    if CleanupWords.normalizedEntry(newHeard).isEmpty {
+                        correctionFocus = .newHeard
+                    } else {
+                        commitNewCorrection(refocus: true)
+                    }
+                }
+
+            Button("Add") { commitNewCorrection(refocus: true) }
+                .frame(width: Self.actionWidth)
+                .disabled(!canAdd)
+        }
+        .onChange(of: correctionFocus) { oldFocus, newFocus in
+            let leftComposer =
+                (oldFocus == .newHeard || oldFocus == .newWritten)
+                && newFocus != .newHeard && newFocus != .newWritten
+            if leftComposer {
+                commitNewCorrection(refocus: false)
+            }
+            let leftEditor =
+                (oldFocus == .editHeard || oldFocus == .editWritten)
+                && newFocus != .editHeard && newFocus != .editWritten
+            if leftEditor {
+                if cancellingCorrectionEdit {
+                    cancellingCorrectionEdit = false
+                } else if editingCorrectionKey != nil {
+                    commitEditedCorrection()
+                }
+            }
         }
     }
 
-    @ViewBuilder
-    private func correctionList(_ entries: [CorrectionEntry]) -> some View {
-        let stack = VStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                if index > 0 {
-                    Rectangle()
-                        .fill(Theme.hairline)
-                        .frame(height: 1)
-                        .padding(.horizontal, 8)
-                }
-                if editingCorrectionKey == entry.heard {
-                    editingCorrectionRow
-                } else {
-                    CorrectionRuleRow(
-                        heard: entry.heard,
-                        written: entry.written,
-                        arrowWidth: Self.arrowWidth,
-                        actionWidth: Self.actionWidth,
-                        isHighlighted: highlightedCorrectionKey == entry.heard,
-                        onEdit: { startEditingCorrection(entry) },
-                        onRemove: { removeCorrection(key: entry.heard) }
-                    )
-                }
-            }
-        }
-
-        if !rendering && entries.count > Self.correctionsScrollThreshold {
-            ScrollView {
-                stack
-                    .padding(.trailing, 6)
-            }
-            .frame(maxHeight: 300)
-        } else {
-            stack
-        }
+    private var arrow: some View {
+        Image(systemName: "arrow.right")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(Theme.ink3)
+            .frame(width: Self.arrowWidth)
+            .accessibilityHidden(true)
     }
 
     private var editingCorrectionRow: some View {
@@ -429,38 +355,31 @@ struct DictionaryCard: View {
             && !CleanupWords.normalizedEntry(editWritten).isEmpty
 
         return HStack(spacing: 8) {
-            InlineField(
-                text: $editHeard,
-                prompt: "cube ernetes",
-                isFocused: correctionFocus == .editHeard
-            ) {
-                commitEditedCorrection()
-            }
-            .focused($correctionFocus, equals: .editHeard)
-            .onKeyPress(.escape) {
-                cancelEditingCorrection()
-                return .handled
-            }
+            TextField("", text: $editHeard, prompt: Text("Heard as"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Heard as")
+                .focused($correctionFocus, equals: .editHeard)
+                .onSubmit { commitEditedCorrection() }
+                .onKeyPress(.escape) {
+                    cancelEditingCorrection()
+                    return .handled
+                }
 
-            Image(systemName: "arrow.right")
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(Theme.ink3)
-                .frame(width: Self.arrowWidth)
+            arrow
 
-            InlineField(
-                text: $editWritten,
-                prompt: "Kubernetes",
-                isFocused: correctionFocus == .editWritten
-            ) {
-                commitEditedCorrection()
-            }
-            .focused($correctionFocus, equals: .editWritten)
-            .onKeyPress(.escape) {
-                cancelEditingCorrection()
-                return .handled
-            }
+            TextField("", text: $editWritten, prompt: Text("Write as"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Write as")
+                .focused($correctionFocus, equals: .editWritten)
+                .onSubmit { commitEditedCorrection() }
+                .onKeyPress(.escape) {
+                    cancelEditingCorrection()
+                    return .handled
+                }
 
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 SmallRowIconButton(
                     symbol: "checkmark",
                     help: "Save correction",
@@ -480,7 +399,6 @@ struct DictionaryCard: View {
             }
             .frame(width: Self.actionWidth, alignment: .trailing)
         }
-        .padding(.vertical, 4)
     }
 
     private func commitNewCorrection(refocus: Bool) {
@@ -579,35 +497,12 @@ struct DictionaryCard: View {
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
             .map { CorrectionEntry(heard: $0.key, written: $0.value) }
     }
-
-    // MARK: - shared header
-
-    private func sectionHeader(_ title: String, explicit: Bool, count: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.ui(12.5, .medium))
-                    .foregroundStyle(Theme.ink)
-                if explicit {
-                    Circle()
-                        .fill(Theme.accent)
-                        .frame(width: 4, height: 4)
-                        .help("Set explicitly in the config file")
-                }
-            }
-            Spacer()
-            if let count {
-                Text(count)
-                    .font(.ui(11.5))
-                    .foregroundStyle(Theme.ink2)
-                    .monospacedDigit()
-            }
-        }
-    }
 }
 
 // MARK: - word pill
 
+/// A word on the row's well: a quiet wash, no border. Click to edit in
+/// place, × to remove, drag onto another to move it there.
 private struct WordPill: View {
     let word: String
     let isEditing: Bool
@@ -627,24 +522,11 @@ private struct WordPill: View {
 
     private var emphasized: Bool { isEditing || isHighlighted || isDropTargeted }
 
-    private var fillColor: Color {
+    private var fill: Color {
         if emphasized {
-            return Theme.accent.opacity(colorScheme == .dark ? 0.14 : 0.12)
+            return Theme.accent.opacity(colorScheme == .dark ? 0.2 : 0.13)
         }
-        if hovering {
-            return Theme.raised
-        }
-        return Theme.raised
-    }
-
-    private var borderColor: Color {
-        if emphasized {
-            return Theme.accent.opacity(0.75)
-        }
-        if hovering {
-            return Theme.ink3
-        }
-        return Theme.hairline
+        return Theme.selection
     }
 
     var body: some View {
@@ -655,43 +537,40 @@ private struct WordPill: View {
                 displayBody
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(fillColor)
-        )
+        .background(Capsule(style: .continuous).fill(fill))
+        // Hover deepens the wash; editing and a drop target get the focus ring.
+        .background(Capsule(style: .continuous).fill(hovering && !emphasized ? Theme.selection : .clear))
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 1)
+            Capsule(style: .continuous)
+                .strokeBorder(Theme.accent.opacity(isEditing || isDropTargeted ? 0.6 : 0), lineWidth: 1)
         )
         .animation(Theme.easeFast, value: hovering)
         .animation(Theme.easeFast, value: emphasized)
     }
 
     private var displayBody: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 1) {
             Button(action: onStartEdit) {
                 Text(word)
                     .font(.ui(12.5))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .padding(.leading, 9)
+                    .padding(.leading, 10)
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Click to edit, drag to reorder")
+            .accessibilityHint("Edits the word")
 
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(hoveringRemove ? Theme.ink : Theme.ink2)
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(hoveringRemove ? Theme.ink : Theme.ink3)
                     .frame(width: 18, height: 18)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                            .fill(hoveringRemove ? Theme.hairline.opacity(0.55) : Color.clear)
-                    )
-                    .contentShape(Rectangle())
+                    .background(Circle().fill(hoveringRemove ? Theme.selection : Color.clear))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .padding(.trailing, 4)
@@ -707,7 +586,7 @@ private struct WordPill: View {
         Text(draft.isEmpty ? " " : draft)
             .font(.ui(12.5))
             .opacity(0)
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .frame(minWidth: 52, maxWidth: 220, alignment: .leading)
             .overlay(alignment: .leading) {
@@ -715,9 +594,10 @@ private struct WordPill: View {
                     .textFieldStyle(.plain)
                     .font(.ui(12.5))
                     .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .focused($editFocused)
+                    .accessibilityLabel("Edit \(word)")
                     .onSubmit {
                         cancelled = false
                         onCommitEdit(draft)
@@ -744,7 +624,7 @@ private struct WordPill: View {
     }
 }
 
-/// Static pill shown under the cursor while dragging to reorder.
+/// The pill under the cursor while dragging to reorder.
 private struct WordPillDragPreview: View {
     let word: String
 
@@ -752,21 +632,17 @@ private struct WordPillDragPreview: View {
         Text(word)
             .font(.ui(12.5, .medium))
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 11)
             .padding(.vertical, 4.5)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(Theme.raised)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(0.75), lineWidth: 1)
-            )
+            .background(Capsule(style: .continuous).fill(Theme.raised))
+            .overlay(Capsule(style: .continuous).strokeBorder(Theme.accent.opacity(0.6), lineWidth: 1))
     }
 }
 
 // MARK: - correction rule row
 
+/// One rule as a Form row: what was heard, an arrow, what gets written.
+/// Click to edit; pencil and × show on hover (× stays faintly visible).
 private struct CorrectionRuleRow: View {
     let heard: String
     let written: String
@@ -783,31 +659,33 @@ private struct CorrectionRuleRow: View {
             Button(action: onEdit) {
                 HStack(spacing: 8) {
                     Text(heard)
-                        .font(.ui(12.5))
                         .foregroundStyle(Theme.ink2)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.horizontal, 8)
+                        .padding(.leading, 7)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.ink3)
                         .frame(width: arrowWidth)
+                        .accessibilityHidden(true)
 
                     Text(written)
-                        .font(.ui(12.5, .medium))
+                        .fontWeight(.medium)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.horizontal, 8)
+                        .padding(.leading, 7)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Click to edit")
+            .accessibilityLabel("\(heard), written as \(written)")
+            .accessibilityHint("Edits the correction")
 
             HStack(spacing: 2) {
                 SmallRowIconButton(
@@ -834,10 +712,8 @@ private struct CorrectionRuleRow: View {
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(
-                    isHighlighted
-                        ? Theme.accent.opacity(0.11)
-                        : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
+                .fill(isHighlighted ? Theme.accent.opacity(0.11) : Color.clear)
+                .padding(.horizontal, -4)
         )
         .pointingCursor(hovering: $hovering)
         .animation(Theme.easeFast, value: hovering)
@@ -871,55 +747,6 @@ private struct SmallRowIconButton: View {
         .animation(Theme.easeFast, value: hovering)
         .help(help)
         .accessibilityLabel(help)
-    }
-}
-
-// MARK: - inline text field (pane chrome, offscreen-safe)
-
-private struct InlineField: View {
-    @Binding var text: String
-    let prompt: String
-    let isFocused: Bool
-    let onSubmit: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.screenRendering) private var rendering
-
-    private var promptColor: Color {
-        Theme.ink2.opacity(colorScheme == .dark ? 0.72 : 0.8)
-    }
-
-    var body: some View {
-        Group {
-            if rendering {
-                Text(text.isEmpty ? prompt : text)
-                    .font(.ui(12.5))
-                    .foregroundStyle(text.isEmpty ? promptColor : Theme.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                TextField(
-                    "", text: $text,
-                    prompt: Text(prompt).font(.ui(12.5)).foregroundStyle(promptColor)
-                )
-                .textFieldStyle(.plain)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .onSubmit(onSubmit)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.field)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(
-                    isFocused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
-        )
-        .animation(Theme.easeFast, value: isFocused)
     }
 }
 

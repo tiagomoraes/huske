@@ -10,20 +10,6 @@ struct ConfigView: View {
     enum Scope {
         case recording
         case transcription
-
-        var title: String {
-            switch self {
-            case .recording: return "Recording"
-            case .transcription: return "Transcription"
-            }
-        }
-
-        var explanation: String {
-            switch self {
-            case .recording: return "What Huske listens to, and where it keeps what it hears."
-            case .transcription: return "How speech becomes text, and the words it should know."
-            }
-        }
     }
 
     @Environment(AppModel.self) private var model
@@ -31,65 +17,23 @@ struct ConfigView: View {
 
     var body: some View {
         let config = model.config
-        PaneScroll {
-            VStack(alignment: .leading, spacing: 14) {
-                PaneHeader(scope.title, subtitle: scope.explanation) {
-                    if model.capabilities?.configCLI == true {
-                        Button {
-                            Task { await model.config.reload(binary: model.binaryURL) }
-                        } label: {
-                            Label("Reload", systemImage: "arrow.clockwise")
-                        }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
-                        .help("Read the configuration again, after editing config.toml by hand")
+        SettingsForm {
+            if model.capabilities != nil, model.capabilities?.configCLI != true, !model.isDemo {
+                outdatedSection
+            } else {
+                notices
+                if config.loadError == nil, config.snapshot != nil {
+                    switch scope {
+                    case .recording: recordingSections
+                    case .transcription: transcriptionSections
                     }
-                }
-
-                if model.capabilities != nil, model.capabilities?.configCLI != true, !model.isDemo {
-                    outdatedNotice
-                } else {
-                    if model.session.isBusy {
-                        noteBanner(
-                            "A session is running — changes here apply when the next session starts.")
-                    }
-                    if let error = config.writeError {
-                        errorBanner(error)
-                    }
-                    if let error = config.loadError {
-                        errorBanner(error)
-                    } else if config.snapshot != nil {
-                        switch scope {
-                        case .recording:
-                            audioCard
-                            // engines that know speaker names (ADR 0015)
-                            if config.snapshot?.effective["call_names"] != nil {
-                                CallNamesCard()
-                            }
-                            chunkingCard
-                            storageCard
-                            extrasCard
-                        case .transcription:
-                            transcriptionCard
-                            if hasCleanupCLI {
-                                DictionaryCard()
-                                TranscriptCleanupCard()
-                            } else {
-                                legacyCleanupCard
-                            }
-                        }
-                    } else if config.loading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 60)
+                } else if config.loadError == nil, config.loading {
+                    Section {
+                        SettingsProgressRow(text: "Reading your settings…")
                     }
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
         }
-        .background(Theme.canvas)
         .task {
             if model.config.snapshot == nil, model.capabilities?.configCLI == true {
                 await model.config.reload(binary: model.binaryURL)
@@ -101,154 +45,350 @@ struct ConfigView: View {
         .onChange(of: config.snapshot?.string("output_root")) {
             model.syncTranscriptRoot()
         }
+        // Ask again whenever the saved choice (or the language it is judged
+        // against) changes: after a write, a Reload, or a choice in the sheet.
+        .task(id: modelsTrigger) {
+            guard scope == .transcription, hasModelsCLI else { return }
+            await model.models.refresh(binary: model.binaryURL)
+        }
+        // Transcript cleanup's status and model list, run by the page so a
+        // row scrolling out of view never cancels or repeats them.
+        .task(id: TranscriptCleanupSections.statusTrigger(model)) {
+            guard scope == .transcription, hasCleanupCLI else { return }
+            await model.cleanup.refreshStatus(binary: model.binaryURL)
+        }
+        .task(id: TranscriptCleanupSections.modelsTrigger(model)) {
+            let backend = model.config.string("distill_backend", default: "mlx")
+            guard scope == .transcription, hasCleanupCLI, backend != "apple" else { return }
+            await model.cleanup.refreshModels(binary: model.binaryURL, backend: backend)
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { scope == .transcription && model.models.pickerVisible },
+                set: { model.models.pickerVisible = $0 })
+        ) {
+            ModelPickerSheet()
+                .environment(model)
+                .frame(height: 560)
+        }
     }
-
-    /// The label column every row in the pane shares.
-    static let labelWidth: CGFloat = 160
-    /// Explanations wrap at a reading width, not at the card's edge.
-    static let proseWidth: CGFloat = 440
 
     /// The engine speaks `huske llm` (provider choice, keys, consent) and
     /// knows the dictionary keys that came with it.
     private var hasCleanupCLI: Bool { model.capabilities?.llmCLI == true }
 
-    private var outdatedNotice: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                Label {
-                    Text("In-app configuration needs a newer engine")
-                        .font(.ui(13, .semibold))
-                        .foregroundStyle(Theme.ink)
-                } icon: {
-                    Image(systemName: "arrow.up.circle")
-                        .foregroundStyle(Theme.warn)
-                }
-                Text(
-                    .init(
-                        "huske \(model.binaryVersion ?? "?") has no `config` command. Upgrade the "
-                            + "engine (uv tool upgrade huske / brew upgrade huske), or edit "
-                            + "`~/.config/huske/config.toml` directly.")
-                )
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink2)
-                .lineSpacing(3)
-                Button("Open config.toml") {
-                    let path = NSString(string: "~/.config/huske/config.toml").expandingTildeInPath
-                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
-                }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-            }
-        }
-    }
-
-    private func noteBanner(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "info.circle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.info)
-            Text(text)
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.info.opacity(0.1))
-        )
-    }
-
-    private func errorBanner(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "xmark.octagon.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.err)
-            Text(text)
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink)
-                .textSelection(.enabled)
-            Spacer()
-            Button("Dismiss") { model.config.clearWriteError() }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.err.opacity(0.1))
-        )
-    }
-
-    // MARK: cards
-
     /// The engine has a model catalog (`huske models`): one Model row and a
-    /// picker sheet replace the engine / per-engine model pickers.
+    /// picker sheet replace the engine and per-engine model pickers.
     private var hasModelsCLI: Bool { model.capabilities?.modelsCLI == true }
 
-    private var transcriptionCard: some View {
+    // MARK: notices
+
+    private var outdatedSection: some View {
+        Section {
+            SettingsNoticeRow(
+                kind: .warning,
+                text: "huske \(model.binaryVersion ?? "?") has no `config` command, so settings "
+                    + "can't be changed here. Upgrade the engine with `uv tool upgrade huske` "
+                    + "or `brew upgrade huske`, or edit `~/.config/huske/config.toml` by hand.",
+                actionTitle: "Open config.toml"
+            ) {
+                let path = NSString(string: "~/.config/huske/config.toml").expandingTildeInPath
+                NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            }
+        } header: {
+            Text("These settings need a newer engine")
+        }
+    }
+
+    @ViewBuilder
+    private var notices: some View {
         let config = model.config
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Transcription")
-                if hasModelsCLI {
-                    modelRow
-                } else {
-                    legacyModelPickers
+        if model.session.isBusy || config.writeError != nil || config.loadError != nil {
+            Section {
+                if model.session.isBusy {
+                    SettingsNoticeRow(
+                        kind: .info,
+                        text: "A recording is running. Changes apply when the next one starts.")
                 }
-                CuratedPicker(
-                    label: "Language",
-                    explicit: config.isExplicit("language"),
-                    options: [
-                        ("", "Auto-detect (recommended)"),
-                        ("en", "English"),
-                        ("pt", "Português"),
-                        ("es", "Español"),
-                        ("de", "Deutsch"),
-                        ("fr", "Français"),
-                        ("it", "Italiano"),
-                        ("ja", "日本語"),
-                        ("zh", "中文"),
-                    ],
-                    value: config.string("language"),
-                    customPrompt: "ISO 639-1 code, e.g. nl",
-                    note: languageNote
-                ) { newValue in
-                    if newValue.isEmpty {
-                        config.unset("language")
-                    } else {
-                        config.set("language", to: .string(newValue))
+                if let error = config.writeError {
+                    SettingsNoticeRow(kind: .error, text: error, actionTitle: "Dismiss") {
+                        config.clearWriteError()
                     }
                 }
-                if hasModelsCLI, model.models.current?.family == "cohere" {
-                    LabeledRow("Style", explicit: config.isExplicit("cohere_transcript_mode")) {
-                        OptionPicker(
-                            selection: config.stringBinding("cohere_transcript_mode", default: "clean"),
-                            options: [
-                                ("clean", "Clean — removes fillers and repetitions"),
-                                ("verbatim", "Verbatim — keeps speech as spoken"),
-                            ])
+                if let error = config.loadError {
+                    SettingsNoticeRow(kind: .error, text: error, actionTitle: "Try again") {
+                        Task { await config.reload(binary: model.binaryURL) }
                     }
                 }
-                SettingToggle(
-                    isOn: config.boolBinding("whisper_idle_unload", default: true),
-                    title: "Unload model when idle",
-                    subtitle: "Recycles the ASR process after 2 min idle so macOS can reclaim Metal RAM.")
             }
         }
-        // Ask again whenever the saved choice (or the language it is judged
-        // against) changes — after a write, a Reload, or a choice in the sheet.
-        .task(id: modelsTrigger) {
-            guard hasModelsCLI else { return }
-            await model.models.refresh(binary: model.binaryURL)
+    }
+
+    // MARK: - Recording
+
+    @ViewBuilder
+    private var recordingSections: some View {
+        sourcesSection
+        // Engines that know speaker names (ADR 0015).
+        if model.config.snapshot?.effective["call_names"] != nil {
+            CallNamesSection()
         }
-        .sheet(
-            isPresented: Binding(
-                get: { model.models.pickerVisible },
-                set: { model.models.pickerVisible = $0 })
+        silenceSection
+        storageSection
+        extrasSection
+        recordingAdvancedSection
+    }
+
+    private var systemAudioOn: Bool {
+        model.config.string("system_audio_backend", default: "auto") != "off"
+    }
+
+    private var sourcesSection: some View {
+        let config = model.config
+        let echoOn = config.bool("echo_cancel", default: true)
+        return Section {
+            microphonePicker
+            Toggle(
+                isOn: Binding(
+                    get: { systemAudioOn },
+                    set: { on in
+                        if on {
+                            config.unset("system_audio_backend")
+                        } else {
+                            config.set("system_audio_backend", to: .string("off"))
+                        }
+                    })
+            ) {
+                SettingTitle(
+                    "Record what your Mac plays", explicit: config.isExplicit("system_audio_backend"))
+                SettingDetail(
+                    echoOn && systemAudioOn
+                        ? "Calls and videos, with echo removed from the microphone."
+                        : "Calls and videos.")
+            }
+            if systemAudioOn {
+                ConfigToggle(
+                    key: "echo_cancel", fallback: true,
+                    title: "Remove echo",
+                    detail: "Takes what your speakers play out of the microphone, so remote "
+                        + "voices aren't written twice. Headphones don't need it.")
+            }
+        } header: {
+            Text("Sources")
+        }
+    }
+
+    private var microphonePicker: some View {
+        let config = model.config
+        let configured = config.string("input_device")
+        let names = model.devicesReport?.devices.map(\.name) ?? []
+        return Picker(
+            selection: Binding(
+                get: { configured },
+                set: { newValue in
+                    if newValue.isEmpty {
+                        config.unset("input_device")
+                    } else {
+                        config.set("input_device", to: .string(newValue))
+                    }
+                }
+            )
         ) {
-            ModelPickerSheet()
-                .environment(model)
-                .frame(height: 720)
+            Text("System default").tag("")
+            if !names.isEmpty || !configured.isEmpty {
+                Divider()
+            }
+            ForEach(names, id: \.self) { name in
+                Text(name).tag(name)
+            }
+            // Saved but not plugged in (or not listed yet): show it by name
+            // rather than an empty pop-up.
+            if !configured.isEmpty, !names.contains(configured) {
+                Text(configured).tag(configured)
+            }
+        } label: {
+            SettingTitle("Microphone", explicit: config.isExplicit("input_device"))
+            if let warning = model.devicesReport?.warning, !warning.isEmpty {
+                SettingDetail(CleanupWords.sentence(warning), color: Theme.warn)
+            }
+        }
+        .pickerStyle(.menu)
+    }
+
+    private var silenceSection: some View {
+        let config = model.config
+        return Section {
+            ConfigToggle(
+                key: "speech_gated", fallback: true,
+                title: "Skip long silences",
+                detail: "Quiet stretches aren't recorded, and a long pause ends the piece.")
+            if config.bool("speech_gated", default: true) {
+                ConfigDurationPicker(
+                    key: "silence_split_seconds", fallback: 60,
+                    title: "Pause that ends a piece",
+                    unit: .seconds,
+                    presets: [5, 10, 30, 60, 120, 300, 600])
+            }
+            ConfigDurationPicker(
+                key: "chunk_minutes", fallback: 15,
+                title: "Longest piece",
+                detail: "Long talks are transcribed in pieces of this length.",
+                unit: .minutes,
+                presets: [5, 10, 15, 20, 30, 45, 60])
+        } header: {
+            Text("Silence and length")
+        }
+    }
+
+    private var storageSection: some View {
+        let config = model.config
+        return Section {
+            PathRow(
+                title: "Transcripts",
+                explicit: config.isExplicit("output_root"),
+                path: config.string("output_root")
+            ) { config.set("output_root", to: .string($0)) }
+            PathRow(
+                title: "Audio waiting to be transcribed",
+                explicit: config.isExplicit("audio_root"),
+                path: config.string("audio_root")
+            ) { config.set("audio_root", to: .string($0)) }
+            ConfigToggle(
+                key: "keep_audio",
+                title: "Keep the audio",
+                detail: "A compressed copy of each piece stays next to its transcript.")
+            if config.bool("keep_audio") {
+                ConfigPicker(
+                    key: "keep_audio_format", fallback: "opus",
+                    title: "Audio format",
+                    options: [
+                        ("opus", "Opus, smallest"),
+                        ("flac", "FLAC, lossless"),
+                        ("wav", "WAV, uncompressed"),
+                    ])
+            }
+        } header: {
+            Text("Storage")
+        }
+    }
+
+    private var extrasSection: some View {
+        let config = model.config
+        return Section {
+            ConfigToggle(
+                key: "screenshots_enabled",
+                title: "Take screenshots",
+                detail: "Every display, on an interval, kept with the transcript.")
+            if config.bool("screenshots_enabled") {
+                ConfigDurationPicker(
+                    key: "screenshots_interval_seconds", fallback: 60,
+                    title: "Every",
+                    unit: .seconds,
+                    presets: [10, 15, 30, 60, 120, 300, 600])
+            }
+            ConfigToggle(
+                key: "menu_bar_enabled", fallback: true,
+                title: "Menu bar icon for terminal recordings",
+                detail: "Shown while `huske run` records in a terminal. This app has its own.")
+        } header: {
+            Text("Extras")
+        }
+    }
+
+    private var recordingAdvancedSection: some View {
+        Section {
+            if systemAudioOn {
+                ConfigPicker(
+                    key: "system_audio_backend", fallback: "auto",
+                    title: "Capture your Mac's audio with",
+                    detail: "Automatic uses the Core Audio tap when it's available.",
+                    options: [
+                        ("auto", "Automatic"),
+                        ("tap", "Core Audio tap"),
+                        ("sck", "ScreenCaptureKit"),
+                    ])
+            }
+            ConfigToggle(
+                key: "capture_sync", fallback: true,
+                title: "Record both on one clock",
+                detail: "Keeps the microphone and your Mac's audio in step for echo removal. "
+                    + "Falls back to separate streams if a microphone can't join.")
+            ConfigPicker(
+                key: "echo_dedup", fallback: "drop",
+                title: "Lines heard twice",
+                detail: "When the microphone also caught what your Mac played.",
+                options: [
+                    ("drop", "Remove the copy"),
+                    ("annotate", "Keep, marked as echo"),
+                    ("off", "Keep both"),
+                ])
+            SettingsFileRow()
+        } header: {
+            Text("Advanced")
+        }
+    }
+
+    // MARK: - Transcription
+
+    @ViewBuilder
+    private var transcriptionSections: some View {
+        modelSection
+        if hasCleanupCLI {
+            TranscriptCleanupSections()
+            DictionarySections()
+        } else {
+            legacyCleanupSection
+        }
+        transcriptionAdvancedSection
+    }
+
+    private var modelSection: some View {
+        let config = model.config
+        return Section {
+            if hasModelsCLI {
+                modelRow
+            } else {
+                legacyModelPickers
+            }
+            CuratedPicker(
+                title: "Language",
+                explicit: config.isExplicit("language"),
+                options: [
+                    ("", "Detect automatically"),
+                    ("en", "English"),
+                    ("pt", "Portuguese"),
+                    ("es", "Spanish"),
+                    ("de", "German"),
+                    ("fr", "French"),
+                    ("it", "Italian"),
+                    ("ja", "Japanese"),
+                    ("zh", "Chinese"),
+                ],
+                value: config.string("language"),
+                customTitle: "Language code",
+                customPrompt: "ISO 639-1, like nl",
+                detail: languageNote
+            ) { newValue in
+                if newValue.isEmpty {
+                    config.unset("language")
+                } else {
+                    config.set("language", to: .string(newValue))
+                }
+            }
+            if hasModelsCLI, model.models.current?.family == "cohere" {
+                ConfigPicker(
+                    key: "cohere_transcript_mode", fallback: "clean",
+                    title: "Style",
+                    detail: config.string("cohere_transcript_mode", default: "clean") == "verbatim"
+                        ? "Keeps speech as it was spoken."
+                        : "Leaves out fillers and repetitions.",
+                    options: [
+                        ("clean", "Clean"),
+                        ("verbatim", "Verbatim"),
+                    ])
+            }
+        } header: {
+            Text("Speech to text")
         }
     }
 
@@ -260,7 +400,7 @@ struct ConfigView: View {
             .joined(separator: "|")
     }
 
-    /// What the Language picker's setting does, from the model in use; the
+    /// What the Language setting does, from the model in use; the
     /// engine-name wording when the catalog isn't known.
     private var languageNote: String? {
         let config = model.config
@@ -279,70 +419,50 @@ struct ConfigView: View {
             languages: model.cleanup.languages)
     }
 
-    /// The model in use, in words, and the way to change it.
+    /// The model in use: its facts under the title, its name and the way to
+    /// change it on the right.
     private var modelRow: some View {
         let config = model.config
         let store = model.models
         let explicit = ["asr_model", "asr_engine", "parakeet_model", "model"]
             .contains { config.isExplicit($0) }
-        return LabeledRow("Model", explicit: explicit) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let current = store.current {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(current.name)
-                            .font(.ui(13, .medium))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 8)
-                        Button("Change…") { store.pickerVisible = true }
-                            .buttonStyle(SecondaryButtonStyle(size: .small))
-                    }
-                    if !current.summary.isEmpty {
-                        Text(current.summary)
-                            .font(.ui(12))
-                            .foregroundStyle(Theme.ink2)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: Self.proseWidth, alignment: .leading)
-                    } else if !current.inCatalog {
-                        Text(current.repo)
-                            .font(.code(11))
-                            .foregroundStyle(Theme.ink2)
-                            .textSelection(.enabled)
-                    }
-                    if let download = store.downloads[current.id] {
-                        HStack(spacing: 6) {
-                            StateRing(kind: .progress(download.fraction), size: 10)
-                            Text(
-                                download.fraction.map { "Downloading · \(Int(($0 * 100).rounded(.down)))%" }
-                                    ?? "Downloading")
-                                .font(.ui(11.5))
-                                .foregroundStyle(Theme.ink)
-                                .monospacedDigit()
-                        }
-                    } else {
-                        Text(ModelWords.cardFacts(current, names: model.cleanup.languages))
-                            .font(.ui(11.5))
-                            .foregroundStyle(Theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: Self.proseWidth, alignment: .leading)
-                            .padding(.top, 2)
-                    }
-                } else if let error = store.loadError {
-                    FieldNote("Couldn't list the models: \(CleanupWords.sentence(error))", color: Theme.err)
-                    Button("Try again") {
-                        Task { await store.refresh(binary: model.binaryURL) }
-                    }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink2, hoverTint: Theme.ink))
-                } else {
-                    HStack(spacing: 8) {
-                        StateRing(kind: .progress(nil), size: 10)
-                        Text("Looking up the model…")
-                            .font(.ui(12))
-                            .foregroundStyle(Theme.ink2)
-                    }
+        return LabeledContent {
+            if let current = store.current {
+                HStack(spacing: 10) {
+                    Text(current.name)
+                        .lineLimit(1)
+                        .help(current.summary.isEmpty ? current.repo : current.summary)
+                    Button("Change…") { store.pickerVisible = true }
                 }
+            } else if store.loadError != nil {
+                Button("Try again") {
+                    Task { await store.refresh(binary: model.binaryURL) }
+                }
+            } else {
+                ProgressView().controlSize(.small)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            SettingTitle("Model", explicit: explicit)
+            if let current = store.current {
+                if let download = store.downloads[current.id] {
+                    Text(
+                        download.fraction.map { "Downloading, \(Int(($0 * 100).rounded(.down)))%" }
+                            ?? "Downloading…"
+                    )
+                    .monospacedDigit()
+                } else if !current.inCatalog, current.summary.isEmpty {
+                    Text(current.repo)
+                        .font(.code(11))
+                        .textSelection(.enabled)
+                } else {
+                    Text(ModelWords.cardFacts(current, names: model.cleanup.languages))
+                }
+            } else if let error = store.loadError {
+                SettingDetail(
+                    "Couldn't list the models. \(CleanupWords.sentence(error))", color: Theme.err)
+            } else {
+                Text("Looking up the model…")
+            }
         }
     }
 
@@ -350,758 +470,114 @@ struct ConfigView: View {
     @ViewBuilder
     private var legacyModelPickers: some View {
         let config = model.config
-        LabeledRow("Engine", explicit: config.isExplicit("asr_engine")) {
-            OptionPicker(
-                selection: config.stringBinding("asr_engine", default: "parakeet"),
-                options: [
-                    ("parakeet", "Parakeet — silence-robust, multilingual"),
-                    ("whisper", "Whisper (legacy)"),
-                ])
-        }
+        ConfigPicker(
+            key: "asr_engine", fallback: "parakeet",
+            title: "Engine",
+            options: [
+                ("parakeet", "Parakeet, robust to silence"),
+                ("whisper", "Whisper (legacy)"),
+            ])
         if config.string("asr_engine", default: "parakeet") == "whisper" {
-            LabeledRow("Whisper model", explicit: config.isExplicit("model")) {
-                OptionPicker(
-                    selection: config.stringBinding("model", default: "base"),
-                    options: [
-                        ("tiny", "tiny — fastest"),
-                        ("base", "base — default"),
-                        ("small", "small"),
-                        ("medium", "medium"),
-                        ("large-v3-turbo", "large-v3-turbo — recommended"),
-                        ("large-v3", "large-v3 — heaviest"),
-                    ])
-            }
+            ConfigPicker(
+                key: "model", fallback: "base",
+                title: "Whisper model",
+                options: [
+                    ("tiny", "Tiny, fastest"),
+                    ("base", "Base"),
+                    ("small", "Small"),
+                    ("medium", "Medium"),
+                    ("large-v3-turbo", "Large v3 Turbo (recommended)"),
+                    ("large-v3", "Large v3, heaviest"),
+                ])
         } else {
             CuratedPicker(
-                label: "Parakeet model",
+                title: "Parakeet model",
                 explicit: config.isExplicit("parakeet_model"),
                 options: [
-                    ("mlx-community/parakeet-tdt-0.6b-v3",
-                     "Parakeet TDT 0.6B v3 — multilingual (default)"),
-                    ("mlx-community/parakeet-tdt-0.6b-v2",
-                     "Parakeet TDT 0.6B v2 — English only"),
+                    ("mlx-community/parakeet-tdt-0.6b-v3", "Parakeet TDT 0.6B v3, multilingual"),
+                    ("mlx-community/parakeet-tdt-0.6b-v2", "Parakeet TDT 0.6B v2, English only"),
                 ],
                 value: config.string(
                     "parakeet_model", default: "mlx-community/parakeet-tdt-0.6b-v3"),
+                customTitle: "Repo or path",
                 customPrompt: "Hugging Face repo or local path"
             ) { config.set("parakeet_model", to: .string($0)) }
         }
     }
 
-    private var chunkingCard: some View {
-        let config = model.config
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Chunking")
-                SettingToggle(
-                    isOn: config.boolBinding("speech_gated", default: true),
-                    title: "Split on pauses in speech",
-                    subtitle: "Chunks close on real silence instead of a fixed clock; quiet gaps aren't recorded.")
-                if config.bool("speech_gated", default: true) {
-                    CommittingSlider(
-                        label: "Split after silence",
-                        value: config.double("silence_split_seconds", default: 60),
-                        range: 2...600,
-                        format: { "\(Int($0))s" }
-                    ) { config.set("silence_split_seconds", to: .number($0)) }
-                }
-                CommittingSlider(
-                    label: "Max chunk length",
-                    value: config.double("chunk_minutes", default: 15),
-                    range: 1...60,
-                    format: { "\(Int($0)) min" }
-                ) { config.set("chunk_minutes", to: .number($0)) }
-            }
-        }
-    }
-
-    private var audioCard: some View {
-        let config = model.config
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Audio")
-                LabeledRow("Microphone", explicit: config.isExplicit("input_device")) {
-                    Picker(
-                        "",
-                        selection: Binding(
-                            get: { config.string("input_device") },
-                            set: { newValue in
-                                if newValue.isEmpty {
-                                    config.unset("input_device")
-                                } else {
-                                    config.set("input_device", to: .string(newValue))
-                                }
-                            }
-                        )
-                    ) {
-                        Text("System default").tag("")
-                        let names = model.devicesReport?.devices.map(\.name) ?? []
-                        let configured = config.string("input_device")
-                        if !names.isEmpty || !configured.isEmpty {
-                            Divider()
-                        }
-                        ForEach(names, id: \.self) { name in
-                            Text(name).tag(name)
-                        }
-                        // Saved but not plugged in (or not listed yet): show it by
-                        // name rather than an empty pop-up.
-                        if !configured.isEmpty, !names.contains(configured) {
-                            Text(configured).tag(configured)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                LabeledRow("System audio", explicit: config.isExplicit("system_audio_backend")) {
-                    Picker("", selection: config.stringBinding("system_audio_backend", default: "auto")) {
-                        Text("Auto (Core Audio tap when available)").tag("auto")
-                        Text("Core Audio tap").tag("tap")
-                        Text("ScreenCaptureKit").tag("sck")
-                        Text("Off — microphone only").tag("off")
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                SettingToggle(
-                    isOn: config.boolBinding("echo_cancel", default: true),
-                    title: "Echo cancellation",
-                    subtitle: "Removes what your speakers play from the mic (WebRTC AEC3), so remote voices aren't transcribed twice. No effect with headphones.")
-                SettingToggle(
-                    isOn: config.boolBinding("capture_sync", default: true),
-                    title: "Record mic and system on one clock",
-                    subtitle: "Keeps the two channels sample-aligned for echo cancellation. Falls back to separate streams if your mic can't join.")
-                LabeledRow("Echo de-duplication", explicit: config.isExplicit("echo_dedup")) {
-                    Picker("", selection: config.stringBinding("echo_dedup", default: "drop")) {
-                        Text("Drop duplicated lines").tag("drop")
-                        Text("Keep, tagged as echo").tag("annotate")
-                        Text("Off").tag("off")
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-            }
-        }
-    }
-
-    private var storageCard: some View {
-        let config = model.config
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Storage")
-                PathRow(
-                    label: "Transcripts",
-                    path: config.string("output_root")
-                ) { config.set("output_root", to: .string($0)) }
-                PathRow(
-                    label: "Working audio",
-                    path: config.string("audio_root")
-                ) { config.set("audio_root", to: .string($0)) }
-                SettingToggle(
-                    isOn: config.boolBinding("keep_audio"),
-                    title: "Keep audio after transcription",
-                    subtitle: "Retains a compressed copy of each chunk next to the transcript.")
-                if config.bool("keep_audio") {
-                    LabeledRow("Kept audio format", explicit: config.isExplicit("keep_audio_format")) {
-                        Picker("", selection: config.stringBinding("keep_audio_format", default: "opus")) {
-                            Text("Opus — smallest").tag("opus")
-                            Text("FLAC — lossless").tag("flac")
-                            Text("WAV — uncompressed").tag("wav")
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                }
-            }
-        }
-    }
-
     /// Engines before `huske llm` only know the built-in model and Ollama;
     /// keep their controls, and say what an update brings.
-    private var legacyCleanupCard: some View {
+    private var legacyCleanupSection: some View {
         let config = model.config
         let backend = config.string("distill_backend", default: "mlx")
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Transcript cleanup")
-                SettingToggle(
-                    isOn: config.boolBinding("distill_enabled"),
-                    title: "Clean up transcripts with a language model",
-                    subtitle: "Fixes misheard words in each finished transcript. The original stays next to it.")
-                LabeledRow("Runs on", explicit: config.isExplicit("distill_backend")) {
-                    OptionPicker(
-                        selection: config.stringBinding("distill_backend", default: "mlx"),
-                        options: [
-                            ("mlx", "Built-in model (Qwen, downloads once)"),
-                            ("ollama", "Ollama"),
-                        ])
-                }
-                if backend == "ollama" {
-                    CuratedPicker(
-                        label: "Model",
-                        explicit: config.isExplicit("distill_model"),
-                        options: [
-                            ("qwen3.5:0.8b", "Qwen3.5 0.8B — default, lightest"),
-                            ("qwen3.5:2b", "Qwen3.5 2B — a bit stronger"),
-                            ("qwen3.5:4b", "Qwen3.5 4B — heavier"),
-                        ],
-                        value: config.string("distill_model"),
-                        customPrompt: "any pulled ollama tag"
-                    ) { config.set("distill_model", to: .string($0)) }
-                    LabeledRow("Endpoint", explicit: config.isExplicit("distill_endpoint")) {
-                        CommittingTextField(
-                            value: config.string(
-                                "distill_endpoint", default: "http://127.0.0.1:11434"),
-                            prompt: "http://127.0.0.1:11434"
-                        ) { config.set("distill_endpoint", to: .string($0)) }
-                        .frame(maxWidth: 260)
-                    }
-                } else {
-                    CuratedPicker(
-                        label: "Model",
-                        explicit: config.isExplicit("distill_model"),
-                        options: [
-                            ("mlx-community/Qwen3.5-0.8B-4bit",
-                             "Qwen3.5 0.8B — default, lightest"),
-                            ("mlx-community/Qwen3.5-2B-4bit",
-                             "Qwen3.5 2B — a bit stronger"),
-                            ("mlx-community/Qwen3.5-4B-4bit",
-                             "Qwen3.5 4B — heavier"),
-                        ],
-                        value: config.string(
-                            "distill_model", default: "mlx-community/Qwen3.5-0.8B-4bit"),
-                        customPrompt: "Hugging Face repo"
-                    ) { config.set("distill_model", to: .string($0)) }
-                    LabeledRow("", explicit: false) {
-                        FieldNote(
-                            "Downloads automatically on first use and runs entirely on this Mac — nothing to install.")
-                    }
-                }
-                FieldNote(
-                    "Update the engine to clean up with Apple Intelligence, a local server, "
-                        + "or a cloud provider with your own key.")
-            }
-        }
-    }
-
-    private var extrasCard: some View {
-        let config = model.config
-        return Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Extras")
-                SettingToggle(
-                    isOn: config.boolBinding("screenshots_enabled"),
-                    title: "Periodic screenshots",
-                    subtitle: "Capture every display on an interval alongside the transcript.")
-                if config.bool("screenshots_enabled") {
-                    CommittingSlider(
-                        label: "Screenshot interval",
-                        value: config.double("screenshots_interval_seconds", default: 60),
-                        range: 5...600,
-                        format: { "\(Int($0))s" }
-                    ) { config.set("screenshots_interval_seconds", to: .number($0)) }
-                }
-                SettingToggle(
-                    isOn: config.boolBinding("menu_bar_enabled", default: true),
-                    title: "Menu bar icon for terminal sessions",
-                    subtitle: "Shown when recording with `huske run` in a terminal — this app has its own.")
-            }
-        }
-    }
-}
-
-// MARK: - form building blocks
-
-/// A picker over curated, human-titled values with a "Custom…" escape hatch
-/// that reveals a free-text field — no more guessing model ids into a blank
-/// string field.
-struct CuratedPicker: View {
-    let label: String
-    let explicit: Bool
-    let options: [(String, String)] // (value, title)
-    let value: String
-    var customPrompt: String = ""
-    /// One plain line under the picker (what the setting does, or why a list
-    /// is empty).
-    var note: String?
-    /// A small control beside the picker (e.g. Refresh).
-    var accessory: AnyView?
-    let onChange: (String) -> Void
-
-    @State private var customMode = false
-    @Environment(\.screenRendering) private var rendering
-
-    private static let customTag = "__custom__"
-
-    private var isKnown: Bool { options.contains { $0.0 == value } }
-    private var showCustomField: Bool { customMode || !isKnown }
-
-    var body: some View {
-        LabeledRow(label, explicit: explicit) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    picker
-                        .fixedSize()
-                    if let accessory { accessory }
-                }
-                if showCustomField {
-                    CommittingTextField(value: isKnown ? "" : value, prompt: customPrompt) {
-                        customMode = false
-                        onChange($0)
-                    }
-                    .frame(maxWidth: 400)
-                }
-                if let note {
-                    FieldNote(note)
-                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var picker: some View {
-        if rendering {
-            MenuStandIn(
-                title: showCustomField ? "Custom…" : (options.first { $0.0 == value }?.1 ?? value))
-        } else {
-            Picker(
-                "",
-                selection: Binding(
-                    get: { showCustomField ? Self.customTag : value },
-                    set: { selected in
-                        if selected == Self.customTag {
-                            customMode = true
-                        } else {
-                            customMode = false
-                            onChange(selected)
-                        }
-                    }
-                )
-            ) {
-                ForEach(options, id: \.0) { option in
-                    Text(option.1).tag(option.0)
-                }
-                Divider()
-                Text("Custom…").tag(Self.customTag)
-            }
-            .labelsHidden()
-        }
-    }
-}
-
-/// A plain menu of (value, title) options; draws a static stand-in under the
-/// offscreen renderer, which cannot draw AppKit pop-up buttons.
-struct OptionPicker: View {
-    let selection: Binding<String>
-    let options: [(String, String)]
-
-    @Environment(\.screenRendering) private var rendering
-
-    var body: some View {
-        if rendering {
-            MenuStandIn(
-                title: options.first { $0.0 == selection.wrappedValue }?.1 ?? selection.wrappedValue
-            )
-            .fixedSize()
-        } else {
-            Picker("", selection: selection) {
-                ForEach(options, id: \.0) { option in
-                    Text(option.1).tag(option.0)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
-        }
-    }
-}
-
-/// A switch with a title and one line of explanation — every on/off setting
-/// in the pane.
-struct SettingToggle: View {
-    let isOn: Binding<Bool>
-    let title: String
-    let subtitle: String
-
-    var body: some View {
-        Toggle(isOn: isOn) {
-            SettingLabel(title: title, subtitle: subtitle)
-        }
-        .toggleStyle(.trailingSwitch)
-    }
-}
-
-/// A setting's name and its one plain line of explanation.
-struct SettingLabel: View {
-    let title: String
-    var subtitle: String?
-    var subtitleColor: Color = Theme.ink2
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-            if let subtitle, !subtitle.isEmpty {
-                // Subtitles are authored literals and may carry Markdown code spans.
-                Text(.init(subtitle))
-                    .font(.ui(11.5))
-                    .foregroundStyle(subtitleColor)
-                    .lineSpacing(1.5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
-/// One plain explanatory line under a control.
-struct FieldNote: View {
-    let text: String
-    var color: Color = Theme.ink2
-
-    init(_ text: String, color: Color = Theme.ink2) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(.init(text))
-            .font(.ui(11.5))
-            .foregroundStyle(color)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-// MARK: offscreen stand-ins
-// ImageRenderer draws AppKit-backed controls (pop-up buttons, switches, text
-// fields) as placeholders. Under `screenRendering` these draw the same shape
-// statically, so a rendered pane can be reviewed as a whole.
-
-struct MenuStandIn: View {
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(Theme.ink2)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Theme.raised)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1)
-        )
-    }
-}
-
-struct SwitchStandIn: View {
-    let isOn: Bool
-
-    var body: some View {
-        Capsule()
-            .fill(isOn ? Theme.accent : Theme.field)
-            .overlay(Capsule().strokeBorder(Theme.hairline.opacity(isOn ? 0 : 0.8), lineWidth: 1))
-            .frame(width: 28, height: 16)
-            .overlay(alignment: isOn ? .trailing : .leading) {
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.18), radius: 0.8, y: 0.5)
-                    .frame(width: 13, height: 13)
-                    .padding(1.5)
-            }
-    }
-}
-
-struct LabeledRow<Content: View>: View {
-    let label: String
-    let explicit: Bool
-    @ViewBuilder var content: Content
-
-    init(_ label: String, explicit: Bool, @ViewBuilder content: () -> Content) {
-        self.label = label
-        self.explicit = explicit
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            HStack(spacing: 5) {
-                Text(label)
-                    .font(.ui(12.5))
-                    .foregroundStyle(Theme.ink)
-                if explicit {
-                    Circle()
-                        .fill(Theme.accent)
-                        .frame(width: 4, height: 4)
-                        .help("Set explicitly in the config file")
-                }
-            }
-            .frame(width: ConfigView.labelWidth, alignment: .leading)
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// Text field that writes only on commit (Return or focus loss) — never per
-/// keystroke, since each write shells out to the engine.
-struct CommittingTextField: View {
-    let value: String
-    var prompt: String = ""
-    /// Mono for ids, paths and URLs; sans for words people read.
-    var font: Font = .code(11.5)
-    let onCommit: (String) -> Void
-
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-    @Environment(\.screenRendering) private var rendering
-
-    var body: some View {
-        field
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.field)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .strokeBorder(
-                        focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
-            )
-            .animation(Theme.easeFast, value: focused)
-            .focused($focused)
-            .onAppear { draft = value }
-            .onChange(of: value) { _, newValue in
-                if !focused { draft = newValue }
-            }
-            .onSubmit { commit() }
-            .onChange(of: focused) { _, isFocused in
-                if !isFocused { commit() }
-            }
-    }
-
-    @ViewBuilder
-    private var field: some View {
-        if rendering {
-            Text(value.isEmpty ? prompt : value)
-                .font(font)
-                .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            TextField(
-                "", text: $draft,
-                prompt: Text(prompt).font(font).foregroundStyle(Theme.ink3)
-            )
-            .textFieldStyle(.plain)
-            .font(font)
-            .foregroundStyle(Theme.ink)
-        }
-    }
-
-    private func commit() {
-        let trimmed = draft.trimmingCharacters(in: .whitespaces)
-        guard trimmed != value else { return }
-        onCommit(trimmed)
-    }
-}
-
-/// Multi-line text that writes only on focus loss or ⌘↩ — the Dictionary's
-/// word list and the cleanup instructions.
-struct CommittingTextEditor: View {
-    let value: String
-    var placeholder: String = ""
-    var font: Font = .ui(12.5)
-    var minHeight: CGFloat = 60
-    /// Grows a line at a time up to here, then scrolls.
-    var maxHeight: CGFloat = 200
-    let onCommit: (String) -> Void
-
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-    @Environment(\.screenRendering) private var rendering
-
-    /// One line of 12.5 pt Plex with the editor's 3 pt line spacing.
-    private static let lineHeight: CGFloat = 19.5
-    private static let verticalInset: CGFloat = 12
-
-    /// Tall enough for what's typed (or the placeholder), within the bounds.
-    private var height: CGFloat {
-        let text = rendering ? value : draft
-        let lines = max(text.components(separatedBy: "\n").count,
-                        text.isEmpty ? placeholder.components(separatedBy: "\n").count : 1)
-        let natural = CGFloat(lines) * Self.lineHeight + Self.verticalInset + 4
-        return min(max(natural, minHeight), maxHeight)
-    }
-
-    private var overflows: Bool {
-        CGFloat(draft.components(separatedBy: "\n").count) * Self.lineHeight + Self.verticalInset + 4
-            > maxHeight
-    }
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            if rendering {
-                Text(value.isEmpty ? placeholder : value)
-                    .font(font)
-                    .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
+        return Section {
+            ConfigToggle(
+                key: "distill_enabled",
+                title: "Clean up transcripts",
+                detail: "With a language model, after each transcript is saved. "
+                    + "The original is always kept.")
+            ConfigPicker(
+                key: "distill_backend", fallback: "mlx",
+                title: "Runs on",
+                detail: backend == "mlx"
+                    ? "Downloads on first use and runs on this Mac. Nothing to install." : nil,
+                options: [
+                    ("mlx", "Built-in model (Qwen)"),
+                    ("ollama", "Ollama"),
+                ])
+            if backend == "ollama" {
+                CuratedPicker(
+                    title: "Model",
+                    explicit: config.isExplicit("distill_model"),
+                    options: [
+                        ("qwen3.5:0.8b", "Qwen3.5 0.8B, lightest"),
+                        ("qwen3.5:2b", "Qwen3.5 2B, a bit stronger"),
+                        ("qwen3.5:4b", "Qwen3.5 4B, heavier"),
+                    ],
+                    value: config.string("distill_model"),
+                    customTitle: "Model tag",
+                    customPrompt: "Any pulled Ollama tag"
+                ) { config.set("distill_model", to: .string($0)) }
+                CommittingTextField(
+                    title: "Endpoint",
+                    explicit: config.isExplicit("distill_endpoint"),
+                    value: config.string("distill_endpoint", default: "http://127.0.0.1:11434"),
+                    prompt: "http://127.0.0.1:11434",
+                    monospaced: true
+                ) { config.set("distill_endpoint", to: .string($0)) }
             } else {
-                TextEditor(text: $draft)
-                    .font(font)
-                    .foregroundStyle(Theme.ink)
-                    .lineSpacing(3)
-                    .scrollContentBackground(.hidden)
-                    // A scroller in a box that fits its text is noise; with
-                    // "show scroll bars: always" it drew an empty track.
-                    .scrollIndicators(overflows ? .automatic : .never)
-                    .focused($focused)
-                    .padding(.horizontal, 3)
-                    .padding(.vertical, 6)
-                if draft.isEmpty {
-                    Text(placeholder)
-                        .font(font)
-                        .foregroundStyle(Theme.ink3)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .allowsHitTesting(false)
-                }
+                CuratedPicker(
+                    title: "Model",
+                    explicit: config.isExplicit("distill_model"),
+                    options: [
+                        ("mlx-community/Qwen3.5-0.8B-4bit", "Qwen3.5 0.8B, lightest"),
+                        ("mlx-community/Qwen3.5-2B-4bit", "Qwen3.5 2B, a bit stronger"),
+                        ("mlx-community/Qwen3.5-4B-4bit", "Qwen3.5 4B, heavier"),
+                    ],
+                    value: config.string(
+                        "distill_model", default: "mlx-community/Qwen3.5-0.8B-4bit"),
+                    customTitle: "Hugging Face repo",
+                    customPrompt: "mlx-community/…"
+                ) { config.set("distill_model", to: .string($0)) }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height, alignment: .topLeading)
-        .animation(Theme.easeFast, value: height)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.field)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
-        )
-        .animation(Theme.easeFast, value: focused)
-        // ⌘↩ commits without leaving the field. Mounted only while focused,
-        // so two editors on one pane never fight over the shortcut.
-        .background {
-            if focused {
-                Button("") { commit() }
-                    .keyboardShortcut(.return, modifiers: [.command])
-                    .opacity(0)
-                    .frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
-            }
-        }
-        .onAppear { draft = value }
-        .onChange(of: value) { _, newValue in
-            if !focused { draft = newValue }
-        }
-        .onChange(of: focused) { _, isFocused in
-            if !isFocused { commit() }
+        } header: {
+            Text("Cleanup")
+        } footer: {
+            FormNote(
+                "Update the engine to clean up with Apple Intelligence, a local server, "
+                    + "or a cloud provider with your own key.")
         }
     }
 
-    private func commit() {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != value.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        onCommit(trimmed)
-    }
-}
-
-/// Slider that writes only when the drag ends.
-struct CommittingSlider: View {
-    let label: String
-    let value: Double
-    let range: ClosedRange<Double>
-    let format: (Double) -> String
-    let onCommit: (Double) -> Void
-
-    @State private var draft: Double = 0
-    @State private var editing = false
-
-    var body: some View {
-        HStack {
-            Text(label)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .frame(width: ConfigView.labelWidth, alignment: .leading)
-            Slider(
-                value: $draft,
-                in: range,
-                onEditingChanged: { isEditing in
-                    editing = isEditing
-                    if !isEditing, draft != value {
-                        onCommit(draft)
-                    }
-                }
-            )
-            .controlSize(.small)
-            Text(format(draft))
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink2)
-                .monospacedDigit()
-                .frame(width: 52, alignment: .trailing)
-        }
-        .onAppear { draft = value }
-        .onChange(of: value) { _, newValue in
-            if !editing { draft = newValue }
-        }
-    }
-}
-
-struct PathRow: View {
-    let label: String
-    let path: String
-    let onPick: (String) -> Void
-
-    var body: some View {
-        HStack {
-            Text(label)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .frame(width: ConfigView.labelWidth, alignment: .leading)
-            Text(path.isEmpty ? "—" : path)
-                .font(.code(11))
-                .foregroundStyle(Theme.ink2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer()
-            Button("Choose…") {
-                let panel = NSOpenPanel()
-                panel.canChooseFiles = false
-                panel.canChooseDirectories = true
-                panel.canCreateDirectories = true
-                if !path.isEmpty {
-                    panel.directoryURL = URL(fileURLWithPath: path)
-                }
-                if panel.runModal() == .OK, let url = panel.url {
-                    onPick(url.path)
-                }
-            }
-            .buttonStyle(SecondaryButtonStyle(size: .small))
-            Button {
-                NSWorkspace.shared.open(URL(fileURLWithPath: path))
-            } label: {
-                Image(systemName: "folder")
-                    .font(.system(size: 11))
-            }
-            .buttonStyle(SecondaryButtonStyle(size: .small))
-            .disabled(path.isEmpty)
-            .help("Open in Finder")
+    private var transcriptionAdvancedSection: some View {
+        Section {
+            ConfigToggle(
+                key: "whisper_idle_unload", fallback: true,
+                title: "Unload the model when idle",
+                detail: "After two idle minutes, so macOS can take its memory back.")
+            SettingsFileRow()
+        } header: {
+            Text("Advanced")
         }
     }
 }

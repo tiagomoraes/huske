@@ -1,12 +1,12 @@
 import HuskeKit
 import SwiftUI
 
-/// "Transcript cleanup": which language model polishes finished transcripts,
-/// and everything that choice needs — a model, an endpoint, an API key,
-/// consent before text leaves the Mac. The engine owns all of it (ADR 0006):
+/// Transcript cleanup: which language model polishes finished transcripts,
+/// and everything that choice needs (a model, an endpoint, an API key,
+/// consent before text leaves the Mac). The engine owns all of it (ADR 0006):
 /// config goes through `huske config`, the rest through `huske llm`, and the
-/// status line repeats the engine's own words.
-struct TranscriptCleanupCard: View {
+/// status row repeats the engine's own words.
+struct TranscriptCleanupSections: View {
     @Environment(AppModel.self) private var model
     /// The API key being typed. Lives only here, is handed to the engine on
     /// stdin, and is cleared the moment it is sent or the provider changes.
@@ -29,6 +29,17 @@ struct TranscriptCleanupCard: View {
         "openai", "anthropic", "openrouter", "openai_compatible",
     ]
 
+    /// "With …" in the switch's line.
+    private static func withPhrase(_ backend: String) -> String {
+        switch backend {
+        case "apple": return "Apple Intelligence"
+        case "mlx": return "the built-in model"
+        case "ollama": return "Ollama"
+        case "openai_compatible": return "your OpenAI-compatible server"
+        default: return (onThisMac + offThisMac).first { $0.0 == backend }?.1 ?? backend
+        }
+    }
+
     var body: some View {
         let config = model.config
         let cleanup = model.cleanup
@@ -36,123 +47,81 @@ struct TranscriptCleanupCard: View {
         // A status about another provider (the one just switched away from)
         // describes nothing on screen.
         let status = cleanup.status.flatMap { $0.backend == backend ? $0 : nil }
-        Card {
-            VStack(alignment: .leading, spacing: 13) {
-                SectionLabel("Transcript cleanup")
-                SettingToggle(
-                    isOn: config.boolBinding("distill_enabled"),
-                    title: "Clean up transcripts with a language model",
-                    subtitle: "Fixes punctuation, misheard words and your dictionary's spellings "
-                        + "after each transcript is saved. The original stays next to it.")
-                hairline
-                LabeledRow("Runs on", explicit: config.isExplicit("distill_backend")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        providerPicker(backend)
-                        CleanupStatusLine(
-                            status: status,
-                            error: status == nil ? cleanup.statusError : nil,
-                            checking: cleanup.checking
-                        ) {
-                            Task { await cleanup.refreshStatus(binary: model.binaryURL) }
-                        }
-                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
-                    }
-                }
-                // Setup order: where the server is, the key that opens it,
-                // then which of its models (the list needs the key).
-                if LLMProviderInfo.endpointProviders.contains(backend) {
-                    endpointRow(backend, status)
-                }
-                if takesKey(backend, status) {
-                    keyRow(backend, status)
-                }
-                if backend != "apple" {
-                    modelRow(backend, status)
-                }
-                if let status, status.leavesMac, let host = status.host {
-                    consentRow(status, host: host)
-                }
-                hairline
-                LabeledRow("Extra instructions", explicit: config.isExplicit("distill_instructions")) {
-                    CommittingTextEditor(
-                        value: config.string("distill_instructions"),
-                        placeholder: "Optional — for example: Remove filler words.",
-                        minHeight: 52,
-                        maxHeight: 160
-                    ) { text in
-                        if text.isEmpty {
-                            config.unset("distill_instructions")
-                        } else {
-                            config.set("distill_instructions", to: .string(text))
-                        }
-                    }
-                    .frame(maxWidth: ConfigView.proseWidth)
-                }
-                LabeledRow("", explicit: false) {
-                    tryIt(status)
-                        .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
-                }
+        Section {
+            ConfigToggle(
+                key: "distill_enabled",
+                title: "Clean up transcripts",
+                detail: "Fixes punctuation, misheard words and your dictionary's spellings with "
+                    + "\(Self.withPhrase(backend)). The original is always kept.")
+            providerPicker(backend)
+            CleanupStatusLine(
+                status: status,
+                error: status == nil ? cleanup.statusError : nil,
+                checking: cleanup.checking
+            ) {
+                Task { await cleanup.refreshStatus(binary: model.binaryURL) }
             }
+            // Setup order: where the server is, the key that opens it, then
+            // which of its models (the list needs the key).
+            if LLMProviderInfo.endpointProviders.contains(backend) {
+                endpointRow(backend, status)
+            }
+            if takesKey(backend, status) {
+                keyRow(backend, status)
+            }
+            if backend != "apple" {
+                modelRow(backend, status)
+            }
+            if let status, status.leavesMac, let host = status.host {
+                consentRow(status, host: host)
+            }
+        } header: {
+            Text("Cleanup")
         }
-        // Refresh whenever what the engine would answer may have changed. The
-        // ids read the *saved* config, not optimistic values, so a check never
-        // races the write it is meant to follow.
-        .task(id: statusTrigger) {
-            await cleanup.refreshStatus(binary: model.binaryURL)
+
+        Section {
+            instructionsRow
+            tryIt(status)
         }
-        .task(id: "\(backend)|\(saved("distill_endpoint"))|\(cleanup.status?.keys[backend] ?? false)") {
-            guard backend != "apple" else { return }
-            await cleanup.refreshModels(binary: model.binaryURL, backend: backend)
-        }
-        .onChange(of: backend) {
-            keyDraft = ""
-            replacingKey = false
-        }
-        .onDisappear { keyDraft = "" }
     }
 
-    private var statusTrigger: String {
+    /// Refresh the engine's status whenever its answer may have changed. The
+    /// ids read the *saved* config, not optimistic values, so a check never
+    /// races the write it is meant to follow. Run by the page (a Form row
+    /// comes and goes as it scrolls).
+    static func statusTrigger(_ model: AppModel) -> String {
         ["distill_backend", "distill_model", "distill_endpoint", "distill_cloud_consent", "language"]
-            .map(saved)
+            .map { model.config.snapshot?.string($0) ?? "" }
             .joined(separator: "|")
     }
 
-    private func saved(_ key: String) -> String {
-        model.config.snapshot?.string(key) ?? ""
-    }
-
-    private var hairline: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1)
+    /// Ask the provider for its models again when the provider, its server
+    /// or its key changes.
+    static func modelsTrigger(_ model: AppModel) -> String {
+        let backend = model.config.string("distill_backend", default: "mlx")
+        let endpoint = model.config.snapshot?.string("distill_endpoint") ?? ""
+        return "\(backend)|\(endpoint)|\(model.cleanup.status?.keys[backend] ?? false)"
     }
 
     // MARK: provider
 
-    @Environment(\.screenRendering) private var rendering
-
-    @ViewBuilder
     private func providerPicker(_ backend: String) -> some View {
-        let all = Self.onThisMac + Self.offThisMac
-        if rendering {
-            MenuStandIn(title: all.first { $0.0 == backend }?.1 ?? backend)
-                .fixedSize()
-        } else {
-            Picker(
-                "",
-                selection: Binding(
-                    get: { backend },
-                    set: { choose($0, replacing: backend) }
-                )
-            ) {
-                Section("On this Mac") {
-                    ForEach(Self.onThisMac, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                Section("Sends transcript text off this Mac") {
-                    ForEach(Self.offThisMac, id: \.0) { Text($0.1).tag($0.0) }
-                }
+        Picker(
+            selection: Binding(
+                get: { backend },
+                set: { choose($0, replacing: backend) }
+            )
+        ) {
+            Section("On this Mac") {
+                ForEach(Self.onThisMac, id: \.0) { Text($0.1).tag($0.0) }
             }
-            .labelsHidden()
-            .fixedSize()
+            Section("Sends transcript text off this Mac") {
+                ForEach(Self.offThisMac, id: \.0) { Text($0.1).tag($0.0) }
+            }
+        } label: {
+            SettingTitle("Runs on", explicit: model.config.isExplicit("distill_backend"))
         }
+        .pickerStyle(.menu)
     }
 
     /// A new provider starts from its own defaults: the old model id and
@@ -178,7 +147,7 @@ struct TranscriptCleanupCard: View {
         let list = cleanup.modelsBackend == backend ? cleanup.models : nil
         let defaultTitle: String
         if backend == "openai_compatible" {
-            defaultTitle = "Uses the first model the server lists"
+            defaultTitle = "First model the server lists"
         } else if let fallback = provider?.defaultModel {
             defaultTitle = "\(fallback) (default)"
         } else {
@@ -191,21 +160,24 @@ struct TranscriptCleanupCard: View {
             options.append((id, id))
         }
         var note: String?
+        var noteIsError = false
         if list == nil, cleanup.loadingModels {
             note = "Asking for the list of models…"
         } else if let error = list?.error, status?.reason != "needs_key" {
             note = CleanupWords.sentence(error)
+            noteIsError = true
         }
         return CuratedPicker(
-            label: "Model",
+            title: "Model",
             explicit: config.isExplicit("distill_model"),
             options: options,
             value: config.string("distill_model"),
-            customPrompt: backend == "openai_compatible"
-                ? "Uses the first model the server lists" : "Model id",
-            note: note,
+            customTitle: "Model id",
+            customPrompt: backend == "openai_compatible" ? "First model the server lists" : "Model id",
+            detail: note,
+            detailColor: noteIsError ? Theme.err : nil,
             accessory: AnyView(
-                IconAction(symbol: "arrow.clockwise", help: "Ask again which models are available") {
+                IconButton(symbol: "arrow.clockwise", help: "Ask again which models are available") {
                     Task { await cleanup.refreshModels(binary: model.binaryURL, backend: backend) }
                 }
                 .disabled(cleanup.loadingModels)
@@ -226,15 +198,18 @@ struct TranscriptCleanupCard: View {
         let fallback =
             status?.provider(named: backend)?.defaultEndpoint
             ?? (backend == "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234/v1")
-        return LabeledRow("Endpoint", explicit: config.isExplicit("distill_endpoint")) {
-            CommittingTextField(value: config.string("distill_endpoint"), prompt: fallback) { value in
-                if value.isEmpty {
-                    config.unset("distill_endpoint")
-                } else {
-                    config.set("distill_endpoint", to: .string(value))
-                }
+        return CommittingTextField(
+            title: "Endpoint",
+            explicit: config.isExplicit("distill_endpoint"),
+            value: config.string("distill_endpoint"),
+            prompt: fallback,
+            monospaced: true
+        ) { value in
+            if value.isEmpty {
+                config.unset("distill_endpoint")
+            } else {
+                config.set("distill_endpoint", to: .string(value))
             }
-            .frame(maxWidth: 300)
         }
     }
 
@@ -250,59 +225,57 @@ struct TranscriptCleanupCard: View {
         let optional = !(status?.provider(named: backend)?.needsKey ?? (backend != "openai_compatible"))
         let saved = status?.keys[backend] ?? false
         let label = status?.label ?? backend
-        return LabeledRow(optional ? "API key (optional)" : "API key", explicit: false) {
-            VStack(alignment: .leading, spacing: 6) {
-                if saved && !replacingKey {
-                    HStack(spacing: 8) {
-                        Text("Saved in your Keychain")
-                            .font(.ui(12.5))
-                            .foregroundStyle(Theme.ink2)
-                        Button("Replace") { replacingKey = true }
-                            .buttonStyle(SecondaryButtonStyle(size: .small))
-                        Button("Remove") {
-                            Task { await cleanup.removeKey(binary: model.binaryURL, provider: backend) }
-                        }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
-                        .disabled(cleanup.keyBusy)
+        let showsField = !saved || replacingKey
+        let empty = keyDraft.trimmingCharacters(in: .whitespaces).isEmpty
+        return LabeledContent {
+            if showsField {
+                HStack(spacing: 8) {
+                    KeyField(text: $keyDraft, prompt: "Paste your \(label) key") {
+                        saveKey(backend)
                     }
-                } else {
-                    HStack(spacing: 8) {
-                        KeyField(text: $keyDraft, prompt: "Paste your \(label) API key") {
-                            saveKey(backend)
-                        }
-                        .frame(maxWidth: 280)
-                        saveButton(backend, primary: !optional)
-                        if replacingKey {
-                            Button("Cancel") {
-                                replacingKey = false
-                                keyDraft = ""
-                            }
-                            .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .frame(width: 190)
+                    if replacingKey {
+                        Button("Cancel") {
+                            replacingKey = false
+                            keyDraft = ""
                         }
                     }
                     if optional {
-                        FieldNote("Only if your server asks for one.")
+                        Button("Save") { saveKey(backend) }
+                            .disabled(empty || cleanup.keyBusy)
+                    } else {
+                        Button("Save") { saveKey(backend) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(empty || cleanup.keyBusy)
                     }
                 }
-                if let error = cleanup.keyError {
-                    FieldNote(CleanupWords.sentence(error), color: Theme.err)
+            } else {
+                HStack(spacing: 8) {
+                    Button("Replace") { replacingKey = true }
+                    Button("Remove") {
+                        Task { await cleanup.removeKey(binary: model.binaryURL, provider: backend) }
+                    }
+                    .disabled(cleanup.keyBusy)
                 }
             }
+        } label: {
+            Text(optional ? "API key (optional)" : "API key")
+            if !showsField {
+                Text("Saved in your Keychain.")
+            } else if optional {
+                Text("Only if your server asks for one.")
+            } else {
+                Text("Kept in your Keychain, never in the settings file.")
+            }
+            if let error = cleanup.keyError {
+                SettingDetail(CleanupWords.sentence(error), color: Theme.err)
+            }
         }
-    }
-
-    @ViewBuilder
-    private func saveButton(_ backend: String, primary: Bool) -> some View {
-        let disabled = keyDraft.trimmingCharacters(in: .whitespaces).isEmpty || model.cleanup.keyBusy
-        if primary {
-            Button("Save") { saveKey(backend) }
-                .buttonStyle(PrimaryButtonStyle(size: .small))
-                .disabled(disabled)
-        } else {
-            Button("Save") { saveKey(backend) }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-                .disabled(disabled)
+        .onChange(of: backend) {
+            keyDraft = ""
+            replacingKey = false
         }
+        .onDisappear { keyDraft = "" }
     }
 
     private func saveKey(_ backend: String) {
@@ -321,92 +294,91 @@ struct TranscriptCleanupCard: View {
     private func consentRow(_ status: LLMStatus, host: String) -> some View {
         let cleanup = model.cleanup
         let busy = cleanup.consentBusy || model.config.pendingWrites > 0
-        return LabeledRow("Privacy", explicit: model.config.isExplicit("distill_cloud_consent")) {
-            VStack(alignment: .leading, spacing: 8) {
-                if status.consent {
-                    HStack(spacing: 8) {
-                        Text("Allowed to send transcripts to \(host)")
-                            .font(.ui(12.5))
-                            .foregroundStyle(Theme.ink2)
-                        Button("Stop sending") {
-                            Task {
-                                await cleanup.setCloudConsent(
-                                    false, binary: model.binaryURL, config: model.config)
-                            }
-                        }
-                        .buttonStyle(SecondaryButtonStyle(size: .small))
-                        .disabled(busy)
-                    }
+        // Prominent only once the key is in: one primary action at a time.
+        let primary = !status.keyRequired || status.keyPresent
+        return LabeledContent {
+            if status.consent {
+                Button("Stop sending") { setConsent(false) }
+                    .disabled(busy)
+            } else if primary {
+                Button("Allow") { setConsent(true) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+            } else {
+                Button("Allow") { setConsent(true) }
+                    .disabled(busy)
+            }
+        } label: {
+            SettingTitle("Privacy", explicit: model.config.isExplicit("distill_cloud_consent"))
+            if status.consent {
+                Text("Allowed to send transcript text to \(host). Audio never leaves this Mac.")
+            } else {
+                Text(
+                    "Cleanup with \(status.label) sends the text of every transcript to \(host). "
+                        + "Audio never leaves this Mac. Until you allow it, transcripts stay raw.")
+            }
+            if let error = cleanup.consentError {
+                SettingDetail(CleanupWords.sentence(error), color: Theme.err)
+            }
+        }
+    }
+
+    private func setConsent(_ allowed: Bool) {
+        Task {
+            await model.cleanup.setCloudConsent(allowed, binary: model.binaryURL, config: model.config)
+        }
+    }
+
+    // MARK: instructions and a sample
+
+    private var instructionsRow: some View {
+        let config = model.config
+        return VStack(alignment: .leading, spacing: 8) {
+            SettingTitle("Extra instructions", explicit: config.isExplicit("distill_instructions"))
+            CommittingTextEditor(
+                value: config.string("distill_instructions"),
+                placeholder: "Optional. For example: Remove filler words.",
+                minHeight: 52,
+                maxHeight: 160
+            ) { text in
+                if text.isEmpty {
+                    config.unset("distill_instructions")
                 } else {
-                    Text(
-                        "Cleanup with \(status.label) sends the text of every transcript to "
-                            + "\(host). Audio never leaves this Mac. Until you allow it, "
-                            + "transcripts stay raw."
-                    )
-                    .font(.ui(12.5))
-                    .foregroundStyle(Theme.ink)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    allowButton(host, primary: !status.keyRequired || status.keyPresent, busy: busy)
-                }
-                if let error = cleanup.consentError {
-                    FieldNote(CleanupWords.sentence(error), color: Theme.err)
+                    config.set("distill_instructions", to: .string(text))
                 }
             }
-            .frame(maxWidth: ConfigView.proseWidth, alignment: .leading)
         }
+        .padding(.vertical, 2)
     }
 
-    /// Amber only once the key is in: one primary action on screen at a time.
     @ViewBuilder
-    private func allowButton(_ host: String, primary: Bool, busy: Bool) -> some View {
-        let action = {
-            Task {
-                await model.cleanup.setCloudConsent(
-                    true, binary: model.binaryURL, config: model.config)
-            }
-        }
-        if primary {
-            Button("Allow sending to \(host)") { _ = action() }
-                .buttonStyle(PrimaryButtonStyle(size: .small))
-                .disabled(busy)
-        } else {
-            Button("Allow sending to \(host)") { _ = action() }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-                .disabled(busy)
-        }
-    }
-
-    // MARK: try it
-
     private func tryIt(_ status: LLMStatus?) -> some View {
         let cleanup = model.cleanup
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        LabeledContent {
+            HStack(spacing: 8) {
+                if cleanup.testing {
+                    ProgressView().controlSize(.small)
+                }
                 Button("Try it") {
                     Task { await cleanup.runTest(binary: model.binaryURL) }
                 }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
                 .disabled(cleanup.testing || model.config.pendingWrites > 0 || status?.ready != true)
-                if cleanup.testing {
-                    StateRing(kind: .progress(nil), size: 10)
-                    Text("Cleaning up a short sample…")
-                        .font(.ui(12))
-                        .foregroundStyle(Theme.ink2)
-                } else {
-                    Text("Cleans up two made-up lines — nothing from your transcripts.")
-                        .font(.ui(11.5))
-                        .foregroundStyle(Theme.ink2)
-                }
             }
-            if let test = cleanup.test {
-                CleanupSampleView(result: test)
-            }
-            if let error = cleanup.testError {
-                FieldNote(
-                    "Couldn't clean up the sample: \(CleanupWords.sentence(error))",
-                    color: Theme.err)
-            }
+        } label: {
+            Text("Try cleanup")
+            Text(
+                cleanup.testing
+                    ? "Cleaning up a short sample…"
+                    : "On two made-up lines, nothing from your transcripts.")
+        }
+        if let test = cleanup.test {
+            CleanupSampleView(result: test)
+                .padding(.vertical, 4)
+        }
+        if let error = cleanup.testError {
+            SettingsNoticeRow(
+                kind: .error,
+                text: "Couldn't clean up the sample. \(CleanupWords.sentence(error))")
         }
     }
 }
@@ -453,30 +425,29 @@ struct CleanupStatusLine: View {
     private func line(
         _ kind: StateRing.Kind, _ text: String, _ color: Color, hint: String?, offerRecheck: Bool
     ) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             StateRing(kind: kind, size: 10)
-                .padding(.top, 2.5)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: CleanupWords.sentence(text))
-                    .font(.ui(12.5))
                     .foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
                 if let hint, !hint.isEmpty {
                     FieldNote(hint)
                 }
-                if offerRecheck {
-                    Button(checking ? "Checking…" : "Check again", action: recheck)
-                        .buttonStyle(LinkButtonStyle(fontSize: 11.5, tint: Theme.ink2, hoverTint: Theme.ink))
-                        .disabled(checking)
-                        .padding(.top, 1)
-                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if offerRecheck {
+                Button(checking ? "Checking…" : "Check again", action: recheck)
+                    .disabled(checking)
             }
         }
+        .accessibilityElement(children: .contain)
     }
 }
 
 /// The test's before/after pairs, set like a transcript: what was said in
-/// Plex Serif, the margin words in sans, the duration in mono.
+/// the reading face, the margin words in sans, the duration in figures.
 struct CleanupSampleView: View {
     let result: LLMTestResult
 
@@ -519,51 +490,32 @@ struct CleanupSampleView: View {
         let sans = Text(words + (result.seconds == nil ? "" : " in "))
             .font(.ui(11.5))
         guard let seconds = result.seconds else { return sans.foregroundColor(Theme.ink2) }
-        return (sans + Text(CleanupWords.seconds(seconds)).font(.figures(11.5)))
-            .foregroundColor(Theme.ink2)
+        let figures = Text(CleanupWords.seconds(seconds)).font(.figures(11.5))
+        return Text("\(sans)\(figures)").foregroundColor(Theme.ink2)
     }
 }
 
-/// Secure entry for an API key, in the pane's field chrome. Never echoes the
-/// key; under the offscreen renderer it draws only its prompt.
+/// Secure entry for an API key in the system's field. Never echoes the key;
+/// under the offscreen renderer it draws only its prompt.
 struct KeyField: View {
     @Binding var text: String
     let prompt: String
     let onSubmit: () -> Void
 
-    @FocusState private var focused: Bool
     @Environment(\.screenRendering) private var rendering
 
     var body: some View {
-        Group {
-            if rendering {
-                Text(prompt)
-                    .font(.ui(12.5))
-                    .foregroundStyle(Theme.ink3)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                SecureField(
-                    "", text: $text,
-                    prompt: Text(prompt).font(.ui(12.5)).foregroundStyle(Theme.ink3)
-                )
-                .textFieldStyle(.plain)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .focused($focused)
+        if rendering {
+            Text(prompt)
+                .foregroundStyle(Theme.ink3)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            SecureField("", text: $text, prompt: Text(prompt))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
                 .onSubmit(onSubmit)
-            }
+                .accessibilityLabel(prompt)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.field)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.hairline, lineWidth: 1)
-        )
-        .animation(Theme.easeFast, value: focused)
     }
 }
