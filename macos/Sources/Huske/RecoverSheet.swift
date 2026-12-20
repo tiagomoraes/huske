@@ -1,79 +1,77 @@
 import SwiftUI
 
-/// Streams `huske recover` output: transcribes orphaned audio chunks left
-/// behind by a crash, without starting a new recording.
+/// Streams `huske recover` output: transcribes audio a crash left behind,
+/// without starting a new recording.
 struct RecoverSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    /// Offscreen renders only: the model keeps the real run to itself.
+    var preview: Preview?
+
+    struct Preview {
+        var log: [String]
+        var running: Bool
+        var exitCode: Int32?
+    }
+
+    private var log: [String] { preview?.log ?? model.recoverLog }
+    private var running: Bool { preview?.running ?? model.recoverRunning }
+    private var exitCode: Int32? { preview.map(\.exitCode) ?? model.recoverExitCode }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "bandage")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Theme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovering orphaned audio")
-                        .font(.ui(15, .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text("Scans for chunks a previous crash left behind and transcribes them.")
-                        .font(.ui(11.5))
-                        .foregroundStyle(Theme.ink2)
-                }
-                Spacer()
-                if model.recoverRunning {
-                    ProgressView().controlSize(.small)
-                }
-            }
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if model.recoverLog.isEmpty {
-                            Text(model.recoverRunning ? "waiting for engine output…" : "no output")
-                                .font(.code(11))
-                                .foregroundStyle(Theme.ink3)
-                        }
-                        ForEach(Array(model.recoverLog.enumerated()), id: \.offset) { index, line in
-                            Text(line)
-                                .font(.code(11))
-                                .foregroundStyle(Theme.ink)
-                                .textSelection(.enabled)
-                                .id(index)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: 260)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.well)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Recover audio")
+                    .font(.ui(20, .semibold))
+                    .kerning(-0.3)
+                    .foregroundStyle(Theme.ink)
+                Text(
+                    "Looks for audio an earlier crash left behind and transcribes it. "
+                        + "Nothing new is recorded."
                 )
-                .onChange(of: model.recoverLog.count) {
-                    proxy.scrollTo(model.recoverLog.count - 1, anchor: .bottom)
-                }
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.bottom, 18)
 
-            HStack {
-                if let code = model.recoverExitCode {
-                    Label(
-                        code == 0 ? "Done" : "Finished with issues (exit \(code))",
-                        systemImage: code == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                    )
-                    .font(.ui(12, .semibold))
-                    .foregroundStyle(code == 0 ? Theme.ok : Theme.warn)
-                }
+            InstallConsole(
+                lines: log, height: 240,
+                placeholder: running ? "Waiting for the engine…" : "No output.")
+
+            HStack(spacing: 10) {
+                status
                 Spacer()
-                Button(model.recoverRunning ? "Run in Background" : "Close") {
-                    dismiss()
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .keyboardShortcut(.defaultAction)
+                Button(running ? "Run in background" : "Done") { dismiss() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .help(running ? "Close this; recovery keeps going" : "")
+            }
+            .padding(.top, 18)
+        }
+        .padding(24)
+        .frame(width: 540)
+        .background(Theme.canvas)
+        .animation(Theme.ease, value: running)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if running {
+            HStack(spacing: 8) {
+                StateRing(kind: .progress(nil), size: 12)
+                Text("Recovering…")
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink2)
+            }
+        } else if let code = exitCode {
+            HStack(spacing: 8) {
+                StateRing(kind: code == 0 ? .done : .failed, size: 12)
+                Text(code == 0 ? "Finished" : "Finished with problems (exit \(code))")
+                    .font(.ui(13))
+                    .foregroundStyle(code == 0 ? Theme.ink2 : Theme.warn)
             }
         }
-        .padding(20)
-        .frame(width: 560)
-        .background(Theme.canvas)
     }
 }

@@ -50,7 +50,8 @@ struct CommandPaletteOverlay: View {
     // MARK: chrome
 
     private var scrim: some View {
-        Color.black.opacity(0.20)
+        // Just enough to say "the window is waiting on this".
+        Color.black.opacity(0.12)
             .onTapGesture { close() }
             .transition(.opacity)
             .accessibilityHidden(true)
@@ -59,10 +60,10 @@ struct CommandPaletteOverlay: View {
     private var panelColumn: some View {
         VStack(spacing: 0) {
             panel
-                .frame(width: 560)
+                .frame(width: 580)
             Spacer(minLength: 0)
         }
-        .padding(.top, 90)
+        .padding(.top, 84)
         .transition(
             reduceMotion
                 ? .opacity
@@ -84,49 +85,47 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .fill(Theme.raised)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
+        // A control floating over content: the one place the main window
+        // gets a glass panel of its own (DESIGN.md).
+        .modifier(PalettePanelSurface(shape: Self.panelShape, rendering: screenRendering))
+        .clipShape(Self.panelShape)
+        .shadow(color: .black.opacity(0.14), radius: 28, y: 12)
         .onExitCommand { handleEscape() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Command palette")
     }
 
+    private static let panelShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
     private var hairline: some View {
         Rectangle()
             .fill(Theme.hairline)
             .frame(height: 1)
+            .padding(.horizontal, 14)
     }
 
     private func searchRow(proxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.ink2)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Theme.ink3)
             if screenRendering {
                 // ImageRenderer draws AppKit text fields as placeholders;
                 // stand in with the same prompt for offscreen renders.
                 Text("Type a command…")
-                    .font(.ui(14))
-                    .foregroundStyle(Theme.ink2)
+                    .font(.ui(15))
+                    .foregroundStyle(Theme.ink3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField(
                     "",
                     text: $query,
                     prompt: Text("Type a command…")
-                        .font(.ui(14))
-                        .foregroundStyle(Theme.ink2)
+                        .font(.ui(15))
+                        .foregroundStyle(Theme.ink3)
                 )
                 .textFieldStyle(.plain)
-                .font(.ui(14))
+                .font(.ui(15))
                 .foregroundStyle(Theme.ink)
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
@@ -149,20 +148,21 @@ struct CommandPaletteOverlay: View {
             }
             escChip
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 
     private var escChip: some View {
         Text("esc")
-            .font(.ui(10.5, .medium))
-            .foregroundStyle(Theme.ink2)
+            .font(.figures(11, .medium))
+            .foregroundStyle(Theme.ink3)
             .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
+            .padding(.vertical, 2)
             .background(
-                RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.selection)
+                RoundedRectangle(cornerRadius: Theme.radiusXS + 1, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
             )
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -171,7 +171,7 @@ struct CommandPaletteOverlay: View {
         let rows = filtered.enumerated().map { PaletteRow(index: $0.offset, command: $0.element) }
         if rows.isEmpty {
             Text("No matching command")
-                .font(.ui(12.5))
+                .font(.ui(13))
                 .foregroundStyle(Theme.ink3)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 26)
@@ -206,7 +206,8 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
-        .padding(6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -222,20 +223,30 @@ struct CommandPaletteOverlay: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.ui(11.5, .semibold))
-            .foregroundStyle(Theme.ink2)
+            .font(.ui(12, .semibold))
+            .foregroundStyle(Theme.ink3)
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var footer: some View {
-        Text("↑↓ navigate · ↩ run · esc dismiss")
-            .font(.ui(11))
-            .foregroundStyle(Theme.ink3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+        HStack(spacing: 14) {
+            footerKey("↑↓", "to move")
+            footerKey("↩", "to run")
+            footerKey("esc", "to close")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+    }
+
+    private func footerKey(_ key: String, _ meaning: String) -> some View {
+        HStack(spacing: 4) {
+            Text(key).font(.figures(11, .medium)).foregroundStyle(Theme.ink2)
+            Text(meaning).font(.ui(11.5)).foregroundStyle(Theme.ink3)
+        }
     }
 
     // MARK: selection + dispatch
@@ -314,7 +325,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.start",
-                    title: "Start Recording",
+                    title: "Start recording",
                     symbol: "record.circle",
                     section: .session,
                     shortcut: "⌘R",
@@ -327,7 +338,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.stop",
-                    title: "Stop Recording",
+                    title: "Stop recording",
                     symbol: "stop.circle",
                     section: .session,
                     shortcut: "⌘.",
@@ -337,7 +348,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.pause-resume",
-                    title: snapshot.paused ? "Resume Recording" : "Pause Recording",
+                    title: snapshot.paused ? "Resume recording" : "Pause recording",
                     symbol: snapshot.paused ? "play.circle" : "pause.circle",
                     section: .session,
                     action: { session.pauseResume() }))
@@ -346,7 +357,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.screenshots",
-                    title: snapshot.screenshotsEnabled ? "Disable Screenshots" : "Enable Screenshots",
+                    title: snapshot.screenshotsEnabled ? "Turn screenshots off" : "Turn screenshots on",
                     symbol: "camera",
                     section: .session,
                     action: { session.toggleScreenshots() }))
@@ -354,7 +365,7 @@ struct CommandPaletteOverlay: View {
                 PaletteCommand(
                     id: "session.distill",
                     title: snapshot.distillEnabled
-                        ? "Turn Off Transcript Cleanup" : "Turn On Transcript Cleanup",
+                        ? "Turn transcript cleanup off" : "Turn transcript cleanup on",
                     symbol: "sparkles",
                     section: .session,
                     action: { session.toggleDistill() }))
@@ -374,7 +385,7 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "navigate.search-transcripts",
-                title: "Search Transcripts",
+                title: "Search transcripts",
                 symbol: "magnifyingglass",
                 section: .navigate,
                 action: { [model] in model.focusTranscriptSearch() }))
@@ -384,7 +395,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.doctor",
-                    title: "Check Setup",
+                    title: "Check setup",
                     symbol: "stethoscope",
                     section: .tools,
                     action: { [model] in
@@ -396,7 +407,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.recover",
-                    title: "Recover Orphaned Audio",
+                    title: "Recover audio",
                     symbol: "bandage",
                     section: .tools,
                     action: { [model] in model.runRecover() }))
@@ -404,7 +415,7 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "tools.open-transcripts",
-                title: "Open Transcripts Folder",
+                title: "Open transcripts folder",
                 symbol: "folder",
                 section: .tools,
                 action: { [model] in
@@ -426,7 +437,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "settings.\(tab.rawValue)",
-                    title: "\(tab.title) Settings",
+                    title: "\(tab.title) settings",
                     symbol: tab.symbol,
                     section: .tools,
                     action: { [model] in model.showSettings(tab) }))
@@ -445,6 +456,21 @@ struct CommandPaletteOverlay: View {
             }
         }
         return groups
+    }
+}
+
+/// Glass in the app; a solid raised fill for the offscreen renderer, which
+/// draws neither glass nor materials.
+private struct PalettePanelSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let rendering: Bool
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.background(shape.fill(Theme.raised))
+        } else {
+            content.glassSurface(in: shape)
+        }
     }
 }
 
@@ -547,9 +573,9 @@ private struct PaletteRowView: View {
 
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 10) {
+            HStack(spacing: 11) {
                 Image(systemName: command.symbol)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(selected ? Theme.ink : Theme.ink2)
                     .frame(width: 20)
                 Text(command.title)
@@ -563,26 +589,19 @@ private struct PaletteRowView: View {
                 Spacer(minLength: 12)
                 if let shortcut = command.shortcut {
                     Text(shortcut)
-                        .font(.figures(11))
-                        .foregroundStyle(Theme.ink2)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: Theme.radiusXS, style: .continuous)
-                                .fill(Theme.selection)
-                        )
+                        .font(.figures(12))
+                        .foregroundStyle(Theme.ink3)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(selected ? Theme.selection : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+            // The neutral wash, never the accent: selection here is "this
+            // one", not "on".
+            .rowWash(selected: selected)
         }
         .buttonStyle(.plain)
-        .pointingCursor(hovering: $hovering)
+        // A list, not links: the arrow stays an arrow.
+        .hoverTracking($hovering)
         .onChange(of: hovering) { _, isOver in
             if isOver { select() }
         }

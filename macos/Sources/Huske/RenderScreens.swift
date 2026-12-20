@@ -191,6 +191,66 @@ enum ScreenRenderer {
         let (calendarPage, calendarSize) = settingsPage(.calendar, calendarOn, height: 900)
         sized.append(("settings-calendar", calendarPage, calendarSize))
 
+        // MARK: iPhone/sheets track renders
+        // The iPhone pane on its own (the static renderer cannot draw the
+        // split view around it), at the width the detail column gets.
+        let phonePaneModel = makePhoneModel()
+        sized.append(("phone-pane", AnyView(PhoneView().environment(phonePaneModel)), CGSize(width: 820, height: 1000)))
+        let phonePaneEmpty = makeIdleModel()
+        phonePaneEmpty._previewInject(
+            capabilities: EngineCapabilities(
+                version: "0.13.0", controlSocket: true, configCLI: true, devicesCLI: true),
+            binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"), version: "0.13.0")
+        phonePaneEmpty.phoneSync._previewInject(devices: [], recordings: [], listening: true)
+        sized.append(
+            ("phone-pane-empty", AnyView(PhoneView().environment(phonePaneEmpty)), CGSize(width: 820, height: 720)))
+        // The command palette over a plain canvas (borderless when live, so
+        // the glass panel is the only chrome).
+        let palettePanelModel = makeActiveModel()
+        palettePanelModel.paletteVisible = true
+        sized.append(
+            ("palette-panel", AnyView(CommandPaletteOverlay().environment(palettePanelModel)),
+             CGSize(width: 900, height: 720)))
+        // Recovering audio, while it runs and once it is done.
+        let recoverLines = [
+            "scanning ~/huske/audio for orphaned chunks",
+            "found 2 orphaned chunks in session 20260721T093000",
+            "chunk 004 (mic, 4m 12s) queued for transcription",
+            "chunk 005 (mic, 0m 48s) queued for transcription",
+            "chunk 004 -> 101210_8a3f2c19_004.md",
+        ]
+        sized.append(
+            ("recover-sheet", AnyView(
+                RecoverSheet(preview: .init(log: recoverLines, running: true, exitCode: nil))
+                    .environment(makeIdleModel())), CGSize(width: 540, height: 420)))
+        sized.append(
+            ("recover-sheet-done", AnyView(
+                RecoverSheet(preview: .init(
+                    log: recoverLines + ["chunk 005 -> 101210_8a3f2c19_005.md", "recovered 2 chunks"],
+                    running: false, exitCode: 0))
+                    .environment(makeIdleModel())), CGSize(width: 540, height: 420)))
+        // The menu bar popover: recording (with the last transcribed line
+        // and a meeting still to come), and idle with the day's meetings.
+        let popoverRecording = makeActiveModel()
+        popoverRecording.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        let popoverIdle = makeIdleModel()
+        popoverIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        for (name, popoverModel, line, height) in [
+            ("menubar-popover-recording", popoverRecording,
+             "So the decision is to ship the mobile build on Friday and keep the retention review for next week.",
+             CGFloat(520)),
+            ("menubar-popover-idle", popoverIdle, nil, CGFloat(440)),
+        ] {
+            sized.append(
+                (name, AnyView(
+                    VStack(spacing: 0) {
+                        MenuBarPopover(previewLine: line).environment(popoverModel)
+                        Spacer(minLength: 0)
+                    }
+                    .background(Theme.raised)),
+                 CGSize(width: MenuBarPopover.width, height: height)))
+        }
+
         let args = CommandLine.arguments
         let live = args.contains("--live")
         let only = args.firstIndex(of: "--only").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }

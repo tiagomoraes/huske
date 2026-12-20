@@ -4,38 +4,42 @@ import UniformTypeIdentifiers
 
 // MARK: - onboarding (engine binary missing)
 
+/// The first thing a new Mac sees: the mark, one sentence about what is
+/// missing, and the one way to get it. Nothing else competes.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 22) {
-                LogoMark(size: 76)
-                VStack(spacing: 10) {
+            Spacer(minLength: 32)
+            VStack(spacing: 28) {
+                LogoMark(size: 64)
+                VStack(spacing: 8) {
                     Text("Welcome to Huske")
-                        .font(.ui(26, .semibold))
-                        .kerning(-0.4)
+                        .font(.ui(24, .semibold))
+                        .kerning(-0.35)
                         .foregroundStyle(Theme.ink)
                     Text(
-                        "Huske needs its recording engine — a one-time, local "
-                            + "install. Everything runs on this Mac."
+                        "Huske needs its recording engine. It's a one-time install, "
+                            + "and everything runs on this Mac."
                     )
                     .font(.ui(13))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.ink2)
-                    .lineSpacing(3)
-                    .frame(maxWidth: 420)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 380)
                 }
 
                 EngineSetupActions(kind: .install)
                     .frame(maxWidth: 460)
             }
-            Spacer()
-            Text("huske records and transcribes entirely on this Mac — nothing leaves your machine.")
+            .padding(.horizontal, 32)
+            Spacer(minLength: 32)
+            Text("Huske records and transcribes on this Mac. Nothing leaves it.")
                 .font(.ui(12))
                 .foregroundStyle(Theme.ink3)
-                .padding(.bottom, 26)
+                .padding(.bottom, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
@@ -70,29 +74,28 @@ struct EngineSetupActions: View {
     }
 
     /// What the copyable commands should say when no manager owns the engine.
-    /// You cannot upgrade a source checkout — you install a released one.
+    /// You cannot upgrade a source checkout; you install a released one.
     private var fallbackKind: EngineInstaller.Kind {
         model.engineProvenance == .sourceCheckout ? .install : kind
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             if !installer.log.isEmpty {
                 InstallConsole(lines: installer.log)
             }
             if installer.running {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(kind == .install
-                        ? "Installing the huske engine…"
-                        : "Upgrading the huske engine…")
-                        .font(.ui(12))
+                    Text(kind == .install ? "Installing the engine…" : "Updating the engine…")
+                        .font(.ui(13))
                         .foregroundStyle(Theme.ink2)
                 }
             } else {
                 actions
             }
         }
+        .animation(Theme.ease, value: installer.running)
         .fileImporter(
             isPresented: $pickingBinary,
             allowedContentTypes: [.unixExecutable, .executable, .item]
@@ -106,35 +109,30 @@ struct EngineSetupActions: View {
     @ViewBuilder
     private var actions: some View {
         if installer.failed {
-            Text("That didn't finish cleanly — the log above has the details. You can retry, or install from a terminal.")
-                .font(.ui(12))
-                .foregroundStyle(Theme.err)
-                .multilineTextAlignment(.center)
+            Notice(
+                kind: .error,
+                text: "That didn't finish cleanly. The log above has the details. Try again, "
+                    + "or install from a terminal.")
         }
         if upgradeMissedTarget {
-            Text(
-                "The upgrade finished, but Huske is still pointed at "
-                    + "\(model.binaryURL?.path ?? "the same engine")"
-                    + " — it wasn't the one that got upgraded. Switch engines below."
-            )
-            .font(.ui(12))
-            .foregroundStyle(Theme.err)
-            .multilineTextAlignment(.center)
+            Notice(
+                kind: .error,
+                text: "The update finished, but Huske still uses "
+                    + "\(model.binaryURL.map { EngineSwitchRow.tildeAbbreviated($0.path) } ?? "the same engine"), "
+                    + "which isn't the one that was updated. Switch engines below.")
         }
         if kind == .upgrade {
             EngineSwitcher(prominent: manager == nil)
         }
         if let manager {
-            VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    Button {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Button(
+                        kind == .install
+                            ? "Install with \(manager.displayName)"
+                            : "Update with \(manager.displayName)"
+                    ) {
                         Task { await run(manager) }
-                    } label: {
-                        Label(
-                            kind == .install
-                                ? "Install with \(manager.displayName)"
-                                : "Upgrade with \(manager.displayName)",
-                            systemImage: "arrow.down.circle")
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
@@ -142,12 +140,13 @@ struct EngineSetupActions: View {
                     checkAgainButton
                     locateButton
                 }
-                Text("runs `\(manager.commandLine(for: kind))`")
-                    .font(.code(10.5))
+                (Text("Runs ") + Text(manager.commandLine(for: kind)).font(.code(11)))
+                    .font(.ui(12))
                     .foregroundStyle(Theme.ink3)
+                    .textSelection(.enabled)
             }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 InstallCommandRow(
                     label: "uv",
                     command: EngineInstaller.Manager.uv.commandLine(for: fallbackKind))
@@ -155,26 +154,30 @@ struct EngineSetupActions: View {
                     label: "brew",
                     command: EngineInstaller.Manager.brew.commandLine(for: fallbackKind))
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 checkAgainButton
                 locateButton
             }
             Text(noManagerHint)
-                .font(.ui(11.5))
+                .font(.ui(12))
                 .foregroundStyle(Theme.ink3)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var noManagerHint: String {
         guard kind == .upgrade else {
-            return "No uv or Homebrew found for a one-click install — run either command in a terminal; huske appears here by itself."
+            return "No uv or Homebrew here for a one-click install. Run either command in a "
+                + "terminal and Huske picks the engine up by itself."
         }
         switch model.engineProvenance {
         case .sourceCheckout:
-            return "This engine is a source checkout, so no package manager can upgrade it. Rebuild it in the repo, or install a released engine with one of the commands above."
+            return "This engine is a source checkout, so no package manager can update it. "
+                + "Rebuild it in the repo, or install a released engine with one of the commands above."
         case .managed, .unknown:
-            return "Nothing on this Mac manages that engine, so there is no upgrade to run in place — install a released engine with one of the commands above."
+            return "Nothing on this Mac manages that engine, so there's no update to run in place. "
+                + "Install a released engine with one of the commands above."
         }
     }
 
@@ -189,11 +192,9 @@ struct EngineSetupActions: View {
     }
 
     private var checkAgainButton: some View {
-        Button {
+        Button("Check again") {
             model.refreshBinary()
             Task { await model.bootstrap() }
-        } label: {
-            Label("Check again", systemImage: "arrow.clockwise")
         }
         .buttonStyle(SecondaryButtonStyle())
     }
@@ -215,34 +216,36 @@ struct EngineRepairActions: View {
 
     var body: some View {
         let hasAlternatives = !model.healthyAlternatives.isEmpty
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             EngineSwitcher(prominent: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if model.binaryOverride != nil {
-                    Button { model.clearBinaryOverride() } label: {
-                        Label("Auto-detect", systemImage: "wand.and.stars")
-                    }
-                    .buttonStyle(hasAlternatives ? AnyButtonStyle(SecondaryButtonStyle())
-                                                 : AnyButtonStyle(PrimaryButtonStyle()))
+                    Button("Auto-detect") { model.clearBinaryOverride() }
+                        .buttonStyle(
+                            hasAlternatives
+                                ? AnyButtonStyle(SecondaryButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
+                        .help("Drop the pinned path and use the newest engine Huske can find")
                 }
-                Button {
+                Button("Check again") {
                     model.refreshBinary()
                     Task { await model.bootstrap() }
-                } label: {
-                    Label("Check again", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 Button("Locate huske…") { pickingBinary = true }
                     .buttonStyle(SecondaryButtonStyle())
             }
             if model.binaryOverride != nil {
-                Text("Huske is pinned to that path in Settings (⌘,). Auto-detect drops the pin and drives the newest engine it can find.")
-                    .font(.ui(11))
-                    .foregroundStyle(Theme.ink3)
-                    .multilineTextAlignment(.center)
+                Text(
+                    "Huske is pinned to that path in Settings. Auto-detect drops the pin and uses "
+                        + "the newest engine it can find."
+                )
+                .font(.ui(12))
+                .foregroundStyle(Theme.ink3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             }
             if !hasAlternatives {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     InstallCommandRow(
                         label: "uv",
                         command: EngineInstaller.Manager.uv.commandLine(for: .install))
@@ -264,7 +267,7 @@ struct EngineRepairActions: View {
 }
 
 /// Every *working* engine on this Mac that isn't the one in use, one click
-/// each — the way out of a selection that can't be repaired from in here.
+/// each: the way out of a selection that can't be repaired from in here.
 ///
 /// "Working" means it answered `--version`. A candidate that stayed silent is
 /// not an escape route; it may be broken in exactly the same way.
@@ -277,14 +280,12 @@ struct EngineSwitcher: View {
         let alternatives = model.healthyAlternatives
         if !alternatives.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(alternatives.count == 1
-                    ? "Another engine is installed"
-                    : "Other engines are installed")
-                    .font(.ui(12.5, .semibold))
-                    .foregroundStyle(Theme.ink2)
-                ForEach(Array(alternatives.enumerated()), id: \.element.url) { index, candidate in
-                    EngineSwitchRow(
-                        candidate: candidate, prominent: prominent && index == 0)
+                ListHeader(
+                    alternatives.count == 1 ? "Another engine is installed" : "Other engines are installed")
+                VStack(spacing: 4) {
+                    ForEach(Array(alternatives.enumerated()), id: \.element.url) { index, candidate in
+                        EngineSwitchRow(candidate: candidate, prominent: prominent && index == 0)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,30 +299,28 @@ struct EngineSwitchRow: View {
     var prominent = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("huske \(candidate.version?.description ?? "?")")
-                    .font(.ui(12.5, .semibold))
+                    .font(.ui(13, .medium))
                     .foregroundStyle(Theme.ink)
                 Text(EngineSwitchRow.tildeAbbreviated(candidate.origin))
-                    .font(.code(10.5))
+                    .font(.code(11))
                     .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
             }
             Spacer(minLength: 12)
             Button("Use this engine") { model.useEngine(candidate) }
-                .buttonStyle(prominent ? AnyButtonStyle(PrimaryButtonStyle())
-                                       : AnyButtonStyle(SecondaryButtonStyle()))
+                .buttonStyle(
+                    prominent ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle()))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.radiusMD + 2, style: .continuous)
                 .fill(Theme.well)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1)
         )
     }
 
@@ -334,42 +333,63 @@ struct EngineSwitchRow: View {
     }
 }
 
-/// Streamed package-manager output, auto-scrolled, in the recover-sheet's
-/// sunken console voice.
+/// Streamed command output (a package manager, `huske recover`): mono on the
+/// sunken well, pinned to the newest line as it grows.
 struct InstallConsole: View {
     let lines: [String]
+    var height: CGFloat = 150
+    /// Shown while there are no lines yet.
+    var placeholder: String?
+
+    @Environment(\.screenRendering) private var rendering
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        Text(line)
-                            .font(.code(10.5))
-                            .foregroundStyle(Theme.ink)
-                            .textSelection(.enabled)
-                            .id(index)
-                    }
+        Group {
+            if rendering {
+                // The offscreen renderer draws no ScrollView content.
+                VStack(alignment: .leading, spacing: 2) { content }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) { content }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(10)
+                // Pinned to the bottom as lines arrive, without `scrollTo`,
+                // which would also scroll whatever scroll view holds this one.
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+        .frame(height: height)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.radiusMD + 2, style: .continuous)
+                .fill(Theme.well)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD + 2, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if lines.isEmpty, let placeholder {
+            Text(placeholder)
+                .font(.code(11))
+                .foregroundStyle(Theme.ink3)
+        }
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            Text(line)
+                .font(.code(11))
+                .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: 150)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(Theme.well)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .strokeBorder(Theme.hairline, lineWidth: 1)
-            )
-            .onChange(of: lines.count) {
-                proxy.scrollTo(lines.count - 1, anchor: .bottom)
-            }
+                .textSelection(.enabled)
         }
     }
 }
 
+/// A command to run in a terminal, with the manager it belongs to and a way
+/// to copy it.
 struct InstallCommandRow: View {
     let label: String
     let command: String
@@ -378,15 +398,17 @@ struct InstallCommandRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(label)
-                .font(.code(11, .medium))
-                .foregroundStyle(Theme.ink2)
-                .frame(width: 48, alignment: .leading)
+                .font(.code(11))
+                .foregroundStyle(Theme.ink3)
+                .frame(width: 44, alignment: .leading)
             Text(command)
                 .font(.code(12))
                 .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .truncationMode(.middle)
                 .textSelection(.enabled)
-            Spacer()
-            Button {
+            Spacer(minLength: 8)
+            IconButton(symbol: copied ? "checkmark" : "doc.on.doc", help: copied ? "Copied" : "Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(command, forType: .string)
                 copied = true
@@ -394,24 +416,14 @@ struct InstallCommandRow: View {
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
                     copied = false
                 }
-            } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 11))
-                    .foregroundStyle(copied ? Theme.ok : Theme.ink2)
             }
-            .buttonStyle(.plain)
-            .pointingCursor()
-            .help("Copy")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.raised)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.radiusMD + 2, style: .continuous)
+                .fill(Theme.well)
         )
     }
 }
