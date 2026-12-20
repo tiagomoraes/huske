@@ -12,9 +12,15 @@ import SwiftUI
 extension View {
     /// A floating control surface: Liquid Glass on macOS 26, the regular
     /// material with a hairline before it.
-    @ViewBuilder
     func glassSurface<S: Shape>(
         in shape: S, interactive: Bool = false, tint: Color? = nil
+    ) -> some View {
+        modifier(GlassSurface(shape: shape, interactive: interactive, tint: tint))
+    }
+
+    @ViewBuilder
+    fileprivate func platformGlass<S: Shape>(
+        in shape: S, interactive: Bool, tint: Color?
     ) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -48,7 +54,7 @@ extension View {
         #endif
     }
 
-    private func materialSurface<S: Shape>(in shape: S, tint: Color?) -> some View {
+    fileprivate func materialSurface<S: Shape>(in shape: S, tint: Color?) -> some View {
         background {
             ZStack {
                 shape.fill(.regularMaterial)
@@ -59,13 +65,47 @@ extension View {
     }
 }
 
+/// ImageRenderer draws nothing for a glass effect (and drops what sits on
+/// it), so the offscreen renderer gets a raised surface in the same shape.
+private struct GlassSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+    let tint: Color?
+    @Environment(\.screenRendering) private var rendering
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.background {
+                ZStack {
+                    shape.fill(Theme.raised)
+                    if let tint { shape.fill(tint.opacity(0.85)) }
+                    shape.stroke(Theme.hairline, lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.07), radius: 5, y: 1.5)
+            }
+        } else {
+            content.platformGlass(in: shape, interactive: interactive, tint: tint)
+        }
+    }
+}
+
 /// Glass surfaces that sit close together merge and morph as one on
 /// macOS 26 (`GlassEffectContainer`). Before 26 it is a plain container.
 struct GlassGroup<Content: View>: View {
     var spacing: CGFloat = 8
     @ViewBuilder var content: Content
+    @Environment(\.screenRendering) private var rendering
 
     var body: some View {
+        if rendering {
+            content
+        } else {
+            container
+        }
+    }
+
+    @ViewBuilder
+    private var container: some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             GlassEffectContainer(spacing: spacing) { content }

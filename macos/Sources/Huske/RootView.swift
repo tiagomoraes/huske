@@ -168,7 +168,7 @@ private struct StaticShell<Detail: View>: View {
                 .padding(.horizontal, 12)
                 .frame(height: 52)
                 detail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .clipped()
             }
             .background(Theme.canvas)
