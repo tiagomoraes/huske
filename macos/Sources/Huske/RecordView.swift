@@ -380,7 +380,10 @@ struct ActiveSessionView: View {
             }
         } else {
             stage
-                .inspector(isPresented: $showsDetails) {
+                .inspector(isPresented: Binding(
+                    get: { showsDetails || previewShowsDetails },
+                    set: { showsDetails = $0 })
+                ) {
                     SessionDetails(snapshot: snapshot)
                         .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
                 }
@@ -406,7 +409,7 @@ struct ActiveSessionView: View {
                         IconButton(
                             symbol: "info.circle",
                             help: showsDetails ? "Hide Session Details" : "Show Session Details",
-                            active: rendering ? previewShowsDetails : showsDetails
+                            active: showsDetails || previewShowsDetails
                         ) {
                             showsDetails.toggle()
                         }
@@ -900,7 +903,9 @@ final class TraceBuffer {
     static let capacity = 320
     private static let rate = 30.0
 
-    private var samples: [Double] = []
+    /// Starts full and silent, so the line spans the width from the first
+    /// frame instead of growing in from the right.
+    private var samples = [Double](repeating: 0, count: capacity)
     private var seq = 0
     private var meter = SmoothedMeter(attackTau: 0.05, releaseTau: 0.22)
     private var last: Date?

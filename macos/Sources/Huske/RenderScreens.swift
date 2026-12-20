@@ -341,7 +341,7 @@ enum ScreenRenderer {
     }
 
     private static func makeActiveModel() -> AppModel {
-        let model = AppModel()
+        let model = makeIdleModel()
         model.session.setPhaseForDemo(.active(attached: false))
         model.session.ingest(message: .state(demoSnapshot(now: Date())))
         model.session.ingest(
