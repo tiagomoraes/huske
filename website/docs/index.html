@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>huske — docs: install, iPhone, transcription, cloud sync and MCP</title>
+  <title>Huske docs · install, iPhone, transcription, sync and MCP</title>
   <meta name="description" content="Set up Huske.app and Huske for iPhone, choose the transcription model, language and dictionary, publish transcripts to a private GitHub repository, and run the huske-mcp service on a VPS."/>
-  <meta property="og:title" content="huske — docs"/>
-  <meta property="og:description" content="Install, iPhone pairing, transcription settings, cloud sync and the always-on MCP service."/>
+  <meta property="og:title" content="Huske docs · install, iPhone, transcription, sync and MCP"/>
+  <meta property="og:description" content="Install, iPhone pairing, transcription settings, what Huske writes, cloud sync, the always-on MCP service, and the changelog."/>
   <meta property="og:type" content="website"/>
   <meta name="twitter:card" content="summary"/>
-  <link rel="icon" href="../assets/logo-favicon.svg"/>
-  <link rel="stylesheet" href="../site.css"/>
-  <meta name="color-scheme" content="dark light"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="theme-color" content="#FCFCFD" media="(prefers-color-scheme: light)"/>
+  <meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)"/>
   <meta name="apple-itunes-app" content="app-id=6838172707"/>
+  <link rel="icon" href="../assets/logo-favicon.svg"/>
+  <link rel="preload" href="../fonts/SchibstedGrotesk-latin.woff2" as="font" type="font/woff2" crossorigin/>
+  <link rel="stylesheet" href="../site.css"/>
   <script>
     // An explicit choice wins; otherwise follow the system appearance.
     (function() {
@@ -29,7 +32,7 @@
   <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
   <script type="text/babel" src="../components-shell.jsx"></script>
-  <script type="text/babel" src="../components-hero.jsx"></script>
+  <script type="text/babel" src="../components-sections.jsx"></script>
   <script type="text/babel" src="../components-docs.jsx"></script>
 </head>
 <body>
@@ -37,10 +40,11 @@
   <script type="text/babel">
     function App() {
       const [theme, setTheme] = useTheme();
+      useScrollToHash();
       return (
         <React.Fragment>
           <a className="skip" href="#main">Skip to content</a>
-          <Nav theme={theme} setTheme={setTheme} base="../" docsHref="./"/>
+          <Nav theme={theme} setTheme={setTheme} base="../" docsHref="./" current="docs"/>
           <main id="main">
             <Docs/>
           </main>
