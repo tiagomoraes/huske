@@ -3,11 +3,13 @@
 // Rules (DESIGN.md):
 // - Content sits on the canvas. No cards around lists or documents; a grouped
 //   `Form` is the only boxed surface, and it is the system's.
-// - Buttons are the system's styles, one size (`.regular`), text-only labels
-//   in Title Case. Primary = accent prominent, Secondary = bordered, Record =
-//   signal red. An icon appears only on an icon-only control, which always
-//   has `help`. One exception: the toolbar's Record carries its disc, the
-//   recording light, as the one control that is the product's own sign.
+// - Buttons follow one authorial capsule vocabulary across every canvas,
+//   sheet and popover: Primary (high-contrast ink capsule), Secondary (frosted
+//   top-lit capsule), Record (signal red capsule), SubtleSignal (ruby-tinted
+//   frosted capsule for Stop beside neutral transport actions), in Title Case.
+//   Inside grouped Settings Forms, native system buttons keep capsule geometry.
+//   Icons appear on icon-only controls (which always carry `help`) and on
+//   universal hardware transport controls (Record, Pause, Stop).
 // - Headings, row labels, tooltips and sentences are in sentence case.
 // - One word for the engine's chunk: "piece", everywhere a person reads it.
 // - Red is the recording light and nothing else. Errors use `Theme.err`.
@@ -97,7 +99,7 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.4)
         .hoverTracking($hovering)
-        .animation(Theme.easeFast, value: hovering)
+        .motion(Theme.easeFast, value: hovering)
         .help(help)
         .accessibilityLabel(help)
     }
@@ -266,5 +268,6 @@ struct FormNote: View {
             .font(.ui(11.5))
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

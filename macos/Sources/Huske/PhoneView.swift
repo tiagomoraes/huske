@@ -65,7 +65,7 @@ struct PhoneView: View {
             .padding(.bottom, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .motion(Theme.ease, value: receivingNeedsAttention)
         // Looking at the pane is a reason to check now, not at the next
         // backoff step (e.g. back from System Settings › Local Network).
@@ -236,6 +236,7 @@ private struct RowMoreMenu<Items: View>: View {
     let accessibilityName: String
     @ViewBuilder var items: Items
     @Environment(\.screenRendering) private var rendering
+    @State private var hovering = false
 
     init(_ accessibilityName: String, @ViewBuilder items: () -> Items) {
         self.accessibilityName = accessibilityName
@@ -255,6 +256,8 @@ private struct RowMoreMenu<Items: View>: View {
             .buttonStyle(.borderless)
             .menuIndicator(.hidden)
             .fixedSize()
+            .hoverTracking($hovering)
+            .motion(Theme.easeFast, value: hovering)
             .help("More")
             .accessibilityLabel(accessibilityName)
         }
@@ -263,9 +266,13 @@ private struct RowMoreMenu<Items: View>: View {
     private var glyph: some View {
         Image(systemName: "ellipsis")
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Theme.ink2)
-            .frame(width: 24, height: 20)
-            .contentShape(Rectangle())
+            .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
+            .frame(width: 26, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
+                    .fill(hovering ? Theme.selection : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
     }
 }
 
@@ -477,7 +484,7 @@ struct PairedDeviceRow: View {
             }
             if superseded {
                 Button("Remove", action: onRemove)
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle(size: .small))
                     .help("Remove this earlier pairing")
             } else {
                 RowMoreMenu("More for \(device.name ?? "this iPhone")") {
@@ -612,12 +619,12 @@ struct PhoneRecordingRow: View {
                 !recording.transcripts.isEmpty
             {
                 Button("Open", action: onReveal)
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle(size: .small))
                     .help(recording.isPartlyTranscribed ? "Show the parts that were transcribed" : "Show the transcript")
             }
             if recording.state == .failed, canRetry {
                 Button(retrying ? "Retrying…" : "Try Again", action: onRetry)
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle(size: .small))
                     .disabled(retrying)
                     .help("Transcribe this recording again")
             }
@@ -839,7 +846,7 @@ struct PairPhoneSheet: View {
             .padding(.bottom, 20)
         }
         .frame(width: 430)
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .motion(Theme.ease, value: phone.pairedFromInvite != nil)
     }
 

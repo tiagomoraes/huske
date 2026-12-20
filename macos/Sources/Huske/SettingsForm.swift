@@ -25,8 +25,9 @@ struct SettingsForm<Content: View>: View {
     var body: some View {
         Form { content }
             .formStyle(.grouped)
+            .buttonBorderShape(.capsule)
             .scrollContentBackground(.hidden)
-            .background(Theme.canvas)
+            .background(Theme.canvas, ignoresSafeAreaEdges: .all)
     }
 }
 
@@ -62,8 +63,7 @@ struct SettingsSectionHeader: View {
 
 // MARK: - titles
 
-/// A setting's title, followed by the accent dot when the settings file
-/// sets the key (rather than the engine's default).
+/// A setting's title in plain words.
 struct SettingTitle: View {
     let title: String
     var explicit = false
@@ -74,26 +74,7 @@ struct SettingTitle: View {
     }
 
     var body: some View {
-        if explicit {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(title)
-                ExplicitDot()
-            }
-        } else {
-            Text(title)
-        }
-    }
-}
-
-/// "This one is set in your settings file."
-struct ExplicitDot: View {
-    var body: some View {
-        Circle()
-            .fill(Theme.accent)
-            .frame(width: 5, height: 5)
-            .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
-            .help("Set in your settings file")
-            .accessibilityLabel("Set in your settings file")
+        Text(title)
     }
 }
 
@@ -345,6 +326,7 @@ struct CommittingTextField: View {
             TextField("", text: $draft, prompt: Text(prompt))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
                 .font(monospaced ? .code(12) : nil)
                 .focused($focused)
                 .onAppear { draft = value }
@@ -430,7 +412,7 @@ struct CommittingTextEditor: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height, alignment: .topLeading)
-        .animation(Theme.easeFast, value: height)
+        .motion(Theme.easeFast, value: height)
         .background(
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                 .fill(Theme.selection.opacity(0.55))
@@ -439,7 +421,7 @@ struct CommittingTextEditor: View {
             RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
                 .strokeBorder(Theme.accent.opacity(focused ? 0.55 : 0), lineWidth: 1)
         )
-        .animation(Theme.easeFast, value: focused)
+        .motion(Theme.easeFast, value: focused)
         // ⌘↩ commits without leaving the field. Mounted only while focused,
         // so two editors on one page never fight over the shortcut.
         .background {
@@ -603,6 +585,7 @@ struct SettingsFootnote: View {
             .font(.ui(11.5))
             .foregroundStyle(Theme.ink2)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

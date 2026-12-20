@@ -13,7 +13,10 @@ enum Theme {
     // MARK: surfaces
 
     /// The window's ground.
-    static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
+    static let canvas = Color(nsColor: canvasNSColor)
+    /// AppKit dynamic colour matching `canvas`, so window chrome and safe-area
+    /// edges never show default system grey behind the floating glass toolbar.
+    static let canvasNSColor = dynamicNSColor(light: 0xFCFCFD, dark: 0x111316)
     /// A soft group on the canvas: cards, setting groups, the dictionary.
     static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21)
     /// Something lifted off a well: a chip, a stand-in control.
@@ -75,14 +78,19 @@ enum Theme {
     private static func dynamic(
         light: UInt32, dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil
     ) -> Color {
-        Color(
-            nsColor: NSColor(
-                name: nil,
-                dynamicProvider: { appearance in
-                    let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    return NSColor(rgb: isDark ? dark : light)
-                        .withAlphaComponent(isDark ? (darkAlpha ?? alpha) : alpha)
-                }))
+        Color(nsColor: dynamicNSColor(light: light, dark: dark, alpha: alpha, darkAlpha: darkAlpha))
+    }
+
+    private static func dynamicNSColor(
+        light: UInt32, dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil
+    ) -> NSColor {
+        NSColor(
+            name: nil,
+            dynamicProvider: { appearance in
+                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                return NSColor(rgb: isDark ? dark : light)
+                    .withAlphaComponent(isDark ? (darkAlpha ?? alpha) : alpha)
+            })
     }
 }
 
@@ -170,89 +178,219 @@ struct StateRing: View {
     }
 }
 
-// MARK: - buttons (the system's own, one vocabulary everywhere)
+// MARK: - buttons (one authorial capsule vocabulary everywhere)
 
-/// The one action a view is for: the system's prominent button in the
-/// person's accent colour. On macOS 26 that is the Liquid Glass capsule.
-struct PrimaryButtonStyle: PrimitiveButtonStyle {
+/// The one main action a view is for: a crisp high-contrast ink capsule
+/// (obsidian in light, porcelain in dark) with a top-lit specular edge.
+struct PrimaryButtonStyle: ButtonStyle {
     var size: ControlSizeVariant = .regular
 
     func makeBody(configuration: Configuration) -> some View {
-        SystemButton(configuration: configuration, kind: .primary, size: size)
+        CapsuleButtonBody(configuration: configuration, kind: .primary, size: size)
     }
 }
 
-/// Everything else a view offers: the system's bordered button.
-struct SecondaryButtonStyle: PrimitiveButtonStyle {
+/// Every supporting action a view offers: a frosted, top-lit capsule that sits
+/// cleanly on both canvas and Liquid Glass surfaces without muddy grey bezels.
+struct SecondaryButtonStyle: ButtonStyle {
     var size: ControlSizeVariant = .regular
 
     func makeBody(configuration: Configuration) -> some View {
-        SystemButton(configuration: configuration, kind: .secondary, size: size)
+        CapsuleButtonBody(configuration: configuration, kind: .secondary, size: size)
     }
 }
 
-/// Start and confirm-stop: the prominent button lit with the signal red.
+/// Start and confirm-stop: a solid capsule lit with the signal red.
 /// Reserved for recording, the one meaning red has.
-struct StopButtonStyle: PrimitiveButtonStyle {
+struct StopButtonStyle: ButtonStyle {
     var size: ControlSizeVariant = .regular
 
     func makeBody(configuration: Configuration) -> some View {
-        SystemButton(configuration: configuration, kind: .record, size: size)
+        CapsuleButtonBody(configuration: configuration, kind: .record, size: size)
     }
 }
 
-private struct SystemButton: View {
-    enum Kind { case primary, secondary, record }
+/// A restrained recording-red action beside neutral controls (such as Stop next
+/// to Pause in the menu bar popover): tinted frosted glass instead of red text
+/// on flat grey.
+struct SubtleSignalButtonStyle: ButtonStyle {
+    var size: ControlSizeVariant = .regular
 
-    let configuration: PrimitiveButtonStyleConfiguration
+    func makeBody(configuration: Configuration) -> some View {
+        CapsuleButtonBody(configuration: configuration, kind: .subtleSignal, size: size)
+    }
+}
+
+private struct CapsuleButtonBody: View {
+    enum Kind { case primary, secondary, record, subtleSignal }
+
+    let configuration: ButtonStyleConfiguration
     let kind: Kind
     let size: ControlSizeVariant
-    /// ImageRenderer draws AppKit buttons as placeholders, so the offscreen
-    /// renderer gets a drawn capsule in the same place.
-    @Environment(\.screenRendering) private var rendering
+
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var pressed: Bool { configuration.isPressed }
 
     var body: some View {
-        if rendering {
-            standIn
-        } else {
-            switch kind {
-            case .primary:
-                Button(configuration).buttonStyle(.borderedProminent).controlSize(size.controlSize)
-            case .secondary:
-                Button(configuration).buttonStyle(.bordered).controlSize(size.controlSize)
-            case .record:
-                Button(configuration).buttonStyle(.borderedProminent).tint(Theme.signal)
-                    .controlSize(size.controlSize)
-            }
+        configuration.label
+            .font(.ui(size.fontSize, .medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, size.hPad)
+            .frame(height: size.height)
+            .background { background }
+            .overlay { border }
+            .contentShape(Capsule())
+            .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
+            .opacity(isEnabled ? 1 : 0.42)
+            .hoverTracking($hovering)
+            .motion(Theme.easeFast, value: hovering)
+            .motion(Theme.easeFast, value: pressed)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary:
+            return Theme.canvas
+        case .secondary:
+            return Theme.ink
+        case .record:
+            return Theme.onSignal
+        case .subtleSignal:
+            return isDark ? Color(nsColor: NSColor(rgb: 0xFF725B)) : Theme.signal
         }
     }
 
-    private var standIn: some View {
-        configuration.label
-            .font(.ui(size.fontSize, kind == .secondary ? .regular : .medium))
-            .foregroundStyle(kind == .secondary ? Theme.ink : Color.white)
-            .padding(.horizontal, size.hPad)
-            .padding(.vertical, size.vPad)
-            .background(Capsule().fill(fill))
-            .opacity(isEnabled ? 1 : 0.45)
+    @ViewBuilder
+    private var background: some View {
+        switch kind {
+        case .primary:
+            Capsule()
+                .fill(Theme.ink)
+                .overlay(
+                    Capsule()
+                        .fill(
+                            pressed
+                                ? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
+                                : (hovering
+                                    ? (isDark ? Color.black.opacity(0.08) : Color.white.opacity(0.10))
+                                    : Color.clear))
+                )
+                .shadow(
+                    color: Color.black.opacity(isDark ? 0.24 : 0.14),
+                    radius: pressed ? 1 : 4,
+                    y: pressed ? 0.5 : 1.5)
+        case .secondary:
+            Capsule()
+                .fill(secondaryFill)
+                .shadow(
+                    color: Color.black.opacity(isDark ? 0 : (hovering ? 0.07 : 0.045)),
+                    radius: pressed ? 0.5 : 2.5,
+                    y: pressed ? 0 : 1)
+        case .record:
+            Capsule()
+                .fill(Theme.signal)
+                .overlay(
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(isDark ? 0.14 : 0.18), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom))
+                )
+                .overlay(
+                    Capsule()
+                        .fill(
+                            pressed
+                                ? Color.black.opacity(0.14)
+                                : (hovering ? Color.white.opacity(0.08) : Color.clear))
+                )
+                .shadow(
+                    color: Theme.signal.opacity(isDark ? 0.22 : 0.26),
+                    radius: pressed ? 1.5 : 6,
+                    y: pressed ? 0.5 : 2)
+        case .subtleSignal:
+            Capsule()
+                .fill(
+                    Theme.signal.opacity(
+                        pressed
+                            ? (isDark ? 0.28 : 0.22)
+                            : (hovering ? (isDark ? 0.21 : 0.16) : (isDark ? 0.14 : 0.10)))
+                )
+        }
     }
 
-    private var fill: Color {
+    private var secondaryFill: Color {
+        if isDark {
+            if pressed { return Color.white.opacity(0.16) }
+            if hovering { return Color.white.opacity(0.125) }
+            return Color.white.opacity(0.075)
+        } else {
+            if pressed { return Color(nsColor: NSColor(rgb: 0xECEEF2)) }
+            if hovering { return Color(nsColor: NSColor(rgb: 0xF5F6F8)) }
+            return Theme.raised
+        }
+    }
+
+    @ViewBuilder
+    private var border: some View {
         switch kind {
-        case .primary: return Theme.accent
-        case .secondary: return Theme.selection
-        case .record: return Theme.signal
+        case .primary:
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(isDark ? 0.35 : 0.18),
+                            Color.white.opacity(0.02),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom),
+                    lineWidth: 0.5)
+        case .secondary:
+            if isDark {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(hovering ? 0.24 : 0.17),
+                                Color.white.opacity(0.05),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom),
+                        lineWidth: 0.5)
+            } else {
+                Capsule()
+                    .strokeBorder(
+                        Color.black.opacity(hovering ? 0.14 : 0.10),
+                        lineWidth: 0.5)
+            }
+        case .record:
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom),
+                    lineWidth: 0.5)
+        case .subtleSignal:
+            Capsule()
+                .strokeBorder(
+                    Theme.signal.opacity(hovering ? (isDark ? 0.42 : 0.34) : (isDark ? 0.28 : 0.22)),
+                    lineWidth: 0.5)
         }
     }
 }
 
 /// A runtime choice between two button styles (SwiftUI's `buttonStyle`
 /// takes one concrete type, and a ternary needs both branches to agree).
-struct AnyButtonStyle: PrimitiveButtonStyle {
+struct AnyButtonStyle: ButtonStyle {
     private let make: (Configuration) -> AnyView
 
-    init<S: PrimitiveButtonStyle>(_ style: S) {
+    init<S: ButtonStyle>(_ style: S) {
         make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
     }
 
@@ -297,7 +435,7 @@ struct LinkButtonStyle: ButtonStyle {
                 }
                 .opacity(isEnabled ? 1 : 0.45)
                 .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
+                .motion(Theme.easeFast, value: hovering)
         }
     }
 }
@@ -340,27 +478,27 @@ extension ToggleStyle where Self == TrailingSwitchStyle {
 enum ControlSizeVariant {
     case regular, large, small
 
+    var height: CGFloat {
+        switch self {
+        case .small: return 26
+        case .regular: return 30
+        case .large: return 34
+        }
+    }
+
     var fontSize: CGFloat {
         switch self {
         case .small: return 12
         case .regular: return 13
-        case .large: return 15
+        case .large: return 13
         }
     }
 
     var hPad: CGFloat {
         switch self {
-        case .small: return 10
-        case .regular: return 14
-        case .large: return 24
-        }
-    }
-
-    var vPad: CGFloat {
-        switch self {
-        case .small: return 4
-        case .regular: return 6
-        case .large: return 11
+        case .small: return 12
+        case .regular: return 15
+        case .large: return 16
         }
     }
 

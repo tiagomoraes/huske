@@ -514,6 +514,7 @@ struct KeyField: View {
             SecureField("", text: $text, prompt: Text(prompt))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
                 .onSubmit(onSubmit)
                 .accessibilityLabel(prompt)
         }

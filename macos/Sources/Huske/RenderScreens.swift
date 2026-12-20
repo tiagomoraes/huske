@@ -45,6 +45,8 @@ enum ScreenRenderer {
 
         var screens: [(String, AnyView)] = [
             ("root-record-active", AnyView(RootView().environment(model))),
+            ("root-record-stop-armed",
+             AnyView(RootView().environment(makeActiveModel()).environment(\.recordControlPreviewStopArmed, true))),
             ("root-record-details",
              AnyView(RootView().environment(makeActiveModel()).environment(\.nowPreviewShowsDetails, true))),
             ("root-record-paused", AnyView(RootView().environment(pausedModel))),
@@ -235,12 +237,14 @@ enum ScreenRenderer {
         popoverRecording.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
         let popoverIdle = makeIdleModel()
         popoverIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        let popoverIdlePlain = makeIdleModel()
         // The recording one is titled by the meeting its transcript names.
         for (name, popoverModel, line, title, height) in [
             ("menubar-popover-recording", popoverRecording,
              "So the decision is to ship the mobile build on Friday and keep the retention review for next week.",
-             "Weekly product sync", CGFloat(520)),
-            ("menubar-popover-idle", popoverIdle, nil, nil, CGFloat(440)),
+             "Weekly product sync", CGFloat(515)),
+            ("menubar-popover-idle", popoverIdle, nil, nil, CGFloat(455)),
+            ("menubar-popover-idle-clean", popoverIdlePlain, nil, nil, CGFloat(285)),
         ] {
             sized.append(
                 (name, AnyView(
@@ -317,7 +321,9 @@ enum ScreenRenderer {
         if windowed {
             host.sceneBridgingOptions = [.toolbars]
             window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = false
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.backgroundColor = Theme.canvasNSColor
             window.toolbarStyle = .unified
             window.toolbar = NSToolbar(identifier: "render")
         }

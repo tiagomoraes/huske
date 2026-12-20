@@ -63,8 +63,8 @@ struct AccessibilityGuideSheet: View {
         }
         .frame(width: 460)
         .background(Theme.canvas)
-        .animation(Theme.ease, value: access.trusted)
-        .animation(Theme.ease, value: access.waiting)
+        .motion(Theme.ease, value: access.trusted)
+        .motion(Theme.ease, value: access.waiting)
     }
 
     private func step(ring: StateRing.Kind, title: String, note: String) -> some View {

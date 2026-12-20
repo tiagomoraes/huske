@@ -32,16 +32,11 @@ struct CommandPaletteOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
-        .animation(Theme.easeFast, value: model.paletteVisible)
+        .motion(Theme.easeFast, value: model.paletteVisible)
         .onChange(of: model.paletteVisible) { _, visible in
             if visible {
                 query = ""
                 selectedIndex = 0
-            }
-        }
-        .onChange(of: searchFocused) { _, focused in
-            // Keep the keyboard anchored to the search field while open.
-            if !focused, model.paletteVisible {
                 searchFocused = true
             }
         }
@@ -85,10 +80,11 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
-        // A control floating over content: the one place the main window
-        // gets a glass panel of its own (DESIGN.md).
-        .modifier(PalettePanelSurface(shape: Self.panelShape, rendering: screenRendering))
         .clipShape(Self.panelShape)
+        // A control floating over content: the one place the main window
+        // gets a glass panel of its own (DESIGN.md). Applied after clipShape
+        // so the glass specular rim is never clipped.
+        .modifier(PalettePanelSurface(shape: Self.panelShape, rendering: screenRendering))
         .shadow(color: .black.opacity(0.14), radius: 28, y: 12)
         .onExitCommand { handleEscape() }
         .accessibilityElement(children: .contain)
@@ -99,7 +95,7 @@ struct CommandPaletteOverlay: View {
 
     private var hairline: some View {
         Rectangle()
-            .fill(Theme.hairline)
+            .fill(Color.primary.opacity(0.08))
             .frame(height: 1)
             .padding(.horizontal, 14)
     }

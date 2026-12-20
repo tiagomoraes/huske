@@ -544,8 +544,8 @@ private struct WordPill: View {
             Capsule(style: .continuous)
                 .strokeBorder(Theme.accent.opacity(isEditing || isDropTargeted ? 0.6 : 0), lineWidth: 1)
         )
-        .animation(Theme.easeFast, value: hovering)
-        .animation(Theme.easeFast, value: emphasized)
+        .motion(Theme.easeFast, value: hovering)
+        .motion(Theme.easeFast, value: emphasized)
     }
 
     private var displayBody: some View {
@@ -716,8 +716,8 @@ private struct CorrectionRuleRow: View {
                 .padding(.horizontal, -4)
         )
         .pointingCursor(hovering: $hovering)
-        .animation(Theme.easeFast, value: hovering)
-        .animation(Theme.ease, value: isHighlighted)
+        .motion(Theme.easeFast, value: hovering)
+        .motion(Theme.ease, value: isHighlighted)
     }
 }
 
@@ -744,7 +744,7 @@ private struct SmallRowIconButton: View {
         }
         .buttonStyle(.plain)
         .pointingCursor(hovering: $hovering)
-        .animation(Theme.easeFast, value: hovering)
+        .motion(Theme.easeFast, value: hovering)
         .help(help)
         .accessibilityLabel(help)
     }

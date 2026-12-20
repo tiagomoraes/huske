@@ -42,7 +42,7 @@ struct OnboardingView: View {
                 .padding(.bottom, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         // If the user installs from a terminal instead, notice and move on.
         .task { await model.pollForBinary() }
     }
@@ -95,7 +95,7 @@ struct EngineSetupActions: View {
                 actions
             }
         }
-        .animation(Theme.ease, value: installer.running)
+        .motion(Theme.ease, value: installer.running)
         .fileImporter(
             isPresented: $pickingBinary,
             allowedContentTypes: [.unixExecutable, .executable, .item]
@@ -220,7 +220,7 @@ struct EngineRepairActions: View {
             EngineSwitcher(prominent: true)
             HStack(spacing: 8) {
                 if model.binaryOverride != nil {
-                    Button("Auto-detect") { model.clearBinaryOverride() }
+                    Button("Auto-Detect") { model.clearBinaryOverride() }
                         .buttonStyle(
                             hasAlternatives
                                 ? AnyButtonStyle(SecondaryButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
@@ -356,10 +356,10 @@ struct InstallConsole: View {
                     LazyVStack(alignment: .leading, spacing: 2) { content }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
                 }
-                // Pinned to the bottom as lines arrive, without `scrollTo`,
-                // which would also scroll whatever scroll view holds this one.
+                // Pinned to the bottom as lines overflow, while short logs still
+                // start cleanly at the top edge.
                 .defaultScrollAnchor(.bottom)
             }
         }

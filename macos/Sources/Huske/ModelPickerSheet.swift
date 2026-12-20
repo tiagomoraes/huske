@@ -38,6 +38,7 @@ struct ModelPickerSheet: View {
                 AnotherModelSection()
             }
             .formStyle(.grouped)
+            .buttonBorderShape(.capsule)
             .scrollContentBackground(.hidden)
             Divider()
             HStack {
@@ -46,6 +47,7 @@ struct ModelPickerSheet: View {
                     store.pickerVisible = false
                     dismiss()
                 }
+                .buttonStyle(PrimaryButtonStyle())
                 // Escape, not Return: Return belongs to the repo field.
                 .keyboardShortcut(.cancelAction)
             }

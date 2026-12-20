@@ -85,13 +85,18 @@ struct TranscriptsView: View {
         HStack(spacing: 0) {
             listColumn
                 .frame(width: 316)
+            Rectangle()
+                .fill(Theme.hairline.opacity(0.75))
+                .frame(width: 1)
+                .padding(.top, 8)
+                .accessibilityHidden(true)
             TranscriptDocumentPane(stretch: selectedStretch)
                 // A conversation's own state (version shown, Markdown view);
                 // stable while that conversation grows by a chunk.
                 .id(selectedStretch?.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .modifier(TranscriptSearch(query: $query, focused: $searchFocused, enabled: !screenRendering))
         .onChange(of: query) { _, newValue in
             visibleLimit = Self.pageSize
@@ -210,7 +215,7 @@ struct TranscriptsView: View {
                 listMenu
             }
             .padding(.horizontal, 22)
-            .padding(.top, 20)
+            .padding(.top, 14)
             .padding(.bottom, 6)
 
             if let hits = searchHits, hits.isEmpty {
@@ -239,23 +244,13 @@ struct TranscriptsView: View {
     }
 
     private var listMenuBody: some View {
-        Menu {
+        TranscriptListMoreMenu {
             Button("Rescan Folder") { model.transcripts.refresh() }
             Button("Show in Finder") {
                 if let root = model.transcripts.root { NSWorkspace.shared.open(root) }
             }
             .disabled(model.transcripts.root == nil)
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.ink2)
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Transcripts folder")
     }
 
     private var list: some View {
@@ -425,7 +420,7 @@ struct TranscriptListRow: View {
         }
         .buttonStyle(.plain)
         .hoverTracking($hovering)
-        .animation(Theme.easeFast, value: hovering)
+        .motion(Theme.easeFast, value: hovering)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .contextMenu {
@@ -613,7 +608,7 @@ struct TranscriptDocumentPane: View {
                     .frame(maxWidth: 700, alignment: .leading)
                     .padding(.leading, 34)
                     .padding(.trailing, 40)
-                    .padding(.top, 26)
+                    .padding(.top, 14)
                     .padding(.bottom, 48)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -895,6 +890,34 @@ struct EllipsisStandIn: View {
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Theme.ink2)
             .frame(width: 28, height: 28)
+    }
+}
+
+/// Ellipsis menu with the same hover wash as `IconButton`.
+private struct TranscriptListMoreMenu<Items: View>: View {
+    @ViewBuilder var items: Items
+    @State private var hovering = false
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
+                        .fill(hovering ? Theme.selection : Color.clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .hoverTracking($hovering)
+        .motion(Theme.easeFast, value: hovering)
+        .help("Transcripts folder")
     }
 }
 

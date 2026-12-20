@@ -74,7 +74,7 @@ struct SettingsPage: View {
         }
         .environment(\.settingsEmbedded, true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
     }
 }
 
@@ -201,7 +201,7 @@ struct EngineInUseSection: View {
         Section {
             LabeledContent {
                 HStack(spacing: 8) {
-                    Button("Auto-detect") { model.clearBinaryOverride() }
+                    Button("Auto-Detect") { model.clearBinaryOverride() }
                         .disabled(model.binaryOverride == nil)
                     Button("Choose…") { pickingBinary = true }
                 }

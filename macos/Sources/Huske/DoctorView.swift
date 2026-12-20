@@ -29,7 +29,7 @@ struct DoctorView: View {
                 if model.doctorRunning {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(model.doctorReport == nil ? "Run checks" : "Run again") {
+                    Button(model.doctorReport == nil ? "Run Checks" : "Run Again") {
                         model.runDoctor()
                     }
                     .keyboardShortcut(.defaultAction)
@@ -51,7 +51,7 @@ struct DoctorView: View {
             }
         } header: {
             SettingsSectionHeader(
-                title: "Check Setup",
+                title: "Check setup",
                 detail: "Audio devices, permissions, models and write paths.",
                 count: summary)
         }

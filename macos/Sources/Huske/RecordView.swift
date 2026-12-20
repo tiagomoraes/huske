@@ -43,7 +43,7 @@ struct RecordView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.canvas)
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
     }
 }
 
@@ -388,6 +388,8 @@ struct ActiveSessionView: View {
                 ) {
                     SessionDetails(snapshot: snapshot)
                         .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
+                        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
+                        .modifier(HiddenToolbarBackground())
                 }
                 .task(id: snapshot.lastSavedPath) { await absorbLatest() }
         }
@@ -410,7 +412,7 @@ struct ActiveSessionView: View {
                         MicrophoneMenu(snapshot: snapshot)
                         IconButton(
                             symbol: "info.circle",
-                            help: showsDetails ? "Hide Session Details" : "Show Session Details",
+                            help: showsDetails ? "Hide session details" : "Show session details",
                             active: showsDetails || previewShowsDetails
                         ) {
                             showsDetails.toggle()
@@ -563,6 +565,7 @@ struct SessionClock: View {
     var font: Font = .figures(13, .medium)
     var tint: Color = Theme.ink2
     var kerning: CGFloat = 0
+    var showsHelp = true
 
     @ViewBuilder
     var body: some View {
@@ -582,7 +585,7 @@ struct SessionClock: View {
             .font(font)
             .kerning(kerning)
             .foregroundStyle(tint)
-            .help(endedAt == nil ? "Session duration" : "Recorded duration")
+            .help(showsHelp ? (endedAt == nil ? "Session duration" : "Recorded duration") : "")
     }
 
     static func format(_ interval: TimeInterval) -> String {
@@ -990,12 +993,11 @@ struct MicrophoneMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
     let snapshot: ControlSnapshot
+    @State private var hovering = false
 
     var body: some View {
         if rendering {
             label
-                .padding(.horizontal, 8)
-                .frame(height: 28)
         } else {
             Menu {
                 if let devices = model.session.devices {
@@ -1019,7 +1021,8 @@ struct MicrophoneMenu: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .pointingCursor()
+            .hoverTracking($hovering)
+            .motion(Theme.easeFast, value: hovering)
             .onAppear { model.session.refreshDevices() }
             .help("Switch the microphone. Takes effect right away.")
         }
@@ -1036,7 +1039,14 @@ struct MicrophoneMenu: View {
                 .font(.system(size: 8.5, weight: .semibold))
                 .foregroundStyle(Theme.ink3)
         }
-        .foregroundStyle(Theme.ink2)
+        .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
+        .padding(.horizontal, 9)
+        .frame(height: 28)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
+                .fill(hovering ? Theme.selection : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
     }
 }
 

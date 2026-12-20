@@ -53,7 +53,7 @@ struct RecoverSheet: View {
         .padding(24)
         .frame(width: 540)
         .background(Theme.canvas)
-        .animation(Theme.ease, value: running)
+        .motion(Theme.ease, value: running)
     }
 
     @ViewBuilder

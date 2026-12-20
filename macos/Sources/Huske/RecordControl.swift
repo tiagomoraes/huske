@@ -18,6 +18,7 @@ import SwiftUI
 struct RecordControl: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var screenRendering
+    @Environment(\.recordControlPreviewStopArmed) private var previewStopArmed
 
     /// Stop is two-step here: the ambient control is easy to hit by accident
     /// and a stop cannot be undone (restarting mints a new session id, so the
@@ -26,12 +27,14 @@ struct RecordControl: View {
     @State private var stopArmed = false
     @State private var disarmTask: Task<Void, Never>?
 
+    private var isStopArmed: Bool { stopArmed || previewStopArmed }
+
     private static let armedSeconds: UInt64 = 3
 
     var body: some View {
         content
             .motion(Theme.morph, value: status)
-            .motion(Theme.ease, value: stopArmed)
+            .motion(Theme.ease, value: isStopArmed)
             .onChange(of: status) { _, new in
                 disarmStop()
                 announce(new)
@@ -121,26 +124,28 @@ struct RecordControl: View {
     // MARK: live
 
     private func live(_ snapshot: ControlSnapshot) -> some View {
-        HStack(spacing: 2) {
-            Button {
-                model.pane = .record
-            } label: {
-                HStack(spacing: 7) {
-                    LiveMark(snapshot: snapshot, size: 18)
-                    SessionClock(
-                        startedAt: snapshot.sessionStartedAt,
-                        endedAt: model.session.stopRequestedAt,
-                        font: .figures(13, .medium),
-                        // Dimmed while paused: the session clock still counts,
-                        // but it is no longer counting recorded audio.
-                        tint: snapshot.paused ? Theme.ink3 : Theme.ink)
+        let onNow = model.pane == .record
+        return HStack(spacing: 2) {
+            // Only clickable when another pane is open: on Now, hovering the
+            // elapsed time must not show a nested pill or a redundant "Show Now".
+            if onNow {
+                clockReadout(snapshot)
+                    .padding(.leading, 8)
+                    .padding(.trailing, 8)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(snapshot.paused ? "Paused" : "Recording")
+            } else {
+                Button {
+                    model.pane = .record
+                } label: {
+                    clockReadout(snapshot)
+                        .padding(.leading, 7)
+                        .padding(.trailing, 8)
                 }
-                .padding(.leading, 6)
-                .padding(.trailing, 8)
+                .buttonStyle(TransportButtonStyle(shape: .capsule))
+                .help("Show Now (⌘1)")
+                .accessibilityLabel(snapshot.paused ? "Paused. Show Now" : "Recording. Show Now")
             }
-            .buttonStyle(TransportButtonStyle())
-            .help("Show Now")
-            .accessibilityLabel(snapshot.paused ? "Paused. Show Now" : "Recording. Show Now")
 
             if snapshot.stopping {
                 HStack(spacing: 6) {
@@ -153,9 +158,9 @@ struct RecordControl: View {
                 .help("Transcribing what is left, then stopping")
             } else {
                 Rectangle()
-                    .fill(Theme.hairline)
-                    .frame(width: 1, height: 16)
-                    .padding(.horizontal, 3)
+                    .fill(Color.primary.opacity(0.14))
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 2)
                     .accessibilityHidden(true)
 
                 Button {
@@ -163,25 +168,44 @@ struct RecordControl: View {
                     model.session.pauseResume()
                 } label: {
                     Image(systemName: snapshot.paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 28)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(width: 24, height: 24)
                 }
-                .buttonStyle(TransportButtonStyle())
+                .buttonStyle(TransportButtonStyle(shape: .circle))
                 .help(snapshot.paused ? "Resume recording" : "Pause recording")
                 .accessibilityLabel(snapshot.paused ? "Resume recording" : "Pause recording")
 
                 stopButton
             }
         }
+        // Concentric inset inside the outer Liquid Glass toolbar capsule so
+        // hover washes and the armed Stop pill keep equal breathing room from
+        // the glass rim on every edge.
+        .padding(.leading, onNow ? 2 : 3)
+        .padding(.trailing, 4)
         .frame(height: 28)
         .toolbarCapsuleBeforeGlass()
+    }
+
+    private func clockReadout(_ snapshot: ControlSnapshot) -> some View {
+        HStack(spacing: 7) {
+            LiveMark(snapshot: snapshot, size: 17)
+            SessionClock(
+                startedAt: snapshot.sessionStartedAt,
+                endedAt: model.session.stopRequestedAt,
+                font: .figures(13, .medium),
+                // Dimmed while paused: the session clock still counts,
+                // but it is no longer counting recorded audio.
+                tint: snapshot.paused ? Theme.ink3 : Theme.ink,
+                showsHelp: false)
+        }
     }
 
     /// An icon until armed; armed, it says "Stop" in the recording red, and
     /// the second click is the real stop. It disarms itself after a moment.
     private var stopButton: some View {
         Button {
-            if stopArmed {
+            if isStopArmed {
                 disarmStop()
                 model.session.requestStop()
             } else {
@@ -189,25 +213,27 @@ struct RecordControl: View {
             }
         } label: {
             Group {
-                if stopArmed {
+                if isStopArmed {
                     Text("Stop")
-                        .font(.ui(12.5, .semibold))
+                        .font(.ui(12, .semibold))
                         .foregroundStyle(Theme.onSignal)
-                        .padding(.horizontal, 12)
-                        .frame(height: 24)
+                        .padding(.horizontal, 11)
+                        .frame(height: 22)
                         .background(Capsule().fill(Theme.signal))
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        .padding(.leading, 2)
+                        .padding(.trailing, 2)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 } else {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 28)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .frame(width: 24, height: 24)
                         .transition(.opacity)
                 }
             }
         }
-        .buttonStyle(TransportButtonStyle(washes: !stopArmed))
-        .help(stopArmed ? "Click again to stop. Cancels itself in a moment." : "Stop recording (asks once more)")
-        .accessibilityLabel(stopArmed ? "Confirm stop recording" : "Stop recording, needs confirmation")
+        .buttonStyle(TransportButtonStyle(shape: .circle, washes: !isStopArmed))
+        .help(isStopArmed ? "Click again to stop. Cancels itself in a moment." : "Stop recording (asks once more)")
+        .accessibilityLabel(isStopArmed ? "Confirm stop recording" : "Stop recording, needs confirmation")
     }
 
     // MARK: starting, failed
@@ -223,14 +249,14 @@ struct RecordControl: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
-                    .frame(width: 24)
+                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(TransportButtonStyle())
+            .buttonStyle(TransportButtonStyle(shape: .circle))
             .help("Cancel starting the session")
             .accessibilityLabel("Cancel starting the session")
         }
         .padding(.leading, 10)
-        .padding(.trailing, 2)
+        .padding(.trailing, 4)
         .frame(height: 28)
         .help(help)
         .toolbarCapsuleBeforeGlass()
@@ -248,7 +274,7 @@ struct RecordControl: View {
                     .symbolRenderingMode(.multicolor)
                     .padding(.horizontal, 8)
             }
-            .buttonStyle(TransportButtonStyle())
+            .buttonStyle(TransportButtonStyle(shape: .capsule))
             .help(message)
             Button {
                 model.session.dismissFailure()
@@ -258,9 +284,10 @@ struct RecordControl: View {
                     .font(.ui(12.5, .semibold))
                     .padding(.horizontal, 8)
             }
-            .buttonStyle(TransportButtonStyle())
+            .buttonStyle(TransportButtonStyle(shape: .capsule))
             .help("Try starting again")
         }
+        .padding(.horizontal, 3)
         .frame(height: 28)
         .toolbarCapsuleBeforeGlass()
     }
@@ -371,17 +398,21 @@ struct MarkGlyph: View {
 }
 
 /// A transport button inside the toolbar capsule: no bezel of its own (the
-/// capsule is the bezel), a soft wash on hover, a deeper one when pressed.
+/// capsule is the bezel), a subtle concentric wash on hover and press.
 struct TransportButtonStyle: ButtonStyle {
+    enum HighlightShape { case circle, capsule }
+
+    var shape: HighlightShape = .capsule
     /// False for a label that brings its own fill (the armed Stop).
     var washes = true
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, washes: washes)
+        StyledBody(configuration: configuration, shape: shape, washes: washes)
     }
 
     private struct StyledBody: View {
         let configuration: Configuration
+        let shape: HighlightShape
         let washes: Bool
         @Environment(\.isEnabled) private var isEnabled
         @State private var hovering = false
@@ -389,21 +420,34 @@ struct TransportButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .foregroundStyle(Theme.ink)
-                .frame(height: 26)
-                .background(
-                    Capsule()
-                        .fill(
-                            washes
-                                ? (configuration.isPressed
-                                    ? Theme.selection.opacity(1.6)
-                                    : (hovering ? Theme.selection : Color.clear))
-                                : Color.clear)
-                )
+                .frame(height: 24)
+                .background {
+                    if washes {
+                        let fill = configuration.isPressed
+                            ? Color.primary.opacity(0.14)
+                            : (hovering ? Color.primary.opacity(0.085) : Color.clear)
+                        switch shape {
+                        case .circle: Circle().fill(fill)
+                        case .capsule: Capsule().fill(fill)
+                        }
+                    }
+                }
                 .contentShape(Capsule())
                 .opacity(isEnabled ? 1 : 0.4)
                 .hoverTracking($hovering)
-                .animation(Theme.easeFast, value: hovering)
+                .motion(Theme.easeFast, value: hovering)
         }
+    }
+}
+
+private struct RecordControlPreviewStopArmedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var recordControlPreviewStopArmed: Bool {
+        get { self[RecordControlPreviewStopArmedKey.self] }
+        set { self[RecordControlPreviewStopArmedKey.self] = newValue }
     }
 }
 

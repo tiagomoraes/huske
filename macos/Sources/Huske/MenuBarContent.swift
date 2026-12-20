@@ -62,6 +62,7 @@ enum MenuBarWords {
 struct MenuBarPopover: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.screenRendering) private var rendering
 
     /// Offscreen renders: stands in for the last transcribed line.
@@ -75,7 +76,7 @@ struct MenuBarPopover: View {
     @State private var meetingTitle: (session: String, title: String)?
     @State private var window: NSWindow?
 
-    static let width: CGFloat = 320
+    static let width: CGFloat = 304
 
     var body: some View {
         let session = model.session
@@ -93,16 +94,17 @@ struct MenuBarPopover: View {
                         .foregroundStyle(Theme.ink3)
                         .frame(width: 16)
                     Text(phone.replacingOccurrences(of: "iPhone: ", with: ""))
-                        .font(.ui(12.5))
+                        .font(.ui(12))
                         .foregroundStyle(Theme.ink2)
                 }
+                .padding(.horizontal, 6)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(phone)
             }
             divider
             footer
         }
-        .padding(16)
+        .padding(12)
         .frame(width: Self.width)
         .background {
             // The offscreen renderer draws AppKit views as placeholders.
@@ -115,36 +117,51 @@ struct MenuBarPopover: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 12)
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 10)
     }
 
     // MARK: recording
 
     @ViewBuilder
     private func recording(_ snap: ControlSnapshot) -> some View {
-        Text(title(snap))
-            .font(.ui(13.5, .semibold))
-            .foregroundStyle(Theme.ink)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .accessibilityAddTraits(.isHeader)
-        HStack(alignment: .firstTextBaseline) {
-            clock(startedAt: snap.sessionStartedAt)
-            Spacer()
-            stateMark(snap)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(title(snap))
+                    .font(.ui(13.5, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                stateMark(snap)
+            }
+
+            clock(startedAt: snap.sessionStartedAt, dimmed: snap.paused || snap.stopping)
+                .padding(.top, 2)
         }
+        .padding(.horizontal, 6)
         .padding(.top, 2)
 
         if let line = previewLine ?? lastLine {
-            Rectangle().fill(Theme.hairline).frame(height: 1).padding(.top, 12)
             Text(line)
-                .font(.reading(13.5))
+                .font(.reading(13))
                 .foregroundStyle(Theme.ink2)
                 .lineSpacing(3)
                 .lineLimit(3)
                 // The newest words matter; an overlong line loses its start.
                 .truncationMode(.head)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.045))
+                )
                 .padding(.top, 10)
                 .help("The last line Huske transcribed")
         }
@@ -153,43 +170,70 @@ struct MenuBarPopover: View {
             Button {
                 model.session.pauseResume()
             } label: {
-                Text(snap.paused ? "Resume" : "Pause").frame(maxWidth: .infinity)
+                HStack(spacing: 6) {
+                    Image(systemName: snap.paused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(snap.paused ? "Resume" : "Pause")
+                }
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(SecondaryButtonStyle(size: .large))
             .disabled(snap.stopping)
+
             Button {
                 model.session.requestStop()
             } label: {
-                // Red is recording's colour: the word that ends it wears it.
-                Text("Stop").foregroundStyle(Theme.signal).frame(maxWidth: .infinity)
+                HStack(spacing: 6) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("Stop")
+                }
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(SubtleSignalButtonStyle(size: .large))
             .disabled(snap.stopping)
         }
-        .padding(.top, 14)
+        .padding(.top, 12)
 
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Toggle(isOn: Binding(
                 get: { snap.screenshotsEnabled },
                 set: { _ in model.session.toggleScreenshots() })
             ) {
-                Text("Screenshots").font(.ui(12.5)).foregroundStyle(Theme.ink2)
+                HStack(spacing: 8) {
+                    Image(systemName: "camera")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 16)
+                    Text("Screenshots")
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink2)
+                }
             }
             .toggleStyle(.trailingSwitch)
             Toggle(isOn: Binding(
                 get: { snap.distillEnabled },
                 set: { _ in model.session.toggleDistill() })
             ) {
-                Text("Transcript cleanup").font(.ui(12.5)).foregroundStyle(Theme.ink2)
+                HStack(spacing: 8) {
+                    Image(systemName: "pencil.line")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 16)
+                    Text("Transcript cleanup")
+                        .font(.ui(12.5))
+                        .foregroundStyle(Theme.ink2)
+                }
             }
             .toggleStyle(.trailingSwitch)
         }
-        .padding(.top, 14)
+        .padding(.horizontal, 6)
+        .padding(.top, 12)
 
         // A meeting still to come today, if one is: Join stays a click away.
         if let next = model.calendar.nextMeeting, !next.isHappening(at: model.calendar.now) {
             divider
-            agenda(next: next, showHeader: true)
+            compactNextMeeting(next)
         }
     }
 
@@ -203,51 +247,55 @@ struct MenuBarPopover: View {
         return "Recording \(started.formatted(date: .omitted, time: .shortened))"
     }
 
-    /// The state, said once: the clock running is "recording", so that is
-    /// only the red dot; paused and finishing get their word.
+    /// The state, said once: while recording, the live Huske mark carries both
+    /// the red recording light and live level motion; paused and finishing get
+    /// their quiet label.
     @ViewBuilder
     private func stateMark(_ snap: ControlSnapshot) -> some View {
-        if snap.paused || snap.stopping {
-            HStack(spacing: 6) {
+        if snap.stopping {
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text("Finishing…")
+                    .font(.ui(11.5, .medium))
+                    .foregroundStyle(Theme.ink2)
+            }
+        } else if snap.paused {
+            HStack(spacing: 5) {
                 Circle()
                     .fill(Theme.ink3)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
-                Text(MenuBarWords.state(snap))
-                    .font(.ui(12))
+                Text("Paused")
+                    .font(.ui(11.5, .medium))
                     .foregroundStyle(Theme.ink2)
             }
         } else {
-            Circle()
-                .fill(Theme.signal)
-                .frame(width: 8, height: 8)
-                // On the digits' middle, not their baseline.
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 12 }
+            LiveMark(snapshot: snap, size: 17)
                 .accessibilityElement()
                 .accessibilityLabel("Recording")
         }
     }
 
     @ViewBuilder
-    private func clock(startedAt: Date?) -> some View {
+    private func clock(startedAt: Date?, dimmed: Bool) -> some View {
         if let startedAt {
             if rendering {
-                clockText(Date().timeIntervalSince(startedAt))
+                clockText(Date().timeIntervalSince(startedAt), dimmed: dimmed)
             } else {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    clockText(context.date.timeIntervalSince(startedAt))
+                    clockText(context.date.timeIntervalSince(startedAt), dimmed: dimmed)
                 }
             }
         } else {
-            clockText(0)
+            clockText(0, dimmed: dimmed)
         }
     }
 
-    private func clockText(_ interval: TimeInterval) -> some View {
+    private func clockText(_ interval: TimeInterval, dimmed: Bool) -> some View {
         Text(Self.format(interval))
-            .font(.figures(34, .light))
-            .kerning(-1)
-            .foregroundStyle(Theme.ink)
+            .font(.figures(36, .light))
+            .kerning(-1.2)
+            .foregroundStyle(dimmed ? Theme.ink3 : Theme.ink)
             .accessibilityLabel("Recording for \(Self.format(interval))")
     }
 
@@ -264,25 +312,26 @@ struct MenuBarPopover: View {
 
     @ViewBuilder
     private var idle: some View {
-        HStack(alignment: .center, spacing: 8) {
-            LogoMark(size: 18, tiled: false)
+        HStack(alignment: .center, spacing: 7) {
+            LogoMark(size: 16, tiled: false)
             Text("Huske")
                 .font(.ui(13, .semibold))
                 .foregroundStyle(Theme.ink)
             Spacer()
-            Text(model.binaryMissing ? "Needs its engine" : "Not recording")
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink3)
+            Text(model.binaryMissing ? "Needs engine" : "Ready")
+                .font(.ui(11.5))
+                .foregroundStyle(model.binaryMissing ? Theme.warn : Theme.ink3)
         }
+        .padding(.horizontal, 6)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
 
-        Button {
+        PopoverRecordTile(
+            subtitle: idleSubtitle,
+            disabled: model.binaryMissing
+        ) {
             model.startRecording()
-        } label: {
-            Text("Record").frame(maxWidth: .infinity)
         }
-        .buttonStyle(StopButtonStyle())
-        .disabled(model.binaryMissing)
-        .padding(.top, 14)
 
         let calendar = model.calendar
         if let next = calendar.nextMeeting {
@@ -291,30 +340,72 @@ struct MenuBarPopover: View {
         } else if calendar.enabled, calendar.access.canRead {
             divider
             Text("No more meetings today")
-                .font(.ui(12.5))
+                .font(.ui(12))
                 .foregroundStyle(Theme.ink3)
+                .padding(.horizontal, 6)
         }
+    }
+
+    private var idleSubtitle: String {
+        if model.binaryMissing { return "Install the recording engine to start" }
+        let includesMacAudio = model.config.string("system_audio_backend", default: "auto") != "off"
+        if let report = model.devicesReport,
+           let device = report.devices.first(where: { $0.index == report.resolvedIndex })?.name
+        {
+            return includesMacAudio ? "\(device) & Mac audio" : device
+        }
+        return includesMacAudio ? "Microphone & Mac audio" : "Your microphone"
     }
 
     // MARK: agenda (ADR 0016)
 
+    /// While recording, an upcoming meeting takes one compact row with a small
+    /// Join capsule instead of a full-width button bar.
+    private func compactNextMeeting(_ next: MeetingEvent) -> some View {
+        let calendar = model.calendar
+        return HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Next meeting")
+                    .font(.ui(11, .semibold))
+                    .foregroundStyle(Theme.ink3)
+                Text(next.displayTitle)
+                    .font(.ui(12.5, .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text(MenuBarWords.whenLine(next, now: calendar.now))
+                    .font(.figures(11.5))
+                    .foregroundStyle(Theme.ink2)
+            }
+            Spacer(minLength: 6)
+            if next.hasCallLink {
+                Button("Join") {
+                    model.calendar.perform(.join, on: next)
+                    close()
+                }
+                .buttonStyle(SecondaryButtonStyle(size: .small))
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
     @ViewBuilder
     private func agenda(next: MeetingEvent, showHeader: Bool) -> some View {
         let calendar = model.calendar
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             if showHeader {
                 Text(next.isHappening(at: calendar.now) ? "Happening now" : "Next meeting")
-                    .font(.ui(12, .semibold))
+                    .font(.ui(11.5, .semibold))
                     .foregroundStyle(Theme.ink3)
             }
             Text(next.displayTitle)
-                .font(.ui(13, .medium))
+                .font(.ui(13, .semibold))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
             Text(MenuBarWords.whenLine(next, now: calendar.now))
                 .font(.figures(12))
                 .foregroundStyle(Theme.ink2)
         }
+        .padding(.horizontal, 6)
         meetingButtons(next)
             .padding(.top, 10)
 
@@ -322,33 +413,32 @@ struct MenuBarPopover: View {
         if !later.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Later today")
-                    .font(.ui(12, .semibold))
+                    .font(.ui(11.5, .semibold))
                     .foregroundStyle(Theme.ink3)
+                    .padding(.horizontal, 6)
                     .padding(.bottom, 2)
                 ForEach(Array(later)) { meeting in
                     laterRow(meeting)
                 }
             }
-            .padding(.top, 14)
+            .padding(.top, 12)
         }
     }
 
-    /// Join and Record, Join, Record: the same choices the menu offers, as
-    /// plain buttons; the popover's one lit button is Record (or Stop).
+    /// Join and Record, Join, Record: compact frosted capsules.
     @ViewBuilder
     private func meetingButtons(_ meeting: MeetingEvent) -> some View {
         let state = model.calendar.recordingState
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             if meeting.hasCallLink {
                 if state != .recording {
                     Button {
                         model.calendar.perform(.joinAndRecord, on: meeting)
                         close()
                     } label: {
-                        // Its own width; the shorter choices share the rest.
                         Text("Join and Record").lineLimit(1).fixedSize()
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle(size: .small))
                     .disabled(model.binaryMissing)
                 }
                 Button {
@@ -357,7 +447,7 @@ struct MenuBarPopover: View {
                 } label: {
                     Text("Join").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(SecondaryButtonStyle(size: .small))
             }
             if state != .recording {
                 Button {
@@ -365,7 +455,7 @@ struct MenuBarPopover: View {
                 } label: {
                     Text(state == .paused ? "Resume" : "Record").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(SecondaryButtonStyle(size: .small))
                 .disabled(model.binaryMissing)
             }
         }
@@ -373,30 +463,12 @@ struct MenuBarPopover: View {
 
     @ViewBuilder
     private func laterRow(_ meeting: MeetingEvent) -> some View {
-        let label = HStack(spacing: 10) {
-            Text(meeting.start.formatted(date: .omitted, time: .shortened))
-                .font(.figures(12.5))
-                .foregroundStyle(Theme.ink3)
-                .frame(width: 44, alignment: .leading)
-            Text(meeting.displayTitle)
-                .font(.ui(12.5))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
         if rendering {
-            label
+            PopoverLaterLabel(meeting: meeting, hovering: false)
         } else {
-            Menu {
+            PopoverLaterRow(meeting: meeting) {
                 laterActions(meeting)
-            } label: {
-                label
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
         }
     }
 
@@ -420,19 +492,27 @@ struct MenuBarPopover: View {
     // MARK: footer
 
     private var footer: some View {
-        HStack(spacing: 4) {
-            Button("Open Huske") {
+        VStack(alignment: .leading, spacing: 1) {
+            PopoverMenuRow(symbol: "macwindow", title: "Open Huske") {
                 close()
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "main")
             }
-            .buttonStyle(LinkButtonStyle(fontSize: 12.5, tint: Theme.ink2, hoverTint: Theme.ink))
-            Spacer()
-            IconButton(symbol: "folder", help: "Open transcripts folder") {
+            PopoverMenuRow(symbol: "folder", title: "Transcripts Folder") {
                 close()
                 MenuBarWords.openTranscripts(model)
             }
-            IconButton(symbol: "power", help: "Quit Huske") {
+            PopoverMenuRow(symbol: "gearshape", title: "Settings…", shortcut: "⌘,") {
+                close()
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            }
+            Rectangle()
+                .fill(Color.primary.opacity(0.07))
+                .frame(height: 1)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 5)
+            PopoverMenuRow(symbol: "power", title: "Quit Huske", shortcut: "⌘Q", muted: true) {
                 NSApp.terminate(nil)
             }
         }
@@ -488,5 +568,213 @@ private struct MenuBarWindowReader: NSViewRepresentable {
         if window !== nsView.window {
             DispatchQueue.main.async { window = nsView.window }
         }
+    }
+}
+
+// MARK: - popover controls
+
+/// The idle primary control: a calm translucent hardware-style tile where only
+/// the circular record light carries signal red.
+private struct PopoverRecordTile: View {
+    let subtitle: String
+    let disabled: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.signal)
+                        .overlay(
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.22), Color.clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom))
+                        )
+                        .shadow(color: Theme.signal.opacity(isDark ? 0.25 : 0.28), radius: 5, y: 1.5)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 9, height: 9)
+                }
+                .frame(width: 30, height: 30)
+                .scaleEffect(!reduceMotion && hovering ? 1.04 : 1)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Start Recording")
+                        .font(.ui(13, .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(subtitle)
+                        .font(.ui(11.5))
+                        .foregroundStyle(Theme.ink2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+
+                Spacer(minLength: 6)
+
+                Text("⌘R")
+                    .font(.figures(11, .medium))
+                    .foregroundStyle(Theme.ink3)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.primary.opacity(isDark ? 0.08 : 0.06))
+                    )
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(tileFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(tileBorder, lineWidth: 0.5)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PopoverPressStyle())
+        .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1)
+        .hoverTracking($hovering)
+        .motion(Theme.easeFast, value: hovering)
+        .help("Start recording (⌘R)")
+    }
+
+    private var tileFill: Color {
+        if isDark {
+            return Color.white.opacity(hovering ? 0.115 : 0.065)
+        } else {
+            return hovering ? Color.black.opacity(0.065) : Color.black.opacity(0.038)
+        }
+    }
+
+    private var tileBorder: AnyShapeStyle {
+        if isDark {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color.white.opacity(hovering ? 0.22 : 0.14), Color.white.opacity(0.04)],
+                    startPoint: .top,
+                    endPoint: .bottom))
+        } else {
+            return AnyShapeStyle(Color.black.opacity(hovering ? 0.12 : 0.08))
+        }
+    }
+}
+
+/// A native-feeling popover footer row: full-width concentric highlight,
+/// aligned monochrome symbol, crisp title and optional keyboard hint.
+private struct PopoverMenuRow: View {
+    let symbol: String
+    let title: String
+    var shortcut: String? = nil
+    var muted: Bool = false
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(hovering ? Theme.ink : (muted ? Theme.ink3 : Theme.ink2))
+                    .frame(width: 16)
+                Text(title)
+                    .font(.ui(12.5))
+                    .foregroundStyle(muted && !hovering ? Theme.ink2 : Theme.ink)
+                Spacer(minLength: 8)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(.figures(11))
+                        .foregroundStyle(Theme.ink3)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(hovering ? Color.primary.opacity(isDark ? 0.10 : 0.07) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .hoverTracking($hovering)
+        .motion(Theme.easeFast, value: hovering)
+    }
+}
+
+private struct PopoverLaterLabel: View {
+    let meeting: MeetingEvent
+    let hovering: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(meeting.start.formatted(date: .omitted, time: .shortened))
+                .font(.figures(12))
+                .foregroundStyle(Theme.ink3)
+                .frame(width: 42, alignment: .leading)
+            Text(meeting.displayTitle)
+                .font(.ui(12.5))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "ellipsis")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Theme.ink3)
+                .opacity(hovering ? 1 : 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(hovering ? Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06) : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+private struct PopoverLaterRow<MenuItems: View>: View {
+    let meeting: MeetingEvent
+    @ViewBuilder var menuItems: MenuItems
+    @State private var hovering = false
+
+    var body: some View {
+        Menu {
+            menuItems
+        } label: {
+            PopoverLaterLabel(meeting: meeting, hovering: hovering)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .hoverTracking($hovering)
+        .motion(Theme.easeFast, value: hovering)
+    }
+}
+
+private struct PopoverPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .motion(Theme.easeFast, value: configuration.isPressed)
     }
 }
