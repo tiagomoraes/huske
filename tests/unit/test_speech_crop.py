@@ -141,7 +141,14 @@ def test_worker_transcribes_whole_when_disabled() -> None:
 
 
 def test_loud_stationary_noises_above_minus_42db_are_discarded() -> None:
-    """Steady white, fan, pink, brown noise, hum, and hiss above -42 dBFS produce no spans."""
+    """Steady white, fan, pink noise, hum, and hiss above -42 dBFS produce no spans.
+
+    Strong brown rumble is deliberately not on this list: inside the voice band
+    it looks like a voiced spectral tilt, and the only check that told it apart
+    (a whole-spectrum voice ratio) also discarded real speech spoken over
+    rumble. The crop keeps such audio (as before this detector existed); the
+    capture VAD still never opens a chunk on steady rumble alone.
+    """
     from scipy.signal import butter, lfilter
 
     rng = np.random.default_rng(99)
@@ -158,10 +165,6 @@ def test_loud_stationary_noises_above_minus_42db_are_discarded() -> None:
     pink = lfilter(b_pink, a_pink, rng.standard_normal(n))
     pink = (pink / np.sqrt(np.mean(pink**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
 
-    b_brown, a_brown = butter(1, 150.0 / (SR / 2))
-    brown = lfilter(b_brown, a_brown, rng.standard_normal(n))
-    brown = (brown / np.sqrt(np.mean(brown**2)) * 10 ** (-30.0 / 20.0)).astype(np.float32)
-
     t = np.arange(n, dtype=np.float64) / SR
     hum = (0.04 * np.sin(2 * np.pi * 60.0 * t)).astype(np.float32)
 
@@ -173,7 +176,6 @@ def test_loud_stationary_noises_above_minus_42db_are_discarded() -> None:
         ("white", white),
         ("fan", fan),
         ("pink", pink),
-        ("brown", brown),
         ("hum", hum),
         ("hiss", hiss),
     ]:
@@ -240,3 +242,48 @@ def test_wav_and_chunk_has_speech(tmp_path: Any) -> None:
     assert chunk_has_speech({"microphone": silent_48k, "system": silent_48k}) is False
     assert chunk_has_speech({"microphone": silent_48k, "system": voiced_48k}) is True
     assert chunk_has_speech({}) is False
+
+
+def _harmonic_voice(sr: int, seconds: float, level_db: float) -> np.ndarray:
+    t = np.arange(round(sr * seconds), dtype=np.float64) / sr
+    voice = (
+        0.06 * np.sin(2 * np.pi * 220.0 * t)
+        + 0.04 * np.sin(2 * np.pi * 440.0 * t)
+        + 0.02 * np.sin(2 * np.pi * 660.0 * t)
+    )
+    return (voice / np.sqrt(np.mean(voice**2)) * 10 ** (level_db / 20.0)).astype(np.float32)
+
+
+def test_speech_over_louder_rumble_is_kept() -> None:
+    """Sub-band rumble louder than the speaker must not make the crop drop them."""
+    from scipy.signal import butter, lfilter
+
+    rng = np.random.default_rng(31)
+    n = SR * 20
+    b, a = butter(4, 60.0 / (SR / 2))
+    rumble = lfilter(b, a, rng.standard_normal(n))
+    audio = (rumble / np.sqrt(np.mean(rumble**2)) * 10 ** (-35.0 / 20.0)).astype(np.float32)
+    audio[SR * 8 : SR * 13] += _harmonic_voice(SR, 5.0, -42.0)
+
+    plan = plan_speech_crop(audio, SR)
+    assert plan is not None and len(plan.spans) == 1
+    assert plan.spans[0].start / SR == pytest.approx(8.0 - PAD_BEFORE_SECONDS, abs=0.1)
+    assert plan.spans[0].end / SR == pytest.approx(13.0 + PAD_AFTER_SECONDS, abs=0.1)
+
+
+def test_wav_with_hiss_above_the_asr_band_still_has_speech(tmp_path: Any) -> None:
+    """48 kHz chunk WAVs carry 8-24 kHz hiss that 16 kHz ASR audio never sees."""
+    import soundfile as sf
+    from scipy.signal import butter, lfilter
+
+    from huske.transcribe.speech_crop import wav_has_speech
+
+    sr = 48000
+    rng = np.random.default_rng(32)
+    b, a = butter(4, 10000.0 / (sr / 2), btype="high")
+    hiss = lfilter(b, a, rng.standard_normal(sr * 3))
+    audio = (hiss / np.sqrt(np.mean(hiss**2)) * 10 ** (-35.0 / 20.0)).astype(np.float32)
+    audio += _harmonic_voice(sr, 3.0, -40.0)
+    path = tmp_path / "hiss_and_voice.wav"
+    sf.write(str(path), audio, sr, subtype="PCM_16")
+    assert wav_has_speech(path) is True

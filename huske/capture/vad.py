@@ -40,6 +40,11 @@ VOICE_HIGH_HZ = 3800.0
 #: Core voiced harmonic sub-band (Hz) — differentiates voiced vowels from
 #: low-passed fan/pink noise that rolls off above ~1 kHz.
 VOICE_CORE_HIGH_HZ = 1000.0
+#: The voice-band share is measured against VOICE_LOW_HZ..ANALYSIS_HIGH_HZ, not
+#: the whole spectrum: rumble/DC below the band and hiss above 8 kHz (which the
+#: 16 kHz ASR audio never contains) must not outweigh speech that sits clearly
+#: above the in-band noise.
+ANALYSIS_HIGH_HZ = 8000.0
 
 
 def _to_db(x: float) -> float:
@@ -63,7 +68,7 @@ class EnergyVAD:
         *,
         sample_rate: int = 48000,
         margin_db: float = 9.0,
-        absolute_gate_db: float = -55.0,
+        absolute_gate_db: float = -58.0,
         attack_seconds: float = 0.15,
         hangover_seconds: float = 0.5,
         block_seconds: float = 0.05,
@@ -76,7 +81,9 @@ class EnergyVAD:
         strong_formant_flatness: float = 0.14,
     ) -> None:
         # Gate is max(absolute floor, noise floor + margin) — the absolute floor
-        # keeps near-digital-silence from ever counting as speech.
+        # keeps near-digital-silence from ever counting as speech. -58 dBFS on
+        # the voice-band level is the same physical bar as the old -55 dBFS on
+        # the whole-band RMS: band-limiting reads speech ~2-3 dB lower.
         self._sample_rate = max(1, int(sample_rate))
         self._margin_db = margin_db
         self._absolute_gate_db = absolute_gate_db
@@ -105,6 +112,7 @@ class EnergyVAD:
         self._hann: npt.NDArray[np.float64] | None = None
         self._band_mask: npt.NDArray[np.bool_] | None = None
         self._low_mask: npt.NDArray[np.bool_] | None = None
+        self._analysis_mask: npt.NDArray[np.bool_] | None = None
 
     def _voice_features(self, block: NDArrayF32) -> tuple[float, bool]:
         """Return ``(voice_band_rms, spectral_ok)`` for ``block``."""
@@ -123,11 +131,13 @@ class EnergyVAD:
             self._hann = np.hanning(n)
             self._band_mask = (freqs >= VOICE_LOW_HZ) & (freqs <= VOICE_HIGH_HZ)
             self._low_mask = (freqs >= VOICE_LOW_HZ) & (freqs <= VOICE_CORE_HIGH_HZ)
+            self._analysis_mask = (freqs >= VOICE_LOW_HZ) & (freqs <= ANALYSIS_HIGH_HZ)
             self._fft_cache_n = n
 
         assert self._hann is not None
         assert self._band_mask is not None
         assert self._low_mask is not None
+        assert self._analysis_mask is not None
         if not np.any(self._band_mask) or not np.any(self._low_mask):
             return rms, True
 
@@ -138,8 +148,11 @@ class EnergyVAD:
 
         band_spec = spec[self._band_mask]
         band_e = float(np.sum(band_spec))
-        voice_ratio = band_e / total_e
-        band_rms = rms * math.sqrt(max(voice_ratio, 0.0))
+        # Level: the voice-band share of the whole block. Voice check: the share
+        # of the analysis range only, so out-of-band rumble/hiss can't veto it.
+        band_rms = rms * math.sqrt(max(band_e / total_e, 0.0))
+        analysis_e = float(np.sum(spec[self._analysis_mask]))
+        voice_ratio = band_e / analysis_e if analysis_e > _POWER_EPS else 0.0
 
         if voice_ratio < self._min_voice_ratio:
             return band_rms, False

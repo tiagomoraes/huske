@@ -15,7 +15,6 @@ thread — implementations must be thread-safe.
 
 from __future__ import annotations
 
-import struct
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -33,71 +32,10 @@ from huske.models import AudioChunk, ChunkState
 #: Seconds of pre-speech audio buffered while idle so a chunk never clips the
 #: opening syllable when speech-gating triggers after onset debounce.
 DEFAULT_PRE_ROLL_SECONDS = 0.5
-#: Seconds of room tone kept after the last speech block when trimming the long
-#: trailing silence that accumulated while waiting for `silence_split_seconds`.
-DEFAULT_TRAILING_SILENCE_SECONDS = 1.0
-#: Minimum total voiced duration in a speech-gated chunk; shorter blips (coughs,
-#: transient knocks) are discarded without queueing a transcription job.
-DEFAULT_MIN_SPEECH_SECONDS = 0.25
-
-
-def _truncate_wav_frames(path: Path, max_frames: int) -> bool:
-    """Trim a closed RIFF/WAVE file in place to at most ``max_frames`` frames.
-
-    Walks the RIFF subchunks so non-canonical headers (e.g. extra metadata
-    chunks) are handled safely. Returns True iff the file was shortened.
-    """
-    if max_frames <= 0:
-        return False
-    try:
-        with path.open("r+b") as fh:
-            header = fh.read(12)
-            if len(header) < 12 or header[:4] != b"RIFF" or header[8:12] != b"WAVE":
-                return False
-            block_align: int | None = None
-            data_size_pos: int | None = None
-            data_offset: int | None = None
-            data_size: int | None = None
-            while True:
-                sub = fh.read(8)
-                if len(sub) < 8:
-                    break
-                chunk_id = sub[:4]
-                chunk_size = struct.unpack("<I", sub[4:8])[0]
-                payload_pos = fh.tell()
-                if chunk_id == b"fmt " and chunk_size >= 14:
-                    fmt_bytes = fh.read(14)
-                    block_align = struct.unpack_from("<H", fmt_bytes, 12)[0]
-                elif chunk_id == b"data":
-                    data_size_pos = payload_pos - 4
-                    data_offset = payload_pos
-                    data_size = chunk_size
-                    break
-                # Chunks are word-aligned (padded by 1 byte if odd size).
-                fh.seek(payload_pos + chunk_size + (chunk_size & 1))
-
-            if (
-                block_align is None
-                or block_align <= 0
-                or data_size_pos is None
-                or data_offset is None
-                or data_size is None
-            ):
-                return False
-
-            new_data_size = max_frames * block_align
-            if new_data_size >= data_size:
-                return False
-
-            new_file_end = data_offset + new_data_size
-            fh.truncate(new_file_end)
-            fh.seek(data_size_pos)
-            fh.write(struct.pack("<I", new_data_size))
-            fh.seek(4)
-            fh.write(struct.pack("<I", new_file_end - 8))
-            return True
-    except OSError:
-        return False
+#: Slack on top of the pre-roll window before a buffered block counts as stale
+#: (mixer jitter). A source that stopped writing — mic lost, system audio
+#: failed — must not backdate the next chunk with minutes-old audio.
+_PRE_ROLL_STALE_SLACK_SECONDS = 0.25
 
 
 class ChunkRotator:
@@ -112,8 +50,6 @@ class ChunkRotator:
         default_audio_sources: list[str] | None = None,
         *,
         pre_roll_seconds: float = DEFAULT_PRE_ROLL_SECONDS,
-        trailing_silence_seconds: float = DEFAULT_TRAILING_SILENCE_SECONDS,
-        min_speech_seconds: float = DEFAULT_MIN_SPEECH_SECONDS,
     ) -> None:
         self._cfg = cfg
         self._session_id = session_id
@@ -125,8 +61,6 @@ class ChunkRotator:
         self._writers: dict[str, sf.SoundFile] = {}
         self._chunk_paths: dict[str, Path] = {}
         self._frames_written: dict[str, int] = {}
-        self._last_speech_frames: dict[str, int] = {}
-        self._speech_frames_written: dict[str, int] = {}
         self._chunk_seq = 0
         self._chunk_started_at: datetime | None = None
         self._closed = False
@@ -136,8 +70,9 @@ class ChunkRotator:
         self._silence_split_seconds = float(cfg.silence_split_seconds)
         self._last_speech_at: datetime | None = None
         self._pre_roll_max_frames = max(0, round(pre_roll_seconds * cfg.sample_rate))
-        self._trailing_silence_frames = max(0, round(trailing_silence_seconds * cfg.sample_rate))
-        self._min_speech_frames = max(0, round(min_speech_seconds * cfg.sample_rate))
+        self._pre_roll_max_age = timedelta(
+            seconds=max(0.0, pre_roll_seconds) + _PRE_ROLL_STALE_SLACK_SECONDS
+        )
         self._pre_roll: dict[str, deque[tuple[datetime, npt.NDArray[np.float32]]]] = {}
         self._pre_roll_frames: dict[str, int] = {}
 
@@ -164,8 +99,8 @@ class ChunkRotator:
     ) -> None:
         """Append ``block`` (mono float32) to the writer for ``source``.
 
-        With ``speech_gated`` on, ``is_speech`` (computed once per mixer tick on
-        the combined signal) drives segmentation: a chunk opens on the first
+        With ``speech_gated`` on, ``is_speech`` (computed once per mixer tick:
+        speech on any source) drives segmentation: a chunk opens on the first
         speech block, stays open across short gaps, and closes after
         ``silence_split_seconds`` of continuous silence — so a long quiet period
         produces no file and a conversation isn't cut at a fixed clock tick.
@@ -220,43 +155,37 @@ class ChunkRotator:
             )
             elapsed = (when - self._chunk_started_at).total_seconds()
             if silence >= self._silence_split_seconds:
-                # A real pause in speech: finalize (trimming trailing silence)
-                # and go idle. The next speech block starts a fresh chunk.
+                # A real pause in speech: finalize and go idle. The next speech
+                # block starts a fresh chunk. Everything up to here stays on
+                # disk: the capture VAD only decides where chunks open and
+                # close, never which recorded audio is thrown away — the worker's
+                # speech crop (and the run loop's silent-chunk skip) handle that.
                 self._close_current(when)
                 if not is_speech:
                     self._push_pre_roll(source, when, block)
                     return
                 self._open_new_chunk(when)
             elif elapsed >= self._cfg.chunk_seconds:
-                # Safety cap on an unbroken monologue: rotate seamlessly, or go
-                # idle if the cap was reached during silence.
+                # Safety cap on an unbroken monologue: rotate seamlessly. Keep
+                # the silence timer, so a cap reached during a pause rotates
+                # into a chunk that closes when that pause's window ends —
+                # quiet speech the VAD missed inside the window is still kept.
+                last_speech_at = self._last_speech_at
                 self._close_current(when)
-                if not is_speech:
-                    self._push_pre_roll(source, when, block)
-                    return
-                self._open_new_chunk(when)
+                self._open_new_chunk(
+                    when, last_speech_at=when if is_speech else last_speech_at
+                )
             elif is_speech:
                 self._last_speech_at = when
 
-        self._append(source, block, is_speech=is_speech)
+        self._append(source, block)
 
-    def _append(
-        self,
-        source: str,
-        block: npt.NDArray[np.float32],
-        *,
-        is_speech: bool = True,
-    ) -> None:
+    def _append(self, source: str, block: npt.NDArray[np.float32]) -> None:
         writer = self._writers.get(source)
         if writer is None:
             writer = self._open_writer_for_source(source)
         writer.write(block)
-        n = int(block.shape[0])
-        total = self._frames_written.get(source, 0) + n
-        self._frames_written[source] = total
-        if is_speech:
-            self._last_speech_frames[source] = total
-            self._speech_frames_written[source] = self._speech_frames_written.get(source, 0) + n
+        self._frames_written[source] = self._frames_written.get(source, 0) + block.shape[0]
 
     def _push_pre_roll(
         self, source: str, when: datetime, block: npt.NDArray[np.float32]
@@ -279,23 +208,30 @@ class ChunkRotator:
         self._pre_roll_frames.clear()
 
     def _open_new_chunk_with_pre_roll(self, when: datetime) -> None:
-        pre_starts = [q[0][0] for q in self._pre_roll.values() if q]
+        # Only blocks from the last pre-roll window count: a source that went
+        # quiet long ago (mic unplugged, system audio failed) would otherwise
+        # backdate the chunk start and prepend stale audio.
+        cutoff = when - self._pre_roll_max_age
+        buffered: list[tuple[str, list[npt.NDArray[np.float32]], int]] = []
+        pre_starts: list[datetime] = []
+        for src, q in self._pre_roll.items():
+            fresh = [(ts, blk) for ts, blk in q if ts >= cutoff]
+            if not fresh:
+                continue
+            pre_starts.append(fresh[0][0])
+            blocks = [blk for _, blk in fresh]
+            buffered.append((src, blocks, sum(int(b.shape[0]) for b in blocks)))
+        self._clear_pre_roll()
         chunk_start = min(pre_starts) if pre_starts else when
         self._open_new_chunk(chunk_start, last_speech_at=when)
-        buffered = [(src, list(q), self._pre_roll_frames.get(src, 0)) for src, q in self._pre_roll.items() if q]
-        self._clear_pre_roll()
         max_pre_frames = max((frames for _, _, frames in buffered), default=0)
         for src, blocks, frames in buffered:
             # Keep multi-source WAVs sample-aligned when one source activated
             # partway through the idle pre-roll window.
             if frames < max_pre_frames:
-                self._append(
-                    src,
-                    np.zeros(max_pre_frames - frames, dtype=np.float32),
-                    is_speech=False,
-                )
-            for _ts, blk in blocks:
-                self._append(src, blk, is_speech=False)
+                self._append(src, np.zeros(max_pre_frames - frames, dtype=np.float32))
+            for blk in blocks:
+                self._append(src, blk)
 
     def finalize_current(self, now: datetime | None = None) -> None:
         """Close the current chunk (e.g., on graceful stop). Safe to call multiple times."""
@@ -334,14 +270,12 @@ class ChunkRotator:
     ) -> None:
         self._chunk_seq += 1
         self._chunk_started_at = when
-        # Reset the silence timer so a just-opened chunk never immediately
-        # splits (matters for the max-cap seamless-rotation path).
+        # The silence timer starts at the triggering speech block, or carries
+        # over from the previous chunk on a cap rotation (see write_block).
         self._last_speech_at = last_speech_at if last_speech_at is not None else when
         self._writers = {}
         self._chunk_paths = {}
         self._frames_written = {}
-        self._last_speech_frames = {}
-        self._speech_frames_written = {}
 
     def _open_writer_for_source(self, source: str) -> sf.SoundFile:
         assert self._chunk_started_at is not None
@@ -371,41 +305,6 @@ class ChunkRotator:
         for writer in self._writers.values():
             writer.close()
 
-        # In speech-gated mode, drop brief false-trigger blips (cough, knock)
-        # before they ever reach the transcription worker.
-        if self._speech_gated and self._min_speech_frames > 0:
-            max_speech = max(self._speech_frames_written.values(), default=0)
-            if max_speech < self._min_speech_frames:
-                for p in self._chunk_paths.values():
-                    p.unlink(missing_ok=True)
-                self._chunk_seq = max(0, self._chunk_seq - 1)
-                self._writers = {}
-                self._chunk_paths = {}
-                self._frames_written = {}
-                self._last_speech_frames = {}
-                self._speech_frames_written = {}
-                self._chunk_started_at = None
-                voiced_s = max_speech / float(self._cfg.sample_rate)
-                self._on_event(
-                    "info",
-                    f"discarded brief non-speech audio ({voiced_s:.2f}s voiced)",
-                )
-                return
-
-        # Trim trailing dead silence accumulated while waiting for
-        # `silence_split_seconds`, keeping a short margin after the last speech
-        # block across all sources so mic and system stay frame-aligned.
-        trimmed = False
-        if self._speech_gated:
-            max_speech_end = max(self._last_speech_frames.values(), default=0)
-            if max_speech_end > 0:
-                keep_frames = max_speech_end + self._trailing_silence_frames
-                for src, p in self._chunk_paths.items():
-                    if self._frames_written.get(src, 0) > keep_frames:
-                        if _truncate_wav_frames(p, keep_frames):
-                            self._frames_written[src] = keep_frames
-                            trimmed = True
-
         # Sources that actually received frames, ordered by `default_audio_sources`
         # (anything unexpected appended at the end).
         sources_used: list[str] = []
@@ -418,11 +317,6 @@ class ChunkRotator:
 
         max_frames = max(self._frames_written.values()) if self._frames_written else 0
         actual = max_frames / float(self._cfg.sample_rate)
-        chunk_end = (
-            self._chunk_started_at + timedelta(seconds=actual)
-            if trimmed
-            else when
-        )
 
         primary_path = (
             self._chunk_paths[sources_used[0]]
@@ -446,7 +340,7 @@ class ChunkRotator:
             audio_path=primary_path,
             audio_paths=dict(self._chunk_paths),  # type: ignore[arg-type]
             audio_sources=list(sources_used),  # type: ignore[arg-type]
-            end_time=chunk_end,
+            end_time=when,
             actual_duration_seconds=actual,
             state=ChunkState.FINALIZED,
         )
@@ -454,8 +348,6 @@ class ChunkRotator:
         self._writers = {}
         self._chunk_paths = {}
         self._frames_written = {}
-        self._last_speech_frames = {}
-        self._speech_frames_written = {}
         self._chunk_started_at = None
 
         names = ", ".join(p.name for p in chunk.audio_paths.values())

@@ -161,7 +161,9 @@ the same filenames.
 > runs, and the model's timestamps are mapped back onto the source's own
 > timeline — so every `[HH:MM:SS · source]` stamp and `segments` time still
 > refers to the recording, exactly as if the whole file had been transcribed.
-> A source with no speech produces no lines.
+> A source with no speech produces no lines, and a chunk with no speech in any
+> source is not sent to the model at all (as before, no transcript file is
+> written for it; its chunk number is simply absent from the day's files).
 >
 > **Speaker names (v0.17+, ADR 0015).** During a Google Meet, Microsoft Teams
 > or Discord call, a `system` run may carry the name the call app showed for

@@ -46,11 +46,18 @@ FRAME_SECONDS = 0.03
 VOICE_LOW_HZ = 150.0
 VOICE_HIGH_HZ = 3800.0
 VOICE_CORE_HIGH_HZ = 1000.0
+#: The voice-band share is measured against VOICE_LOW_HZ..ANALYSIS_HIGH_HZ, not
+#: the whole spectrum, so rumble/DC below the band and hiss above 8 kHz (absent
+#: from 16 kHz ASR audio, present in 48 kHz chunk WAVs) can't veto speech.
+ANALYSIS_HIGH_HZ = 8000.0
 #: A frame is voiced above max(ABSOLUTE_GATE_DB, noise floor + MARGIN_DB) when
 #: it also passes the voice-band spectral check. When most frames are already
 #: voice-like (continuous speech where even p10 is speech), the gate is capped
 #: at MAX_GATE_DB so steady speech never raises the gate over normal voices.
-ABSOLUTE_GATE_DB = -55.0
+#: -58 dBFS on the voice-band level matches the earlier -55 dBFS whole-band
+#: gate: band-limiting reads speech ~2-3 dB lower, and very quiet speakers must
+#: not fall under the bar just because the level is measured in-band.
+ABSOLUTE_GATE_DB = -58.0
 MARGIN_DB = 6.0
 MAX_GATE_DB = -42.0
 #: The noise floor is this percentile of the frame levels.
@@ -185,15 +192,18 @@ def frame_voice_features(
         levels = 20.0 * np.log10(np.maximum(rms, _EPS))
         return levels, np.ones(n, dtype=bool)
 
+    analysis = (freqs >= VOICE_LOW_HZ) & (freqs <= ANALYSIS_HIGH_HZ)
     total_e = np.sum(spec, axis=1) + _POWER_EPS
     band_spec = spec[:, band]
     band_e = np.sum(band_spec, axis=1)
-    ratio = band_e / total_e
+    # Level: the voice-band share of the whole frame. Voice check: the share of
+    # the analysis range only, so out-of-band rumble/hiss can't veto it.
+    ratio = band_e / (np.sum(spec[:, analysis], axis=1) + _POWER_EPS)
 
     flat_band = _spectral_flatness_2d(band_spec)
     flat_low = _spectral_flatness_2d(spec[:, low])
 
-    band_rms = rms * np.sqrt(np.maximum(ratio, 0.0))
+    band_rms = rms * np.sqrt(np.maximum(band_e / total_e, 0.0))
     levels = 20.0 * np.log10(np.maximum(band_rms, _EPS))
     spectral_ok: npt.NDArray[np.bool_] = (
         (ratio >= MIN_VOICE_RATIO)

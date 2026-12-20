@@ -479,14 +479,21 @@ def run_session(
         while True:
             # Drop completely silent live chunks in pure CPU before acquiring
             # the Metal gate or respawning an idle-recycled ASR subprocess.
+            # Not when kept audio would be compressed: encoding a long chunk
+            # here would stall this loop for seconds, so the worker (which
+            # also skips silent sources) does it in its own process instead.
             skipped_live: dict[str, Any] | None = None
             with pending_lock:
                 if asr_backlog:
                     head = asr_backlog[0]
+                    compresses_kept_audio = bool(head.get("keep_audio")) and (
+                        str(head.get("keep_audio_format", "wav")) != "wav"
+                    )
                     if (
                         not is_inbox_job_id(head.get("job_id"))
                         and head.get("skip_silence", True)
                         and not head.get("_speech_checked")
+                        and not compresses_kept_audio
                     ):
                         skipped_live = asr_backlog.popleft()
             if skipped_live is not None:
