@@ -3,9 +3,13 @@
 // Rules (DESIGN.md):
 // - Content sits on the canvas. No cards around lists or documents; a grouped
 //   `Form` is the only boxed surface, and it is the system's.
-// - Buttons are the system's styles, one size (`.regular`), text-only labels.
-//   Primary = accent prominent, Secondary = bordered, Record = signal red.
-//   An icon appears only on an icon-only control, which always has `help`.
+// - Buttons are the system's styles, one size (`.regular`), text-only labels
+//   in Title Case. Primary = accent prominent, Secondary = bordered, Record =
+//   signal red. An icon appears only on an icon-only control, which always
+//   has `help`. One exception: the toolbar's Record carries its disc, the
+//   recording light, as the one control that is the product's own sign.
+// - Headings, row labels, tooltips and sentences are in sentence case.
+// - One word for the engine's chunk: "piece", everywhere a person reads it.
 // - Red is the recording light and nothing else. Errors use `Theme.err`.
 // - Selection is a neutral wash (`Theme.selection`), never the accent.
 

@@ -43,7 +43,7 @@ struct RecoverSheet: View {
             HStack(spacing: 10) {
                 status
                 Spacer()
-                Button(running ? "Run in background" : "Done") { dismiss() }
+                Button(running ? "Run in Background" : "Done") { dismiss() }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .help(running ? "Close this; recovery keeps going" : "")

@@ -154,6 +154,7 @@ struct GeneralSettings: View {
                         .font(.figures(11.5))
                         .foregroundStyle(model.binaryURL == nil ? Theme.err : Theme.ink2)
                 }
+                SettingsFileRow()
             } header: {
                 Text("About")
             }

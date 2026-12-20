@@ -438,7 +438,7 @@ struct CleanupStatusLine: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if offerRecheck {
-                Button(checking ? "Checking…" : "Check again", action: recheck)
+                Button(checking ? "Checking…" : "Check Again", action: recheck)
                     .disabled(checking)
             }
         }

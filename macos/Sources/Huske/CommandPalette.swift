@@ -257,7 +257,7 @@ struct CommandPaletteOverlay: View {
         let target = min(max(selectedIndex + delta, 0), commands.count - 1)
         guard target != selectedIndex else { return }
         selectedIndex = target
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             proxy.scrollTo(commands[target].id, anchor: nil)
         }
     }
@@ -366,7 +366,7 @@ struct CommandPaletteOverlay: View {
                     id: "session.distill",
                     title: snapshot.distillEnabled
                         ? "Turn Transcript Cleanup Off" : "Turn Transcript Cleanup On",
-                    symbol: "sparkles",
+                    symbol: "pencil.line",
                     section: .session,
                     action: { session.toggleDistill() }))
         }

@@ -246,7 +246,7 @@ struct ConnectView: View {
                     kind: .warning,
                     text: "Huske Sync can see all your repositories. It only needs the one with "
                         + "your transcripts.",
-                    actionTitle: "Limit access…"
+                    actionTitle: "Limit Access…"
                 ) { openURL(url) }
             }
         }

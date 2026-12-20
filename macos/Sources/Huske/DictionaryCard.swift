@@ -200,7 +200,7 @@ struct DictionarySections: View {
                           let destination = words.firstIndex(of: word),
                           source != destination
                     else { return false }
-                    withAnimation(Theme.easeFast) {
+                    withMotion(Theme.easeFast) {
                         saveWords(CleanupWords.movingWord(from: source, to: destination, in: words))
                     }
                     return true
@@ -248,7 +248,7 @@ struct DictionarySections: View {
         let current = model.config.stringList("vocabulary")
         let result = CleanupWords.addingWords(raw, to: current)
         if result.words != current {
-            withAnimation(Theme.easeFast) {
+            withMotion(Theme.easeFast) {
                 saveWords(result.words)
             }
         }
@@ -259,13 +259,13 @@ struct DictionarySections: View {
 
     private func flashWord(_ word: String) {
         highlightWordTask?.cancel()
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             highlightedWord = word
         }
         highlightWordTask = Task {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            withAnimation(Theme.ease) {
+            withMotion(Theme.ease) {
                 if highlightedWord == word { highlightedWord = nil }
             }
         }
@@ -408,7 +408,7 @@ struct DictionarySections: View {
         else { return }
         newHeard = ""
         newWritten = ""
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             saveReplacements(result.table)
         }
         flashCorrection(result.key)
@@ -440,7 +440,7 @@ struct DictionarySections: View {
             oldKey: oldKey, heard: editHeard, written: editWritten, in: table)
         {
             if result.table != table {
-                withAnimation(Theme.easeFast) {
+                withMotion(Theme.easeFast) {
                     saveReplacements(result.table)
                 }
                 flashCorrection(result.key)
@@ -463,20 +463,20 @@ struct DictionarySections: View {
             cancelEditingCorrection()
         }
         let table = model.config.stringMap("vocabulary_replacements")
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             saveReplacements(CleanupWords.removingCorrection(key: key, from: table))
         }
     }
 
     private func flashCorrection(_ key: String) {
         highlightCorrectionTask?.cancel()
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             highlightedCorrectionKey = key
         }
         highlightCorrectionTask = Task {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            withAnimation(Theme.ease) {
+            withMotion(Theme.ease) {
                 if highlightedCorrectionKey == key { highlightedCorrectionKey = nil }
             }
         }

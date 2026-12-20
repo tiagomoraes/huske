@@ -1066,11 +1066,11 @@ struct SessionDetails: View {
             }
             group("Transcription") {
                 VStack(alignment: .leading, spacing: 8) {
-                    DetailRow(label: "Current stretch", value: chunkValue)
+                    DetailRow(label: "Current piece", value: chunkValue)
                     DetailRow(
                         label: "Waiting",
                         value: snapshot.queueDepth == 0
-                            ? "Nothing" : "\(snapshot.queueDepth) stretch\(snapshot.queueDepth == 1 ? "" : "es")")
+                            ? "Nothing" : "\(snapshot.queueDepth) piece\(snapshot.queueDepth == 1 ? "" : "s")")
                     if !memory.isEmpty {
                         DetailRow(label: "Memory", value: memory)
                     }
@@ -1102,7 +1102,7 @@ struct SessionDetails: View {
                             warning: snapshot.warnings["distill"] != nil)
                     }
                     .toggleStyle(.trailingSwitch)
-                    .help("Clean up each finished stretch with a language model. Choose which in Settings.")
+                    .help("Clean up each finished piece with a language model. Choose which in Settings.")
                 }
             }
             group("Activity") {
@@ -1316,12 +1316,14 @@ struct EventRow: View {
             Text(timeText)
                 .font(.figures(11))
                 .foregroundStyle(Theme.ink3)
-            Text(event.message)
+            Text(SessionEventWords.plain(event.message))
                 .font(.ui(11.5))
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
+        // The engine's own words, file names included.
+        .help(event.message)
     }
 
     private var timeText: String {

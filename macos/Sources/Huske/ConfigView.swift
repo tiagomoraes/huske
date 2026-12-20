@@ -116,7 +116,7 @@ struct ConfigView: View {
                     }
                 }
                 if let error = config.loadError {
-                    SettingsNoticeRow(kind: .error, text: error, actionTitle: "Try again") {
+                    SettingsNoticeRow(kind: .error, text: error, actionTitle: "Try Again") {
                         Task { await config.reload(binary: model.binaryURL) }
                     }
                 }
@@ -322,7 +322,6 @@ struct ConfigView: View {
                     ("annotate", "Keep, marked as echo"),
                     ("off", "Keep both"),
                 ])
-            SettingsFileRow()
         } header: {
             Text("Advanced")
         }
@@ -339,7 +338,6 @@ struct ConfigView: View {
         } else {
             legacyCleanupSection
         }
-        transcriptionAdvancedSection
     }
 
     private var modelSection: some View {
@@ -387,6 +385,10 @@ struct ConfigView: View {
                         ("verbatim", "Verbatim"),
                     ])
             }
+            ConfigToggle(
+                key: "whisper_idle_unload", fallback: true,
+                title: "Unload the model when idle",
+                detail: "After two idle minutes, so macOS can take its memory back.")
         } header: {
             Text("Speech to text")
         }
@@ -566,18 +568,6 @@ struct ConfigView: View {
             FormNote(
                 "Update the engine to clean up with Apple Intelligence, a local server, "
                     + "or a cloud provider with your own key.")
-        }
-    }
-
-    private var transcriptionAdvancedSection: some View {
-        Section {
-            ConfigToggle(
-                key: "whisper_idle_unload", fallback: true,
-                title: "Unload the model when idle",
-                detail: "After two idle minutes, so macOS can take its memory back.")
-            SettingsFileRow()
-        } header: {
-            Text("Advanced")
         }
     }
 }

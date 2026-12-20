@@ -25,7 +25,7 @@ struct ModelPickerSheet: View {
                         SettingsNoticeRow(
                             kind: .error,
                             text: "Couldn't list the models. \(CleanupWords.sentence(error))",
-                            actionTitle: "Try again"
+                            actionTitle: "Try Again"
                         ) {
                             Task { await store.refresh(binary: model.binaryURL) }
                         }
@@ -234,7 +234,7 @@ private struct ModelRow: View {
         if canTry || canDownload || compact != nil {
             HStack(spacing: 14) {
                 if canTry {
-                    Button(store.tries[item.id] == nil ? "Try on this Mac" : "Try again") {
+                    Button(store.tries[item.id] == nil ? "Try on This Mac" : "Try Again") {
                         if item.downloaded {
                             store.tryModel(item.id, binary: model.binaryURL)
                         } else {
