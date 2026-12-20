@@ -6,6 +6,20 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Changed
+
+- **Less work spent on silence and steady noise.** The speech detector that
+  opens chunks now checks the voice band (150 Hz-3.8 kHz) and its spectral
+  shape, separately for the microphone and system audio, so steady fans, hiss
+  and hum no longer open a chunk, and a quiet remote voice isn't masked by a
+  noisy mic. Half a second of audio from before the trigger is kept, so the
+  first syllable isn't clipped. A chunk in which no source has speech is now
+  skipped before the transcription model is woken, phone recordings skip
+  their silent pieces, and echo cancellation is skipped when the system
+  channel is silent. Everything recorded inside a chunk still stays on disk:
+  only the transcription step decides what is silence, and it keeps quiet
+  speakers and speech over low rumble or high hiss.
+
 ## 0.18.0 - 2026-12-14
 
 ### Added

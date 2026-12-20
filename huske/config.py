@@ -98,7 +98,9 @@ class RuntimeConfig(BaseModel):
     # Segment audio on speech activity instead of a fixed clock. A chunk opens
     # when speech is first heard and closes after `silence_split_seconds` of
     # continuous silence (or at the `chunk_minutes` cap). Silent gaps between
-    # chunks are not recorded, so there are no large near-empty files. Set false
+    # chunks are not recorded, so there are no large near-empty files; steady
+    # fans, hiss and hum don't count as speech, and the half second before the
+    # trigger is kept. Audio recorded inside a chunk is never trimmed. Set false
     # for the legacy behavior (open immediately, rotate strictly on the clock).
     speech_gated: bool = True
     # How long speech must be absent before the current chunk is finalized. A
@@ -201,7 +203,9 @@ class RuntimeConfig(BaseModel):
     # echo-cancelled mic while you listen); the models still pay for every
     # second of it and Whisper can hallucinate on it. The silence is cut out
     # with generous padding before transcription and the timestamps mapped
-    # back, so transcripts keep their real times; a silent source is skipped.
+    # back, so transcripts keep their real times; a silent source is skipped,
+    # and a chunk (or phone-recording piece) with no speech in any source never
+    # wakes the model.
     # Measured on a 63%-silent channel: 2.3x (Parakeet) to 4.6x (Whisper turbo)
     # less work. Set false to transcribe every source whole, as before.
     asr_skip_silence: bool = True
