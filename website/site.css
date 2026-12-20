@@ -581,12 +581,16 @@ ul, ol { padding: 0; }
 
 /* Every painted lake shares these palettes: day by default, data-light for the rest.
    The ridges are opaque, far to near; each is its rock colour mixed into the
-   horizon sky, so distance reads as haze and no ridge shows through another. */
+   horizon sky, so distance reads as haze and no ridge shows through another.
+   They share one corner too, a MacBook display's: the replica draws about one
+   pixel per macOS point, and at that scale the screen's corner is about 10px.
+   The app windows inside stay rounder, as they are on Tahoe. */
 .stage, .desk, .walk {
   --s1: #A4B7CA; --s2: #D9E0E6; --s3: #ECE7E0;
   --w1: #BAC6D2; --w2: #7E92A7;
   --ridge-far: #C0CAD4; --ridge-mid: #ADBAC6; --ridge-near: #8696A8;
   --mb-ink: #1C1E22;
+  border-radius: 10px;
 }
 [data-light="dawn"] { --s1: #BDB9CF; --s2: #E3CFC6; --s3: #F1DCCB; --w1: #B9BDCB; --w2: #8F98AE; --ridge-far: #CDC0C1; --ridge-mid: #BDB4BE; --ridge-near: #9A99AB; }
 [data-light="dusk"] { --s1: #5F7395; --s2: #B9958C; --s3: #E1B394; --w1: #7A8399; --w2: #3F4A60; --ridge-far: #9F888B; --ridge-mid: #8B7E8A; --ridge-near: #646276; --mb-ink: #FFFFFF; }
@@ -600,7 +604,6 @@ ul, ol { padding: 0; }
   max-width: 1680px;
   margin: 40px auto 0;
   height: clamp(560px, 50vw, 720px);
-  border-radius: 32px;
   background: var(--s2);
 }
 .stage .scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
@@ -1329,7 +1332,6 @@ ul, ol { padding: 0; }
   overflow: hidden;
   height: 560px;
   margin-top: 56px;
-  border-radius: 32px;
 }
 .desk .scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 .desk .pop { right: 64px; animation: none; }
@@ -1351,7 +1353,6 @@ ul, ol { padding: 0; }
   max-width: 1680px;
   margin: 0 auto;
   min-height: 720px;
-  border-radius: 32px;
   color: #fff;
 }
 .walk .scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
@@ -1828,7 +1829,7 @@ ul, ol { padding: 0; }
   .hero-row { flex-direction: column; align-items: flex-start; }
   .hero-get { justify-items: start; }
   .hero-fine { text-align: left; }
-  .stage { width: calc(100% - 24px); border-radius: 26px; height: 600px; }
+  .stage { width: calc(100% - 24px); height: 600px; }
   .stage .win { top: 54px; width: calc(100% - 32px); }
   .app-side { display: none; }
   .app-main { left: 0; }
@@ -1836,7 +1837,7 @@ ul, ol { padding: 0; }
   .ptitle .trail .mic { display: none; }
   .foot-grid { grid-template-columns: 1fr 1fr; }
   .foot-about { grid-column: 1 / -1; }
-  .walk { width: calc(100% - 24px); border-radius: 26px; }
+  .walk { width: calc(100% - 24px); }
   .walk-facts { grid-template-columns: 1fr; }
   .surfaces { grid-template-columns: 1fr; }
   .stays ul { grid-template-columns: 1fr; }
