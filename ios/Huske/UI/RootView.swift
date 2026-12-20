@@ -22,7 +22,7 @@ struct RootView: View {
                 RecordingDetailView(recordingID: id, library: app.library, sync: app.sync, recorder: app.recorder)
             }
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(Brand.canvas.ignoresSafeArea())
         .sheet(isPresented: $app.showingMac, onDismiss: {
             if app.pairingState != .working {
                 app.pendingInvite = nil
@@ -58,84 +58,97 @@ struct RootView: View {
     }
 }
 
-/// Wordmark on the left, the paired-Mac chip on the right.
+/// Top header: the Huske mark + title on the left, and a floating Liquid Glass
+/// Mac status pill on the right. Stacks cleanly at Accessibility Dynamic Type.
 private struct HomeHeader: View {
     let sync: SyncManager
     var onMacTapped: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .center) {
-            HStack(spacing: 9) {
-                LogoMark()
-                    .frame(width: 22, height: 22)
-                Text("huske")
-                    .font(.plexSerifItalic(27, relativeTo: .title))
-                    .foregroundStyle(Brand.fg)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Huske")
-            .accessibilityAddTraits(.isHeader)
-
-            Spacer()
-
-            // The paired Mac in plain words; the glyph is the signal (filled
-            // = there now, hollow = away, arc = connecting). When only the
-            // user can fix the link, the words say what is wrong instead of
-            // the Mac's name; the Mac screen has the way out. No capsule.
-            Button(action: onMacTapped) {
-                HStack(spacing: 7) {
-                    if sync.isPaired {
-                        LinkGlyph(state: sync.link, isBusy: sync.isRunning)
-                        Text(sync.link.headline ?? shortName)
-                            .lineLimit(1)
-                    } else {
-                        Text("Pair your Mac")
-                    }
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    brandTitle
+                    macPill
                 }
-                .font(.plexSans(14, relativeTo: .footnote))
-                .foregroundStyle(chipColor)
-                .padding(.vertical, 10)
-                .padding(.leading, 12)
-                .frame(maxWidth: 220, alignment: .trailing)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    brandTitle
+                        .layoutPriority(1)
+                    Spacer(minLength: 8)
+                    macPill
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityText)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(Brand.bg)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: Brand.canvas, location: 0),
+                    .init(color: Brand.canvas.opacity(0.95), location: 0.78),
+                    .init(color: Brand.canvas.opacity(0), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom)
+            .ignoresSafeArea(edges: .top)
+        }
     }
 
-    private var chipColor: Color {
-        guard sync.isPaired else { return Brand.amber }
-        return sync.link.needsSettings || sync.link.needsPairing ? Brand.err : Brand.fgMuted
+    private var brandTitle: some View {
+        HStack(spacing: 9) {
+            LogoMark()
+                .frame(width: 22, height: 22)
+            Text("Huske")
+                .font(.ui(.title2, .semibold))
+                .kerning(-0.4)
+                .foregroundStyle(Brand.ink)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Huske")
+        .accessibilityAddTraits(.isHeader)
     }
 
-    private var shortName: String { sync.macName }
+    private var macPill: some View {
+        Button(action: onMacTapped) {
+            HStack(spacing: 7) {
+                if sync.isPaired {
+                    LinkGlyph(state: sync.link, isBusy: sync.isRunning)
+                    Text(sync.link.headline ?? sync.macName)
+                        .lineLimit(1)
+                } else {
+                    Image(systemName: "laptopcomputer")
+                        .imageScale(.small)
+                    Text("Pair Mac")
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.ui(.caption2, .semibold))
+                    .foregroundStyle(Brand.ink3)
+            }
+            .font(.ui(.footnote, .medium))
+            .foregroundStyle(pillForeground)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .frame(minHeight: 34)
+            .glassCapsule(interactive: true)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var pillForeground: Color {
+        guard sync.isPaired else { return Brand.ink }
+        return sync.link.needsSettings || sync.link.needsPairing ? Brand.err : Brand.ink
+    }
 
     private var accessibilityText: String {
         guard sync.isPaired else { return "Pair your Mac" }
         return "\(sync.link.accessibilityLabel(macName: sync.macName)). Mac settings"
-    }
-}
-
-/// The huske mark: an amber spine and three receding lines of "text".
-struct LogoMark: View {
-    var body: some View {
-        Canvas { context, size in
-            let u = min(size.width, size.height) / 44
-            func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
-                let rect = CGRect(x: x * u, y: y * u, width: w * u, height: h * u)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1.2 * u), with: .color(color))
-            }
-            // logo-mark.svg geometry, cropped from 64 to the 44-unit art box.
-            bar(4, 0, 6, 44, Brand.amber)
-            bar(14, 14, 26, 5, Brand.fg)
-            bar(14, 24, 20, 5, Brand.fg)
-            bar(14, 34, 14, 5, Brand.fg)
-        }
-        .accessibilityHidden(true)
     }
 }

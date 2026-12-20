@@ -21,11 +21,13 @@ struct QRScannerSheet: View {
                     VStack {
                         Spacer()
                         Text("Point at the code in Huske on your Mac")
-                            .font(.plexSans(15, .medium))
+                            .font(.ui(.subheadline, .medium))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(Capsule().fill(.black.opacity(0.55)))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .glassCapsule(tint: Color.black.opacity(0.35))
+                            .padding(.horizontal, 24)
                             .padding(.bottom, 40)
                     }
                 } else {
@@ -35,39 +37,58 @@ struct QRScannerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .font(.ui(.body, .medium))
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
         }
-        .tint(Brand.amber)
+        .preferredColorScheme(QRScannerView.isAvailable ? .dark : nil)
+        .tint(QRScannerView.isAvailable ? .white : Brand.ink)
     }
 
     private var unavailable: some View {
         VStack(spacing: 14) {
             Image(systemName: "qrcode.viewfinder")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Brand.fgMuted)
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(Brand.ink2)
             Text("Scanning isn't available here")
-                .font(.plexSans(20, .semibold, relativeTo: .title3))
-                .foregroundStyle(Brand.fg)
+                .font(.ui(.title3, .semibold))
+                .foregroundStyle(Brand.ink)
             Text(QRScannerView.unavailableReason)
-                .font(.plexSans(15, relativeTo: .subheadline))
-                .foregroundStyle(Brand.fgMuted)
+                .font(.ui(.subheadline))
+                .foregroundStyle(Brand.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Brand.bg)
+        .background(Brand.canvas)
     }
 }
 
+/// Dim surround with a crisp continuous-corner cutout around the QR target area,
+/// matching Apple Code Scanner ergonomics.
 private struct ScannerFrame: View {
+    private let boxSize: CGFloat = 244
+    private let cornerRadius: CGFloat = 28
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .strokeBorder(Brand.amber, lineWidth: 3)
-            .frame(width: 240, height: 240)
-            .shadow(color: .black.opacity(0.3), radius: 12)
-            .accessibilityHidden(true)
+        ZStack {
+            Color.black.opacity(0.42)
+                .ignoresSafeArea()
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .frame(width: boxSize, height: boxSize)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.92), lineWidth: 2)
+                .frame(width: boxSize, height: boxSize)
+                .shadow(color: .black.opacity(0.35), radius: 14)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -80,7 +101,7 @@ struct QRScannerView: UIViewControllerRepresentable {
 
     @MainActor static var unavailableReason: String {
         if !DataScannerViewController.isSupported {
-            return "This device can't scan codes. Copy the link on your Mac and use “Paste pairing link” instead."
+            return "This device can't scan codes. Copy the link on your Mac and use “Paste Pairing Link” instead."
         }
         return "Allow camera access for Huske in Settings, or copy the link on your Mac and paste it."
     }

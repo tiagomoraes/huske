@@ -81,9 +81,9 @@ enum PairingLink {
         case .invalid:
             return "This pairing link is incomplete or from a different version of Huske. Make a new one on your Mac."
         case .expired:
-            return "This pairing code has expired. On your Mac, open Huske → iPhone → Pair iPhone to show a new one."
+            return "This pairing code has expired. On your Mac, open Huske › iPhone › Pair iPhone to show a new one."
         case .notPairingLink:
-            return "That isn't a Huske pairing link. On your Mac, open Huske → iPhone → Pair iPhone and copy the link."
+            return "That isn't a Huske pairing link. On your Mac, open Huske › iPhone › Pair iPhone and copy the link."
         }
     }
 }

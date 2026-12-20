@@ -1,10 +1,11 @@
 // The "Mac" screen: pair (scan / paste / Camera link), confirm a pairing, or
-// manage the paired Mac (the link to it and why it isn't syncing, last sync,
-// Sync now, Copy details, Forget).
+// manage the paired Mac (link status, last sync, Sync Now, Copy Details,
+// Forget). Built from borderless soft wells and authorial Capsule buttons.
 
 import AppIntents
 import HuskeSync
 import SwiftUI
+import UIKit
 
 struct MacSettingsView: View {
     let app: AppModel
@@ -13,7 +14,7 @@ struct MacSettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 32) {
+                VStack(spacing: 28) {
                     Group {
                         if let invite = app.pendingInvite {
                             ConfirmPairingView(app: app, invite: invite)
@@ -27,21 +28,22 @@ struct MacSettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 32)
-                .animation(Brand.ease, value: app.pendingInvite)
+                .padding(.bottom, 36)
+                .motion(Brand.ease, value: app.pendingInvite)
             }
-            .background(Brand.bg.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Mac")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Brand.bg, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
-                        .font(.plexSans(17, .semibold))
+                        .font(.ui(.body, .semibold))
                 }
             }
         }
-        .tint(Brand.amber)
+        .presentationBackground(Brand.canvas)
+        .tint(Brand.ink)
     }
 }
 
@@ -50,35 +52,42 @@ struct MacSettingsView: View {
 private struct UnpairedView: View {
     let app: AppModel
     @State private var scanning = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(Brand.fgMuted)
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(Brand.ink2)
                     .padding(.bottom, 4)
                     .accessibilityHidden(true)
                 Text("Send recordings to your Mac")
-                    .font(.plexSans(26, .semibold, relativeTo: .title))
-                    .kerning(-0.3)
-                    .foregroundStyle(Brand.fg)
+                    .font(.ui(.title2, .semibold))
+                    .kerning(-0.35)
+                    .foregroundStyle(Brand.ink)
                 Text("Huske on your Mac transcribes what you record here. Pair once; recordings then sync over your local network — never the cloud.")
-                    .font(.plexSans(16, relativeTo: .body))
-                    .foregroundStyle(Brand.fgMuted)
+                    .font(.ui(.body))
+                    .foregroundStyle(Brand.ink2)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Link(destination: AppLinks.site) {
-                    Text("No Huske on your Mac yet? It’s free at huske.tiagomoraes.cloud")
-                        .multilineTextAlignment(.leading)
+                    (Text("Get Huske for Mac at huske.tiagomoraes.cloud\u{00A0}")
+                        .underline(differentiateWithoutColor)
+                     + Text(Image(systemName: "arrow.up.right"))
+                        .font(.ui(.caption2, .semibold)))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                .font(.plexSans(16, relativeTo: .body))
+                .font(.ui(.subheadline, .medium))
+                .foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
 
-            Card {
+            WellGroup(padding: 16, cornerRadius: Brand.radiusLG) {
                 VStack(alignment: .leading, spacing: 14) {
-                    StepRow(number: 1, text: "On your Mac, open Huske → iPhone → Pair iPhone.")
+                    StepRow(number: 1, text: "On your Mac, open Huske › iPhone › Pair iPhone.")
                     StepRow(number: 2, text: "Scan the code it shows, or copy the link and paste it here.")
                 }
             }
@@ -100,12 +109,12 @@ private struct UnpairedView: View {
             }
 
             if let message = app.pairingMessage {
-                NoticeText(text: message, tone: .error)
+                NoticeBanner(text: message, tone: .error)
             }
 
             Text("You can also point the iPhone Camera at the code.")
-                .font(.plexSans(14, relativeTo: .footnote))
-                .foregroundStyle(Brand.fgMuted)
+                .font(.ui(.footnote))
+                .foregroundStyle(Brand.ink2)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .sheet(isPresented: $scanning) {
@@ -119,11 +128,15 @@ private struct UnpairedView: View {
 private struct PolicyLinks: View {
     var body: some View {
         HStack(spacing: 24) {
-            Link("Privacy policy", destination: AppLinks.privacy)
+            Link("Privacy Policy", destination: AppLinks.privacy)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             Link("Support", destination: AppLinks.support)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .font(.plexSans(14, relativeTo: .footnote))
-        .tint(Brand.fgMuted)
+        .font(.ui(.footnote))
+        .foregroundStyle(Brand.ink2)
         .frame(maxWidth: .infinity, alignment: .center)
     }
 }
@@ -131,16 +144,18 @@ private struct PolicyLinks: View {
 private struct StepRow: View {
     let number: Int
     let text: String
+    @ScaledMetric(relativeTo: .caption) private var badgeSize: CGFloat = 22
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
-                .font(.plexSerif(17, relativeTo: .body))
-                .foregroundStyle(Brand.fgFaint)
-                .frame(width: 18, alignment: .leading)
+                .font(.figures(.caption, .semibold))
+                .foregroundStyle(Brand.ink2)
+                .frame(width: badgeSize, height: badgeSize)
+                .background(Circle().fill(Brand.selection))
             Text(text)
-                .font(.plexSans(16, relativeTo: .body))
-                .foregroundStyle(Brand.fg)
+                .font(.ui(.subheadline))
+                .foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -153,38 +168,37 @@ private struct ConfirmPairingView: View {
     let app: AppModel
     let invite: PairingInvite
 
-    /// A Mac paired before keeps the name this iPhone gave it.
     private var macName: String { app.sync.name(forMacID: invite.macID, fallback: invite.macName) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 10) {
-                Eyebrow("Pair with")
-                HStack(spacing: 12) {
-                    Image(systemName: "laptopcomputer")
-                        .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(Brand.fg)
-                    Text(macName)
-                        .font(.plexSans(26, .semibold, relativeTo: .title))
-                        .kerning(-0.3)
-                        .foregroundStyle(Brand.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(Brand.ink2)
+                    .padding(.bottom, 4)
+                    .accessibilityHidden(true)
+                Text("Pair with \(macName)")
+                    .font(.ui(.title2, .semibold))
+                    .kerning(-0.35)
+                    .foregroundStyle(Brand.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Recordings from this iPhone will be sent to this Mac over your local network and transcribed there.")
-                    .font(.plexSans(16, relativeTo: .body))
-                    .foregroundStyle(Brand.fgMuted)
+                    .font(.ui(.body))
+                    .foregroundStyle(Brand.ink2)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
 
-            // Another link that didn't work arrived while this one waits.
             if let message = app.pairingMessage {
-                NoticeText(text: message, tone: .error)
+                NoticeBanner(text: message, tone: .error)
             }
 
             if let current = app.sync.pairedMac, current.macID != invite.macID {
-                NoticeText(text: "This replaces \(app.sync.displayName(of: current)). Recordings not yet transcribed will go to \(macName) instead.",
-                           tone: .warn)
+                NoticeBanner(
+                    text: "This replaces \(app.sync.displayName(of: current)). Recordings not yet transcribed will go to \(macName) instead.",
+                    tone: .warn)
             }
 
             switch app.pairingState {
@@ -197,22 +211,22 @@ private struct ConfirmPairingView: View {
                 }
             case .working:
                 HStack(spacing: 12) {
-                    ProgressView().tint(Brand.amber)
+                    ProgressView().tint(Brand.ink)
                     Text("Connecting to \(macName)…")
-                        .font(.plexSans(16, relativeTo: .body))
-                        .foregroundStyle(Brand.fgMuted)
+                        .font(.ui(.body))
+                        .foregroundStyle(Brand.ink2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
             case let .finished(message):
-                NoticeText(text: message, tone: .warn)
+                NoticeBanner(text: message, tone: .warn)
                 Button("Done") { app.finishPairingFlow() }
                     .buttonStyle(PrimaryButtonStyle())
             }
 
             Text("Recordings travel straight to this Mac, encrypted with a key only these two devices hold.")
-                .font(.plexSans(13, relativeTo: .caption))
-                .foregroundStyle(Brand.fgFaint)
+                .font(.ui(.footnote))
+                .foregroundStyle(Brand.ink2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -225,7 +239,6 @@ private struct PairedMacView: View {
     let app: AppModel
     @State private var confirmingForget = false
     @State private var scanning = false
-    /// "Looking for your Mac…" only earns an explanation once it has lasted.
     @State private var showsSearchHelp = false
     @Environment(\.openURL) private var openURL
 
@@ -233,27 +246,26 @@ private struct PairedMacView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            // A link that didn't work (bad, expired) must say so here too,
-            // not only before the first pairing.
             if let message = app.pairingMessage {
-                NoticeText(text: message, tone: .error)
+                NoticeBanner(text: message, tone: .error)
             }
             if let banner = app.pairingSuccessMessage {
-                NoticeText(text: banner, tone: .ok)
+                NoticeBanner(text: banner, tone: .ok)
             }
 
-            Card(padding: 0) {
+            WellGroup(padding: 0, cornerRadius: Brand.radiusLG) {
                 VStack(spacing: 0) {
                     HStack(spacing: 14) {
                         Image(systemName: "laptopcomputer")
-                            .font(.system(size: 30, weight: .light))
-                            .foregroundStyle(Brand.fg)
-                            .frame(width: 44)
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(Brand.ink)
+                            .frame(width: 40)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(sync.macName)
-                                .font(.plexSerif(24, relativeTo: .title2))
-                                .foregroundStyle(Brand.fg)
+                                .font(.ui(.title3, .semibold))
+                                .kerning(-0.2)
+                                .foregroundStyle(Brand.ink)
                                 .lineLimit(2)
                             LinkStatusLine(state: sync.link, isBusy: sync.isRunning)
                         }
@@ -265,19 +277,17 @@ private struct PairedMacView: View {
                     divider
                     InfoRow(label: "Last sync", value: sync.lastSyncAt.map { Format.relative($0) } ?? "Never")
                     divider
-                    InfoRow(label: "Waiting to send", value: sync.pendingUploadCount == 0 ? "Nothing" : "\(sync.pendingUploadCount)")
+                    InfoRow(label: "Waiting to send", value: pendingUploadText)
                     divider
                     InfoRow(label: "Transcription", value: transcriptionText)
                     divider
                     InfoRow(label: "Paired", value: sync.pairedMac.map { $0.pairedAt.formatted(date: .abbreviated, time: .omitted) } ?? "—")
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
 
-            // Why it isn't syncing, with the way out. What only the user can
-            // fix comes first.
             if sync.link.isBlocked, let why = sync.link.explanation(macName: sync.macName) {
-                NoticeText(text: why, tone: .warn)
+                NoticeBanner(text: why, tone: .warn)
                 if sync.link.needsSettings {
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -292,23 +302,24 @@ private struct PairedMacView: View {
                     .buttonStyle(SecondaryButtonStyle())
                 }
             } else if !sync.hasConfirmedPairing {
-                NoticeText(text: "Waiting for \(sync.macName) to confirm the pairing — keep Huske open on your Mac.", tone: .info)
+                NoticeBanner(text: "Waiting for \(sync.macName) to confirm the pairing — keep Huske open on your Mac.", tone: .info)
             } else if let error = sync.lastError {
-                NoticeText(text: error, tone: .warn)
+                NoticeBanner(text: error, tone: .warn)
             } else if showsSearchHelp, sync.link.isLooking,
                       let why = sync.link.explanation(macName: sync.macName) {
-                NoticeText(text: why, tone: .info)
+                NoticeBanner(text: why, tone: .info)
             }
 
             Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 sync.syncNow(.manual)
             } label: {
                 HStack(spacing: 10) {
                     if sync.isRunning {
-                        ProgressView().tint(Brand.fgOnAmber)
+                        ProgressView().tint(Brand.canvas)
                         Text(activityText)
                     } else {
-                        Text("Sync now")
+                        Text("Sync Now")
                     }
                 }
             }
@@ -316,57 +327,51 @@ private struct PairedMacView: View {
             .disabled(sync.isRunning)
 
             VStack(alignment: .leading, spacing: 10) {
-                Eyebrow("This iPhone")
-                Card(padding: 0) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Name shown on your Mac")
-                            .font(.plexSans(13, relativeTo: .footnote))
-                            .foregroundStyle(Brand.fgMuted)
-                        TextField("iPhone", text: Binding(get: { sync.deviceName }, set: { sync.deviceName = $0 }))
-                            .font(.plexSans(17, relativeTo: .body))
-                            .foregroundStyle(Brand.fg)
-                            .submitLabel(.done)
-                            .autocorrectionDisabled()
-                    }
-                    .padding(16)
+                SectionLabel("This iPhone")
+                    .padding(.leading, 4)
+
+                WellGroup(padding: 0, cornerRadius: Brand.radiusLG) {
+                    DeviceNameRow(sync: sync)
                 }
-                Card(padding: 0) {
-                    VStack(alignment: .leading, spacing: 12) {
+
+                WellGroup(padding: 16, cornerRadius: Brand.radiusLG) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Record without opening Huske")
-                            .font(.plexSans(15, .medium, relativeTo: .subheadline))
-                            .foregroundStyle(Brand.fg)
+                            .font(.ui(.subheadline, .semibold))
+                            .foregroundStyle(Brand.ink)
                         Text("In Settings › Action Button, choose Controls, then Huske Record. One press starts a recording; the next stops and saves it. Siri and Shortcuts can also start recordings and read transcripts.")
-                            .font(.plexSans(14, relativeTo: .footnote))
-                            .foregroundStyle(Brand.fgMuted)
+                            .font(.ui(.footnote))
+                            .foregroundStyle(Brand.ink2)
+                            .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        ShortcutsLink()
-                            .shortcutsLinkStyle(.automaticOutline)
                     }
-                    .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+
+                ShortcutsLink()
+                    .shortcutsLinkStyle(.automatic)
+                    .padding(.top, 2)
             }
 
-            CopyDetailsButton(sync: sync)
+            VStack(alignment: .leading, spacing: 12) {
+                CopyDetailsButton(sync: sync)
 
-            Button(role: .destructive) {
-                confirmingForget = true
-            } label: {
-                Text("Forget this Mac")
-                    .font(.plexSans(17, .medium, relativeTo: .body))
-                    .foregroundStyle(Brand.err)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .confirmationDialog("Forget \(sync.macName)?", isPresented: $confirmingForget, titleVisibility: .visible) {
-                Button("Forget This Mac", role: .destructive) { app.forgetMac() }
-            } message: {
-                Text("Recordings stay on this iPhone but stop syncing. To pair again, make a new code on your Mac.")
+                Button(role: .destructive) {
+                    confirmingForget = true
+                } label: {
+                    Text("Forget this Mac")
+                }
+                .buttonStyle(SecondaryButtonStyle(tint: Brand.err))
+                .confirmationDialog("Forget \(sync.macName)?", isPresented: $confirmingForget, titleVisibility: .visible) {
+                    Button("Forget this Mac", role: .destructive) { app.forgetMac() }
+                } message: {
+                    Text("Recordings stay on this iPhone but stop syncing. To pair again, make a new code on your Mac.")
+                }
             }
 
             Text("Recordings go straight to \(sync.macName) over your Wi-Fi, or directly when the two are near each other — never through a cloud.")
-                .font(.plexSans(13, relativeTo: .caption))
-                .foregroundStyle(Brand.fgFaint)
+                .font(.ui(.footnote))
+                .foregroundStyle(Brand.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .sheet(isPresented: $scanning) {
@@ -381,7 +386,15 @@ private struct PairedMacView: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Brand.divider).frame(height: 1).padding(.leading, 16)
+        Rectangle().fill(Brand.hairline).frame(height: 1).padding(.leading, 16)
+    }
+
+    private var pendingUploadText: String {
+        switch sync.pendingUploadCount {
+        case 0: return "None"
+        case 1: return "1 recording"
+        case let count: return "\(count) recordings"
+        }
     }
 
     private var transcriptionText: String {
@@ -403,85 +416,112 @@ private struct PairedMacView: View {
     }
 }
 
-/// "Copy details": what sync did lately, as text for a support message.
 private struct CopyDetailsButton: View {
     let sync: SyncManager
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             Button {
-                UIPasteboard.general.string = sync.diagnosticsReport()
+                let report = sync.diagnosticsReport()
                 copied = true
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2))
-                    copied = false
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    UIPasteboard.general.string = report
                 }
             } label: {
-                Text(copied ? "Copied" : "Copy details")
-                    .font(.plexSans(15, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.amber)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                Label(copied ? "Details Copied" : "Copy Sync Details", systemImage: copied ? "checkmark" : "doc.on.doc")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SecondaryButtonStyle(tint: copied ? Brand.ok : Brand.ink))
+            .motion(Brand.easeFast, value: copied)
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(2))
+                copied = false
+            }
+
             Text("What sync did lately, for when something isn't working. No recordings, transcripts or names.")
-                .font(.plexSans(13, relativeTo: .caption))
-                .foregroundStyle(Brand.fgFaint)
+                .font(.ui(.footnote))
+                .foregroundStyle(Brand.ink2)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// What this iPhone calls the paired Mac, edited in place — so two Macs that
-/// both call themselves "MacBook Pro" can be told apart. Empty shows (and
-/// means) the Mac's own name; once renamed, the Mac's own name stays visible
-/// underneath.
+/// What this iPhone calls the paired Mac, edited in place. Preserves the
+/// right-aligned TextField and accessibilityLabel for UI tests.
 private struct MacNameRow: View {
     let sync: SyncManager
     @FocusState private var editing: Bool
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            HStack(alignment: .center, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("Name")
-                    .font(.plexSans(15, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.fgMuted)
+                    .font(.ui(.subheadline))
+                    .foregroundStyle(Brand.ink2)
                 Spacer(minLength: 12)
-                TextField(sync.macOwnName ?? "Mac",
-                          text: Binding(get: { sync.macNickname }, set: { sync.macNickname = $0 }))
-                    .font(.plexSans(15, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.fg)
-                    .multilineTextAlignment(.trailing)
-                    .submitLabel(.done)
-                    .autocorrectionDisabled()
-                    .focused($editing)
-                    .accessibilityLabel("Name for this Mac")
-                    .accessibilityHint("Only this iPhone uses it. Leave it empty to use the Mac's own name.")
-                // A full 44 pt target; the negative padding lets it reach into
-                // the row's own padding instead of making the row taller.
-                Button { editing = true } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 18, weight: .regular))
-                        .foregroundStyle(editing ? Brand.amber : Brand.fgMuted)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -12)
-                .padding(.trailing, -12)
-                .accessibilityHidden(true)
+                TextField(
+                    "",
+                    text: Binding(get: { sync.macNickname }, set: { sync.macNickname = $0 }),
+                    prompt: Text(sync.macOwnName ?? "Mac").foregroundStyle(Brand.ink2)
+                )
+                .font(.ui(.subheadline))
+                .foregroundStyle(Brand.ink)
+                .multilineTextAlignment(.trailing)
+                .submitLabel(.done)
+                .autocorrectionDisabled()
+                .focused($editing)
+                .accessibilityLabel("Name for this Mac")
+                .accessibilityHint("Only this iPhone uses it. Leave it empty to use the Mac's own name.")
+                Image(systemName: "pencil")
+                    .font(.ui(.footnote, .medium))
+                    .foregroundStyle(editing ? Brand.ink : Brand.ink3)
+                    .accessibilityHidden(true)
             }
             if let own = sync.macOwnName, sync.macName != own {
                 Text("Calls itself “\(own)”")
-                    .font(.plexSans(13, relativeTo: .footnote))
-                    .foregroundStyle(Brand.fgFaint)
+                    .font(.ui(.footnote))
+                    .foregroundStyle(Brand.ink2)
                     .lineLimit(1)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .onTapGesture { editing = true }
+    }
+}
+
+/// What your Mac calls this iPhone, matching `MacNameRow`'s tap-to-focus feel.
+private struct DeviceNameRow: View {
+    let sync: SyncManager
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Name shown on your Mac")
+                    .font(.ui(.footnote))
+                    .foregroundStyle(Brand.ink2)
+                TextField("iPhone", text: Binding(get: { sync.deviceName }, set: { sync.deviceName = $0 }))
+                    .font(.ui(.body))
+                    .foregroundStyle(Brand.ink)
+                    .submitLabel(.done)
+                    .autocorrectionDisabled()
+                    .focused($editing)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "pencil")
+                .font(.ui(.footnote, .medium))
+                .foregroundStyle(editing ? Brand.ink : Brand.ink3)
+                .accessibilityHidden(true)
+        }
+        .padding(16)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { editing = true }
     }
@@ -494,56 +534,16 @@ private struct InfoRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
-                .font(.plexSans(15, relativeTo: .subheadline))
-                .foregroundStyle(Brand.fgMuted)
+                .font(.ui(.subheadline))
+                .foregroundStyle(Brand.ink2)
             Spacer(minLength: 12)
             Text(value)
-                .font(.plexSans(15, relativeTo: .subheadline))
-                .foregroundStyle(Brand.fg)
+                .font(.figures(.subheadline))
+                .foregroundStyle(Brand.ink)
                 .multilineTextAlignment(.trailing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct NoticeText: View {
-    enum Tone { case info, ok, warn, error }
-
-    let text: String
-    let tone: Tone
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.plexSans(15, relativeTo: .subheadline))
-                .foregroundStyle(Brand.fg)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Brand.radiusLG, style: .continuous).fill(color.opacity(0.11)))
-    }
-
-    private var color: Color {
-        switch tone {
-        case .info: return Brand.info
-        case .ok: return Brand.ok
-        case .warn: return Brand.warn
-        case .error: return Brand.err
-        }
-    }
-
-    private var symbol: String {
-        switch tone {
-        case .info: return "info.circle.fill"
-        case .ok: return "checkmark.circle.fill"
-        case .warn: return "exclamationmark.circle.fill"
-        case .error: return "xmark.octagon.fill"
-        }
     }
 }

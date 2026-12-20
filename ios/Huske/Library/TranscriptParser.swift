@@ -38,19 +38,46 @@ enum TranscriptParser {
         return blocks
     }
 
-    /// First spoken text, for list excerpts.
+    /// First spoken text, for list excerpts. Scans incrementally and stops as
+    /// soon as the first spoken block is found so long transcripts don't run
+    /// regex classification on every row render.
     static func excerpt(_ markdown: String, maxLength: Int = 160) -> String? {
-        for block in parse(markdown) {
-            switch block {
+        let body = stripFrontmatter(markdown)
+        var current: [String] = []
+
+        func extract(from lines: [String]) -> String? {
+            let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            switch classify(trimmed) {
             case let .run(_, _, text) where !text.isEmpty:
                 return String(text.prefix(maxLength))
             case let .paragraph(text) where !text.hasPrefix("_("):
                 return String(text.prefix(maxLength))
             default:
-                continue
+                return nil
             }
         }
-        return nil
+
+        for rawLine in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                if let hit = extract(from: current) { return hit }
+                current.removeAll(keepingCapacity: true)
+                continue
+            }
+            if line.hasPrefix("#") {
+                if let hit = extract(from: current) { return hit }
+                current.removeAll(keepingCapacity: true)
+                continue
+            }
+            if isRunHead(line) {
+                if let hit = extract(from: current) { return hit }
+                current = [line]
+            } else {
+                current.append(line)
+            }
+        }
+        return extract(from: current)
     }
 
     // MARK: internals

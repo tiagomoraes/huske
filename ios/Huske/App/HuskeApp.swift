@@ -10,7 +10,7 @@ struct HuskeApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(app: app)
-                .tint(Brand.amber)
+                .tint(Brand.ink)
         }
     }
 }

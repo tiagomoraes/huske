@@ -52,16 +52,6 @@
 	<string>Huske records audio with the microphone. Recordings stay on this iPhone and on your own Mac.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<key>UIAppFonts</key>
-	<array>
-		<string>IBMPlexSans-Variable.ttf</string>
-		<string>IBMPlexMono-Regular.ttf</string>
-		<string>IBMPlexMono-Medium.ttf</string>
-		<string>IBMPlexMono-SemiBold.ttf</string>
-		<string>IBMPlexSerif-Italic.ttf</string>
-		<string>IBMPlexSerif-Regular.ttf</string>
-		<string>IBMPlexSerif-Medium.ttf</string>
-	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

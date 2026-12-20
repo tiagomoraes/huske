@@ -161,9 +161,15 @@ enum SyncBadge: Equatable {
 
     var accessibilityLabel: String {
         switch self {
-        case let .sendFailed(reason?): return "Couldn't send: \(reason)"
-        case let .failed(reason?): return "Couldn't transcribe: \(reason)"
-        case let .retryingOnMac(reason?, _, _): return "Trying again on your Mac after a problem: \(reason)"
+        case let .sendFailed(reason?):
+            let clean = Self.sanitize(reason) ?? reason
+            return "Couldn't send: \(clean)"
+        case let .failed(reason?):
+            let clean = Self.sanitize(reason) ?? reason
+            return "Couldn't transcribe: \(clean)"
+        case let .retryingOnMac(reason?, _, _):
+            let clean = Self.sanitize(reason) ?? reason
+            return "Trying again on your Mac after a problem: \(clean)"
         case let .partial(done?, total?) where total > 0: return "Partly transcribed: \(done) of \(total) parts"
         case .transcribed: return "Transcribed"
         default: return label
@@ -194,7 +200,7 @@ enum SyncBadge: Equatable {
             if let attempt, let maxAttempts, maxAttempts > 1, (1...maxAttempts).contains(attempt) {
                 line += " (attempt \(attempt) of \(maxAttempts))"
             }
-            return line + (reason.map { ": \($0)" } ?? ".")
+            return line + (Self.sanitize(reason).map { ": \($0)" } ?? ".")
         case let .transcribing(done, total, _):
             if let done, let total, total > 1 { return "\(mac) is transcribing it · \(done) of \(total)" }
             return "\(mac) is transcribing it."
@@ -207,8 +213,29 @@ enum SyncBadge: Equatable {
             }
             return "Part of this recording couldn't be transcribed — what \(mac) got is below."
         case let .failed(reason):
-            return "\(mac) couldn't transcribe it" + (reason.map { ": \($0)" } ?? ".")
+            return "\(mac) couldn't transcribe it" + (Self.sanitize(reason).map { ": \($0)" } ?? ".")
         }
+    }
+
+    /// Replaces raw converter/codec tool dumps (like `afconvert could not decode`)
+    /// with plain user-facing wording, mirroring macOS `PhoneView.failureSentence`.
+    /// Simple human-readable reasons (like `"no speech model"`) pass through untouched.
+    static func sanitize(_ reason: String?) -> String? {
+        guard let raw = reason?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let lower = raw.lowercased()
+        if lower.contains("afconvert") || lower.contains("ffmpeg") || lower.contains("unsupported codec")
+            || lower.contains("could not decode") {
+            return "the audio couldn't be read"
+        }
+        if lower.contains("no such file") || lower.contains("audio file is missing") {
+            return "the audio file wasn't found"
+        }
+        if lower.contains("osstatus") || lower.contains("avfoundation") || lower.contains("traceback") {
+            return "the transcription engine hit an unexpected error"
+        }
+        return raw
     }
 
     /// What the Mac reports while it means to try again by itself — "Will

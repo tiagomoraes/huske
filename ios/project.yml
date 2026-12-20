@@ -44,8 +44,6 @@ targets:
         excludes:
           - "**/*.md"
       - path: Shared
-      - path: ../macos/Sources/Huske/Resources/Fonts
-        buildPhase: resources
     dependencies:
       - package: HuskeSync
         product: HuskeSync
@@ -112,14 +110,6 @@ targets:
           - CFBundleURLName: cloud.tiagomoraes.huske.ios.pairing
             CFBundleURLSchemes:
               - huske
-        UIAppFonts:
-          - IBMPlexSans-Variable.ttf
-          - IBMPlexMono-Regular.ttf
-          - IBMPlexMono-Medium.ttf
-          - IBMPlexMono-SemiBold.ttf
-          - IBMPlexSerif-Italic.ttf
-          - IBMPlexSerif-Regular.ttf
-          - IBMPlexSerif-Medium.ttf
 
   HuskeLiveActivity:
     type: app-extension
@@ -127,9 +117,6 @@ targets:
     sources:
       - path: HuskeLiveActivity
       - path: Shared
-      # Same IBM Plex files as the app (one shared group in the project).
-      - path: ../macos/Sources/Huske/Resources/Fonts
-        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.tiagomoraes.huske.ios.LiveActivity
@@ -147,10 +134,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-        # Only the faces the Live Activity draws with (memory is tight there).
-        UIAppFonts:
-          - IBMPlexSans-Variable.ttf
-          - IBMPlexSerif-Italic.ttf
 
   HuskeTests:
     type: bundle.unit-test

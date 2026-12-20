@@ -47,11 +47,11 @@ func render(size: Int, scale: Int, name: String) throws {
         NSBezierPath(roundedRect: rect, xRadius: radius * u, yRadius: radius * u).fill()
     }
 
-    bar(0, 0, 64, 64, rgb(0x0E1116), radius: 14)
-    bar(14, 10, 6, 44, rgb(0xD88A3A), radius: 1.2)
-    bar(24, 24, 26, 5, rgb(0xF4EFE3), radius: 1.2)
-    bar(24, 34, 20, 5, rgb(0xF4EFE3), radius: 1.2)
-    bar(24, 44, 14, 5, rgb(0xF4EFE3), radius: 1.2)
+    bar(0, 0, 64, 64, rgb(0x1C1E22), radius: 14.5)
+    bar(13.25, 9.5, 5.5, 44.5, rgb(0xE0452B), radius: 2.75)
+    bar(23.75, 27.5, 27, 5.5, rgb(0xF2F3F5), radius: 2.75)
+    bar(23.75, 38, 19, 5.5, rgb(0xF2F3F5), radius: 2.75)
+    bar(23.75, 48.5, 11, 5.5, rgb(0xF2F3F5), radius: 2.75)
 
     NSGraphicsContext.restoreGraphicsState()
     guard let png = rep.representation(using: .png, properties: [:]) else { fatalError("png") }

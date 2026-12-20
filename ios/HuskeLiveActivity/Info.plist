@@ -25,10 +25,5 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
-	<key>UIAppFonts</key>
-	<array>
-		<string>IBMPlexSans-Variable.ttf</string>
-		<string>IBMPlexSerif-Italic.ttf</string>
-	</array>
 </dict>
 </plist>

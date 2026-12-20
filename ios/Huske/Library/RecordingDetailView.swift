@@ -1,8 +1,9 @@
-// One recording, laid out like a document: date, title, where it is (one
-// sentence beside its state ring), the player, then what was said in serif
-// with its timecodes in the margin, and the quiet details last.
+// One recording, laid out like a document: quiet date line, bold title,
+// state line, borderless well player, then what was said in New York serif
+// with tabular timecodes in the margin, and quiet details below.
 
 import SwiftUI
+import UIKit
 
 struct RecordingDetailView: View {
     let recordingID: String
@@ -14,6 +15,8 @@ struct RecordingDetailView: View {
     @State private var renaming = false
     @State private var draftTitle = ""
     @State private var confirmingDelete = false
+    @State private var showNavTitle = false
+    @State private var copiedWithTimestamps = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -22,12 +25,11 @@ struct RecordingDetailView: View {
                 content(recording)
             } else {
                 ContentUnavailableView("Recording deleted", systemImage: "waveform.slash")
-                    .foregroundStyle(Brand.fgMuted)
+                    .foregroundStyle(Brand.ink2)
             }
         }
-        .background(Brand.bg.ignoresSafeArea())
+        .background(Brand.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Brand.bg, for: .navigationBar)
         .onDisappear { player.stop() }
     }
 
@@ -38,36 +40,55 @@ struct RecordingDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(recording, badge: badge)
                 if recording.capture == .complete {
-                    PlayerCard(player: player, recordingActive: recorder.phase.isActive)
+                    PlayerWell(player: player, recordingActive: recorder.phase.isActive)
                 } else if recording.capture == .inProgress {
-                    Card {
-                        Label("Recording in progress", systemImage: "record.circle")
-                            .font(.plexSans(15, .medium))
-                            .foregroundStyle(Brand.recordRed)
+                    WellGroup {
+                        HStack(spacing: 10) {
+                            StatusDot(color: Brand.signal, size: 8, pulsing: true)
+                            Text("Recording in progress")
+                                .font(.ui(.subheadline, .medium))
+                                .foregroundStyle(Brand.ink)
+                        }
                     }
                 }
                 if let note = recording.note {
-                    NoteBanner(text: note, isError: recording.capture == .damaged)
+                    NoticeBanner(text: note, tone: recording.capture == .damaged ? .error : .info)
+                }
+                if copiedWithTimestamps {
+                    NoticeBanner(text: "Transcript copied with timestamps.", tone: .ok)
+                        .transition(.opacity)
                 }
                 TranscriptSection(recording: recording, badge: badge, macName: sync.macName)
-                DetailsCard(recording: recording, macName: sync.macName)
+                DetailsFooter(recording: recording, macName: sync.macName)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.bottom, 36)
+            .motion(Brand.easeFast, value: copiedWithTimestamps)
         }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y > 76
+        } action: { _, scrolledPastHeader in
+            showNavTitle = scrolledPastHeader
+        }
+        .navigationTitle(showNavTitle ? recording.title : "")
         .task(id: recording.capture) {
-            // Off the main thread and without touching audio hardware: a
-            // synchronous AVAudioPlayer prepare here stalls the push transition.
             if recording.capture == .complete {
                 await player.load(url: library.audioURL(for: recording), fallbackDuration: recording.duration)
             }
         }
+        .task(id: copiedWithTimestamps) {
+            guard copiedWithTimestamps else { return }
+            try? await Task.sleep(for: .seconds(1.8))
+            copiedWithTimestamps = false
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if recording.capture == .complete {
-                    ShareLink(item: library.audioURL(for: recording),
-                              preview: SharePreview(recording.title, image: Image(systemName: "waveform"))) {
+                    ShareLink(
+                        item: library.audioURL(for: recording),
+                        preview: SharePreview(recording.title, image: Image(systemName: "waveform"))
+                    ) {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share audio")
@@ -81,10 +102,12 @@ struct RecordingDetailView: View {
                         ShareLink(item: markdown) {
                             Label("Share Transcript", systemImage: "text.quote")
                         }
-                        // The Copy button above the transcript copies just the
-                        // words; this keeps the times and sources.
                         Button("Copy with Timestamps", systemImage: "clock") {
-                            UIPasteboard.general.string = markdown
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            copiedWithTimestamps = true
+                            DispatchQueue.global(qos: .userInitiated).async {
+                                UIPasteboard.general.string = markdown
+                            }
                         }
                     }
                     if recording.capture != .inProgress {
@@ -94,12 +117,12 @@ struct RecordingDetailView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel("More")
             }
         }
-        .tint(Brand.amber)
+        .tint(Brand.ink)
         .alert("Rename recording", isPresented: $renaming) {
             TextField("Title", text: $draftTitle)
             Button("Cancel", role: .cancel) {}
@@ -113,33 +136,34 @@ struct RecordingDetailView: View {
         }
         .confirmationDialog("Delete “\(recording.title)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete Recording", role: .destructive) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 player.stop()
                 library.delete(recording.id)
                 dismiss()
             }
         } message: {
-            Text(recording.sync.uploadedAt != nil || recording.transcript != nil
-                 ? "This removes it from this iPhone. The copy on \(sync.macName) is kept."
-                 : "This recording hasn't reached your Mac yet. Deleting it removes it for good.")
+            Text(Format.deleteMessage(for: recording, macName: sync.macName))
         }
     }
 
     private func header(_ recording: Recording, badge: SyncBadge) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(recording.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide))
                  + " · " + Format.clock(recording.startedAt) + " · " + Format.duration(recording.duration))
-                .font(.plexSans(13, relativeTo: .footnote))
-                .foregroundStyle(Brand.fgMuted)
-                .monospacedDigit()
+                .font(.figures(.footnote))
+                .foregroundStyle(Brand.ink2)
             Button {
                 draftTitle = recording.title
                 renaming = true
             } label: {
                 Text(recording.title)
-                    .font(.plexSerif(30, relativeTo: .title))
-                    .foregroundStyle(Brand.fg)
+                    .font(.ui(.title, .semibold))
+                    .kerning(-0.4)
+                    .foregroundStyle(Brand.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Double-tap to rename")
@@ -152,93 +176,146 @@ struct RecordingDetailView: View {
 
 // MARK: - player
 
-private struct PlayerCard: View {
+private struct PlayerWell: View {
     let player: AudioPlayerModel
     let recordingActive: Bool
+    @State private var scrubProgress: Double?
+    @State private var transportTick = 0
+
+    private var canPlay: Bool { player.isAvailable && !recordingActive }
+
+    private var displayedTime: TimeInterval {
+        if let scrubProgress { return scrubProgress * player.duration }
+        return player.currentTime
+    }
 
     var body: some View {
-        Card(padding: 18) {
-            VStack(spacing: 14) {
-                Scrubber(player: player)
-                HStack {
-                    Text(Format.duration(player.currentTime))
-                    Spacer()
-                    Text("−" + Format.duration(max(0, player.duration - player.currentTime)))
+        WellGroup(padding: 18, cornerRadius: Brand.radiusLG) {
+            VStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    Scrubber(player: player, dragValue: $scrubProgress)
+                        .disabled(!canPlay)
+                        .opacity(canPlay ? 1 : 0.4)
+                    HStack {
+                        Text(Format.duration(displayedTime))
+                        Spacer()
+                        Text("−" + Format.duration(max(0, player.duration - displayedTime)))
+                    }
+                    .font(.figures(.caption, .medium))
+                    .foregroundStyle(Brand.ink2)
+                    .accessibilityHidden(true)
                 }
-                .font(.plexMono(12, .medium, relativeTo: .caption))
-                .foregroundStyle(Brand.fgMuted)
-                .monospacedDigit()
-                .accessibilityHidden(true)
 
                 HStack(spacing: 28) {
-                    Button { player.skip(by: -15) } label: {
+                    Button {
+                        transportTick += 1
+                        player.skip(by: -15)
+                    } label: {
                         Image(systemName: "gobackward.15")
                     }
-                    .buttonStyle(CircleIconButtonStyle(diameter: 60, fill: .clear, bordered: false))
+                    .buttonStyle(
+                        CircleIconButtonStyle(
+                            diameter: 52,
+                            fill: .clear,
+                            foreground: Brand.ink,
+                            bordered: false,
+                            iconSize: 24,
+                            iconWeight: .regular))
                     .accessibilityLabel("Back 15 seconds")
 
-                    Button { player.togglePlay(recordingActive: recordingActive) } label: {
+                    Button {
+                        transportTick += 1
+                        player.togglePlay(recordingActive: recordingActive)
+                    } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                             .offset(x: player.isPlaying ? 0 : 2)
                     }
-                    .buttonStyle(CircleIconButtonStyle(diameter: 64, fill: Brand.amber, foreground: Brand.fgOnAmber, bordered: false))
+                    .buttonStyle(
+                        CircleIconButtonStyle(
+                            diameter: 58,
+                            fill: Brand.ink,
+                            foreground: Brand.canvas,
+                            bordered: false,
+                            elevated: true))
                     .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
-                    Button { player.skip(by: 15) } label: {
+                    Button {
+                        transportTick += 1
+                        player.skip(by: 15)
+                    } label: {
                         Image(systemName: "goforward.15")
                     }
-                    .buttonStyle(CircleIconButtonStyle(diameter: 60, fill: .clear, bordered: false))
+                    .buttonStyle(
+                        CircleIconButtonStyle(
+                            diameter: 52,
+                            fill: .clear,
+                            foreground: Brand.ink,
+                            bordered: false,
+                            iconSize: 24,
+                            iconWeight: .regular))
                     .accessibilityLabel("Forward 15 seconds")
                 }
-                .disabled(!player.isAvailable || recordingActive)
+                .disabled(!canPlay)
+                .opacity(canPlay ? 1 : 0.4)
 
                 if !player.isAvailable {
                     Text("The audio file isn't available on this iPhone.")
-                        .font(.plexSans(13, relativeTo: .footnote))
-                        .foregroundStyle(Brand.fgMuted)
+                        .font(.ui(.footnote))
+                        .foregroundStyle(Brand.ink2)
                 } else if recordingActive {
                     Text("Playback is off while recording.")
-                        .font(.plexSans(13, relativeTo: .footnote))
-                        .foregroundStyle(Brand.fgMuted)
+                        .font(.ui(.footnote))
+                        .foregroundStyle(Brand.ink2)
                 }
             }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: transportTick)
+        .sensoryFeedback(.selection, trigger: scrubProgress != nil)
     }
 }
 
-/// Thin terminal-precise scrubber: sunken track, amber progress, fg knob.
+/// Crisp tactile scrubber: legible groove on `well`, ink progress, smooth knob,
+/// live timestamp binding, and full 44 pt vertical touch height without stealing
+/// vertical scroll drags.
 private struct Scrubber: View {
     let player: AudioPlayerModel
-    @State private var dragValue: Double?
+    @Binding var dragValue: Double?
 
     var body: some View {
         GeometryReader { geo in
             let progress = fraction
+            let knobSize: CGFloat = dragValue == nil ? 12 : 18
             ZStack(alignment: .leading) {
-                Capsule().fill(Brand.bgSunken).frame(height: 4)
-                Capsule().fill(Brand.amber).frame(width: max(4, geo.size.width * progress), height: 4)
+                Capsule().fill(Brand.scrubberTrack).frame(height: 4)
+                Capsule().fill(Brand.ink).frame(width: max(4, geo.size.width * progress), height: 4)
                 Circle()
-                    .fill(Brand.fg)
-                    .frame(width: dragValue == nil ? 12 : 18, height: dragValue == nil ? 12 : 18)
-                    .offset(x: geo.size.width * progress - (dragValue == nil ? 6 : 9))
-                    .animation(Brand.easeFast, value: dragValue == nil)
+                    .fill(Brand.ink)
+                    .frame(width: knobSize, height: knobSize)
+                    .offset(x: min(max(0, geo.size.width * progress - knobSize / 2),
+                                   max(0, geo.size.width - knobSize)))
+                    .motion(Brand.easeFast, value: dragValue == nil)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 4)
                     .onChanged { value in
                         player.isScrubbing = true
-                        dragValue = min(max(0, value.location.x / geo.size.width), 1)
+                        dragValue = min(max(0, value.location.x / max(geo.size.width, 1)), 1)
                     }
                     .onEnded { value in
-                        let target = min(max(0, value.location.x / geo.size.width), 1)
+                        let target = min(max(0, value.location.x / max(geo.size.width, 1)), 1)
                         player.seek(to: target * player.duration)
                         dragValue = nil
                         player.isScrubbing = false
                     })
+            .onTapGesture { location in
+                let target = min(max(0, location.x / max(geo.size.width, 1)), 1)
+                player.seek(to: target * player.duration)
+            }
         }
-        .frame(height: 22)
+        .frame(height: 44)
+        .padding(.vertical, -10)
         .accessibilityElement()
         .accessibilityLabel("Playback position")
         .accessibilityValue(Format.spokenDuration(player.currentTime))
@@ -260,7 +337,6 @@ private struct Scrubber: View {
 
 // MARK: - sync status
 
-/// Where this recording is, as one sentence beside its state ring.
 private struct SyncStatusLine: View {
     let recording: Recording
     let badge: SyncBadge
@@ -273,18 +349,18 @@ private struct SyncStatusLine: View {
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(line)
-                        .font(.plexSans(15, relativeTo: .subheadline))
-                        .foregroundStyle(badge.isProblem ? Brand.err : Brand.fgMuted)
+                        .font(.ui(.subheadline))
+                        .foregroundStyle(badge.isProblem ? Brand.err : Brand.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     if badge.canRetry {
-                        Button("Try again") { sync.retry(recording.id) }
-                            .font(.plexSans(15, .medium, relativeTo: .subheadline))
-                            .foregroundStyle(Brand.amber)
-                            .buttonStyle(.plain)
+                        Button("Try Again") {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            sync.retry(recording.id)
+                        }
+                        .buttonStyle(CompactPillButtonStyle())
                     }
                 }
             }
-            .accessibilityElement(children: .combine)
         }
     }
 
@@ -301,9 +377,8 @@ private struct TranscriptSection: View {
     let recording: Recording
     let badge: SyncBadge
     let macName: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// What Copy puts on the clipboard: the words, ready to paste — the full
-    /// transcript, or the parts the Mac did transcribe.
     private var copyableText: String? {
         if let markdown = recording.transcript?.markdown, !markdown.isEmpty { return TranscriptText.plain(markdown) }
         if let parts = recording.partialTranscript, !parts.markdown.isEmpty { return TranscriptText.plain(parts.markdown) }
@@ -311,12 +386,28 @@ private struct TranscriptSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // The rule that opens the transcript carries its one action.
-            HStack(spacing: 4) {
-                Rectangle().fill(Brand.divider).frame(height: 1)
-                if let text = copyableText {
-                    CopyTranscriptButton(text: text)
+        VStack(alignment: .leading, spacing: 14) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) {
+                        SectionLabel("Transcript")
+                            .fixedSize()
+                        Rectangle().fill(Brand.hairline).frame(height: 1)
+                    }
+                    if let text = copyableText {
+                        CopyTranscriptButton(text: text)
+                            .fixedSize()
+                    }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    SectionLabel("Transcript")
+                        .fixedSize()
+                    Rectangle().fill(Brand.hairline).frame(height: 1)
+                    if let text = copyableText {
+                        CopyTranscriptButton(text: text)
+                            .fixedSize()
+                    }
                 }
             }
             if let markdown = recording.transcript?.markdown, !markdown.isEmpty {
@@ -324,13 +415,10 @@ private struct TranscriptSection: View {
             } else if recording.transcript != nil {
                 placeholder("\(macName) heard no speech in this recording.")
             } else if let parts = recording.partialTranscript {
-                // The parts the Mac did transcribe. While that is where the
-                // recording stands, the line under the title says so; while
-                // the Mac tries again it says that, so say here what this is.
                 if !badge.isPartial {
                     Text(parts.earlierTryNote)
-                        .font(.plexSans(13, relativeTo: .footnote))
-                        .foregroundStyle(Brand.fgMuted)
+                        .font(.ui(.footnote))
+                        .foregroundStyle(Brand.ink2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -345,113 +433,152 @@ private struct TranscriptSection: View {
 
     private func placeholder(_ text: String) -> some View {
         Text(text)
-            .font(.plexSerif(17, relativeTo: .body))
-            .foregroundStyle(Brand.fgFaint)
+            .font(.reading(.body))
+            .foregroundStyle(Brand.ink2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// One tap puts the whole transcript on the clipboard. It answers in place,
-/// "Copied" with a check for a moment, plus a tap you can feel. No toast.
+/// One tap puts the whole transcript on the clipboard. Answers in place as
+/// "Copied" with a checkmark and haptic tap.
 private struct CopyTranscriptButton: View {
     let text: String
     @State private var copied = false
 
     var body: some View {
         Button {
-            // Answer first: a long transcript (or the simulator's pasteboard
-            // sync) can take a moment to write, and the main thread must not
-            // wait for it. UIPasteboard is safe to use off the main thread.
             copied = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             let words = text
             DispatchQueue.global(qos: .userInitiated).async { UIPasteboard.general.string = words }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.ui(.caption, .semibold))
                 Text(copied ? "Copied" : "Copy")
-                    .font(.plexSans(15, .medium, relativeTo: .subheadline))
             }
-            .foregroundStyle(copied ? Brand.ok : Brand.amber)
-            .padding(.leading, 10)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CompactPillButtonStyle(tint: copied ? Brand.ok : Brand.ink))
         .accessibilityLabel(copied ? "Transcript copied" : "Copy transcript")
         .task(id: copied) {
             guard copied else { return }
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(2.5))
             copied = false
         }
     }
 }
 
-/// What was said, set like a document: serif text, timecodes in the margin.
-/// The source is named only when it isn't the microphone (a call, a video).
+/// What was said, set like a document: Apple New York serif, tabular timecodes
+/// in a Dynamic-Type–scaling leading margin (stacking cleanly at AX sizes) —
+/// matching macOS Transcripts.
 struct TranscriptView: View {
     let blocks: [TranscriptBlock]
 
-    private let margin: CGFloat = 52
+    @ScaledMetric(relativeTo: .caption) private var margin: CGFloat = 54
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             ForEach(visible) { block in
                 switch block {
                 case let .heading(text):
-                    Text(text)
-                        .font(.plexSans(12, relativeTo: .caption))
-                        .foregroundStyle(Brand.fgFaint)
-                        .lineLimit(1)
-                        .padding(.leading, margin)
+                    Text(verbatim: text)
+                        .font(.figures(.caption))
+                        .foregroundStyle(Brand.ink2)
+                        .lineLimit(2)
+                        .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : margin)
                         .accessibilityAddTraits(.isHeader)
-                case let .run(time, source, text):
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(marginTimes[block.id] ?? "")
-                                .font(.plexMono(11.5, relativeTo: .caption))
-                                .foregroundStyle(Brand.fgFaint)
-                                .monospacedDigit()
-                            if !Self.isMic(source) {
-                                Text(source)
-                                    .font(.plexSans(11, relativeTo: .caption2))
-                                    .foregroundStyle(Brand.fgFaint)
-                            }
-                        }
-                        .frame(width: margin, alignment: .leading)
-                        Text(text)
-                            .font(.plexSerif(18, relativeTo: .body))
-                            .foregroundStyle(Brand.fg)
-                            .lineSpacing(6)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
+                case let .run(_, source, text):
+                    runView(blockID: block.id, source: source, text: text)
                 case let .paragraph(text):
-                    Text(LocalizedStringKey(text))
-                        .font(.plexSerif(18, relativeTo: .body))
-                        .foregroundStyle(text.hasPrefix("_(") ? Brand.fgMuted : Brand.fg)
-                        .lineSpacing(6)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, margin)
+                    paragraphText(text)
+                        .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : margin)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// One chunk's "09:30 – 09:45" heading repeats the date line above the
-    /// transcript, so only multi-chunk transcripts keep their headings.
+    @ViewBuilder
+    private func runView(blockID: TranscriptBlock.ID, source: String, text: String) -> some View {
+        let timeLabel = marginTimes[blockID] ?? ""
+        let showSource = !Self.isMic(source)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                if !timeLabel.isEmpty || showSource {
+                    HStack(spacing: 8) {
+                        if !timeLabel.isEmpty {
+                            Text(verbatim: timeLabel)
+                                .font(.figures(.caption))
+                                .foregroundStyle(Brand.ink3)
+                        }
+                        if showSource {
+                            Text(verbatim: source)
+                                .font(.ui(.caption2, .medium))
+                                .foregroundStyle(Brand.ink2)
+                        }
+                    }
+                }
+                Text(verbatim: text)
+                    .font(.reading(.body))
+                    .foregroundStyle(Brand.ink)
+                    .lineSpacing(6)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: timeLabel)
+                        .font(.figures(.caption))
+                        .foregroundStyle(Brand.ink3)
+                    if showSource {
+                        Text(verbatim: source)
+                            .font(.ui(.caption2, .medium))
+                            .foregroundStyle(Brand.ink2)
+                    }
+                }
+                .frame(width: margin, alignment: .leading)
+                Text(verbatim: text)
+                    .font(.reading(.body))
+                    .foregroundStyle(Brand.ink)
+                    .lineSpacing(6)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder
+    private func paragraphText(_ text: String) -> some View {
+        if text.hasPrefix("_("), text.hasSuffix(")_"), text.count > 4 {
+            let inner = String(text.dropFirst(1).dropLast(1))
+            Text(verbatim: inner)
+                .font(.reading(.body))
+                .italic()
+                .foregroundStyle(Brand.ink2)
+                .lineSpacing(6)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(verbatim: text)
+                .font(.reading(.body))
+                .foregroundStyle(Brand.ink)
+                .lineSpacing(6)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var visible: [TranscriptBlock] {
         let headings = blocks.filter { if case .heading = $0 { return true }; return false }.count
         guard headings <= 1 else { return blocks }
         return blocks.filter { if case .heading = $0 { return false }; return true }
     }
 
-    /// The margin shows a time only when it changes from the run above.
     private var marginTimes: [TranscriptBlock.ID: String] {
         var out: [TranscriptBlock.ID: String] = [:]
         var last: String?
@@ -472,16 +599,17 @@ struct TranscriptView: View {
 
 // MARK: - details
 
-private struct DetailsCard: View {
+private struct DetailsFooter: View {
     let recording: Recording
     let macName: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Brand.divider).frame(height: 1).padding(.bottom, 8)
+            Rectangle().fill(Brand.hairline).frame(height: 1).padding(.bottom, 10)
             row("Recorded", recording.startedAt.formatted(date: .abbreviated, time: .shortened))
-            row("Length", Format.duration(recording.duration), mono: true)
-            row("Size", recording.byteCount > 0 ? Format.bytes(recording.byteCount) : "—")
+            row("Length", Format.duration(recording.duration), figures: true)
+            row("Size", recording.byteCount > 0 ? Format.bytes(recording.byteCount) : "—", figures: true)
             row("Format", "AAC, 48 kHz, mono")
             if let input = recording.inputName { row("Microphone", input) }
             if let uploaded = recording.sync.uploadedAt {
@@ -490,42 +618,38 @@ private struct DetailsCard: View {
         }
     }
 
-    private func row(_ label: String, _ value: String, mono: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .foregroundStyle(Brand.fgMuted)
-                .fixedSize()
-            Spacer(minLength: 12)
-            Text(value)
-                .font(mono ? .plexMono(13, relativeTo: .footnote) : .plexSans(14, relativeTo: .footnote))
-                .foregroundStyle(Brand.fg)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+    @ViewBuilder
+    private func row(_ label: String, _ value: String, figures: Bool = false) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .font(.ui(.footnote))
+                    .foregroundStyle(Brand.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(value)
+                    .font(figures ? .figures(.footnote) : .ui(.footnote))
+                    .foregroundStyle(Brand.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .font(.ui(.footnote))
+                    .foregroundStyle(Brand.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
+                Text(value)
+                    .font(figures ? .figures(.footnote) : .ui(.footnote))
+                    .foregroundStyle(Brand.ink)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            .padding(.vertical, 5)
+            .accessibilityElement(children: .combine)
         }
-        .font(.plexSans(14, relativeTo: .footnote))
-        .padding(.vertical, 5)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct NoteBanner: View {
-    let text: String
-    let isError: Bool
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: isError ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                .foregroundStyle(isError ? Brand.err : Brand.info)
-            Text(text)
-                .font(.plexSans(15, relativeTo: .subheadline))
-                .foregroundStyle(Brand.fg)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Brand.radiusLG, style: .continuous)
-                .fill((isError ? Brand.err : Brand.info).opacity(0.1)))
     }
 }

@@ -70,6 +70,8 @@ final class RecorderController {
     private(set) var elapsed: TimeInterval = 0
     /// Most recent level samples, 0…1, oldest first — the live meter.
     private(set) var levels: [Float] = Array(repeating: 0, count: RecorderController.levelHistory)
+    /// Monotonic sample counter so the live trace flows continuously leftward.
+    private(set) var sampleSeq: Int = 0
     /// Latest average power in dBFS (text equivalent of the meter).
     private(set) var power: Float = -160
     private(set) var inputName: String = "iPhone Microphone"
@@ -77,7 +79,7 @@ final class RecorderController {
     private(set) var notice: String?
     var problem: Problem?
 
-    static let levelHistory = 48
+    static let levelHistory = 100
     nonisolated static let sampleRate: Double = 48_000
 
     /// Bluetooth headset mics (AirPods). The iOS 26 SDK renamed the option;
@@ -187,7 +189,7 @@ final class RecorderController {
             liveActivity.cancel()
             library.delete(id)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            problem = .couldNotStart(error.localizedDescription)
+            problem = .couldNotStart(Self.userFacingAudioError(error))
             return
         }
         recorder.delegate = delegateProxy
@@ -202,6 +204,7 @@ final class RecorderController {
         elapsed = 0
         lastPersistedElapsed = 0
         levels = Array(repeating: 0, count: Self.levelHistory)
+        sampleSeq = 0
         phase = .recording
         log.info("recording \(id, privacy: .public) started on \(self.inputName, privacy: .public)")
         startTicker()
@@ -238,7 +241,8 @@ final class RecorderController {
         do {
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
-            problem = .couldNotResume("The microphone is still in use by another app (\(error.localizedDescription)).")
+            log.error("audio session resume failed: \(error.localizedDescription, privacy: .public)")
+            problem = .couldNotResume("The microphone is still in use by another app. Try again in a moment.")
             return
         }
         guard recorder.record() else {
@@ -340,6 +344,7 @@ final class RecorderController {
         power = -160
         accumulated = 0
         levels = Array(repeating: 0, count: Self.levelHistory)
+        sampleSeq = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         if playable { onRecordingSaved?(id) }
     }
@@ -359,9 +364,33 @@ final class RecorderController {
 
     private func recorderDidFail(_ message: String) {
         guard phase.isActive, let id = recordingID else { return }
+        log.error("audio encoder failed: \(message, privacy: .public)")
         recorder?.stop()
-        finalize(id: id, trackedDuration: accumulated, note: "Recording ended early: \(message)")
-        problem = .stoppedUnexpectedly("Recording ended early (\(message)). What was recorded so far was saved.")
+        finalize(id: id, trackedDuration: accumulated, note: "Recording ended early because the audio couldn't be written.")
+        problem = .stoppedUnexpectedly("Recording ended early. What was recorded so far was saved.")
+    }
+
+    /// Plain user-facing sentence for audio start failures (raw OSStatus codes
+    /// stay in the system log).
+    private static func userFacingAudioError(_ error: Error) -> String {
+        if let local = error as? RecorderFailure, let text = local.errorDescription {
+            return text
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSOSStatusErrorDomain {
+            switch nsError.code {
+            case Int(AVAudioSession.ErrorCode.cannotStartPlaying.rawValue),
+                 Int(AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue),
+                 Int(AVAudioSession.ErrorCode.resourceNotAvailable.rawValue),
+                 Int(AVAudioSession.ErrorCode.isBusy.rawValue):
+                return "Another app is using the microphone right now. Try again once it's free."
+            case Int(AVAudioSession.ErrorCode.insufficientPriority.rawValue):
+                return "iOS didn't allow audio recording right now. Open Huske and try again."
+            default:
+                return "Couldn't access the microphone right now. Please try again."
+            }
+        }
+        return "Couldn't start the microphone right now. Please try again."
     }
 
     // MARK: metering
@@ -394,6 +423,7 @@ final class RecorderController {
             if isAppActive {
                 levels.removeFirst()
                 levels.append(Self.normalize(average))
+                sampleSeq += 1
             }
         }
         if elapsed - lastPersistedElapsed >= 10 { persistProgress() }
@@ -653,6 +683,13 @@ extension RecorderController {
         accumulated = alreadyElapsed
         segmentStart = Date()
         phase = .recording
+        // Pre-seed recent speech-like levels so the Still Water trace already
+        // flows gracefully into the past on the first frame.
+        levels = Array(repeating: 0, count: Self.levelHistory)
+        sampleSeq = 0
+        for _ in 0..<Self.levelHistory {
+            advanceDemoLevels()
+        }
         let timer = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.demoTick() }
         }
@@ -662,17 +699,22 @@ extension RecorderController {
         pushLiveActivity()
     }
 
+    private func advanceDemoLevels() {
+        demoPhase += 0.05
+        // Steady speech-like cadence with natural dynamic crests and brief dips.
+        let phrase = 0.55 + 0.45 * sin(demoPhase * 1.1)
+        let syllable = 0.42 + 0.48 * abs(sin(demoPhase * 6.4)) + 0.10 * sin(demoPhase * 2.7)
+        let level = min(1, max(0.08, phrase * syllable))
+        power = Float(-50 + level * 42)
+        levels.removeFirst()
+        levels.append(Self.normalize(power))
+        sampleSeq += 1
+    }
+
     private func demoTick() {
         elapsed = elapsed(at: Date())
         guard phase == .recording else { return }
-        demoPhase += 0.05
-        // Syllable-ish bursts under a slow phrase envelope, with pauses.
-        let phrase = max(0, sin(demoPhase * 0.9) + 0.35)
-        let syllable = abs(sin(demoPhase * 7.3)) * 0.6 + Double.random(in: 0...0.4)
-        let level = min(1, phrase * syllable * 0.9)
-        power = Float(-55 + level * 47)
-        levels.removeFirst()
-        levels.append(Self.normalize(power))
+        advanceDemoLevels()
         liveActivity.refreshForElapsedTime()
     }
 
@@ -700,6 +742,7 @@ extension RecorderController {
         elapsed = 0
         phase = .idle
         levels = Array(repeating: 0, count: Self.levelHistory)
+        sampleSeq = 0
     }
 }
 #endif
