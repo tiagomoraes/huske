@@ -173,7 +173,29 @@ enum Concentric {
     }
 }
 
+/// How a scroll view meets the toolbar above it on macOS 26: `.hard` where
+/// pinned headers need a clear line (a list with day sections), `.soft`
+/// where text runs on (a document). One per view.
+enum ScrollEdge {
+    case hard, soft
+}
+
 extension View {
+    /// The top scroll edge style on macOS 26; before 26 the system's bar
+    /// keeps its own edge.
+    @ViewBuilder
+    func scrollEdge(_ edge: ScrollEdge) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectStyle(edge == .hard ? .hard : .soft, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// A fill for a control or well that sits on glass (a popover, the
     /// palette): a translucent wash such as `Theme.selection`, never glass of
     /// its own. With Reduce Transparency it lies on an opaque base, as the

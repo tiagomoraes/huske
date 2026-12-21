@@ -82,20 +82,7 @@ struct TranscriptsView: View {
     private static let pageSize = 150
 
     var body: some View {
-        HStack(spacing: 0) {
-            listColumn
-                .frame(width: 316)
-            Rectangle()
-                .fill(Theme.hairline.opacity(0.75))
-                .frame(width: 1)
-                .padding(.top, 8)
-                .accessibilityHidden(true)
-            TranscriptDocumentPane(stretch: selectedStretch, reader: reader)
-                // A conversation's own state (version shown, Markdown view);
-                // stable while that conversation grows by a chunk.
-                .id(selectedStretch?.id)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        columns
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .paneTitle(searchHits == nil ? "Transcripts" : "Results", subtitle: subtitle)
         // [Copy · More] [search] [Record]: the document's controls, then
@@ -131,6 +118,41 @@ struct TranscriptsView: View {
         .onChange(of: allStretches.map(\.id), initial: true) {
             autoSelectIfNeeded()
         }
+    }
+
+    /// The list and the open conversation, side by side in a split the
+    /// person can resize (the window keeps the system's two columns, so Now
+    /// and iPhone don't change shape when you switch panes).
+    @ViewBuilder
+    private var columns: some View {
+        if screenRendering {
+            // ImageRenderer cannot draw an NSSplitView.
+            HStack(spacing: 0) {
+                listColumn.frame(width: 316)
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(width: 1)
+                    .accessibilityHidden(true)
+                document
+            }
+        } else {
+            // HSplitView opens the list at its widest, so the widest is the
+            // width it should open at; it can be narrowed from there.
+            HSplitView {
+                listColumn
+                    .frame(minWidth: 220, idealWidth: 300, maxWidth: 300)
+                document
+                    .frame(minWidth: 380, maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var document: some View {
+        TranscriptDocumentPane(stretch: selectedStretch, reader: reader)
+            // A conversation's own state (version shown, Markdown view);
+            // stable while that conversation grows by a chunk.
+            .id(selectedStretch?.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: data
@@ -238,10 +260,13 @@ struct TranscriptsView: View {
                     symbol: "text.document",
                     title: "No transcripts yet",
                     message: "Each conversation you record shows up here as a document you can read and search.")
+            } else if screenRendering {
+                staticList
             } else {
                 list
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     /// The open conversation's files, then the folder's: one More for the
@@ -280,47 +305,43 @@ struct TranscriptsView: View {
         }
     }
 
+    /// The system's list: its selection, arrow keys, type-to-select and
+    /// context menus, with a section per day whose header stays pinned under
+    /// the toolbar's hard edge.
     private var list: some View {
-        let stretches = allStretches
-        return ScrollViewReader { proxy in
-            PaneScroll {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(groups, id: \.day) { group in
-                        ListHeader(Self.dayTitle(group.day))
-                            .padding(.horizontal, 22)
-                            .padding(.top, 14)
-                            .padding(.bottom, 4)
-                        ForEach(group.stretches) { stretch in
-                            TranscriptListRow(
-                                stretch: stretch,
-                                glance: glance,
-                                selected: selectedStretch?.id == stretch.id
-                            ) {
-                                selection = stretch.id
-                            }
-                            .padding(.horizontal, 12)
-                            .id(stretch.id)
-                        }
-                    }
-                    if hiddenCount > 0 {
-                        loadMoreRow
+        List(selection: $selection) {
+            ForEach(groups, id: \.day) { group in
+                Section(Self.dayTitle(group.day)) {
+                    ForEach(group.stretches) { stretch in
+                        TranscriptRowLabel(stretch: stretch, glance: glance)
+                            .padding(.vertical, 4)
+                            .listRowSeparator(.hidden)
                     }
                 }
-                .padding(.bottom, 16)
+                .listSectionSeparator(.hidden)
             }
-            .focusable()
-            .focusEffectDisabled()
-            .onMoveCommand { direction in
-                guard !stretches.isEmpty else { return }
-                let current = selectedStretch.flatMap { s in stretches.firstIndex { $0.id == s.id } }
-                let next: Int
-                switch direction {
-                case .down: next = current.map { min($0 + 1, stretches.count - 1) } ?? 0
-                case .up: next = current.map { max($0 - 1, 0) } ?? 0
-                default: return
+            if hiddenCount > 0 {
+                loadMoreRow
+            }
+        }
+        .listStyle(.inset)
+        // One ground for the pane: the canvas runs under list and document.
+        .scrollContentBackground(.hidden)
+        .scrollEdge(.hard)
+        .contextMenu(forSelectionType: URL.self) { ids in
+            let urls = allStretches.filter { ids.contains($0.id) }.flatMap { $0.entries.map(\.url) }
+            if !urls.isEmpty {
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(urls)
                 }
-                selection = stretches[next].id
-                withMotion(Theme.easeFast) { proxy.scrollTo(stretches[next].id, anchor: .center) }
+                Button("Open in Default Editor") {
+                    urls.forEach { NSWorkspace.shared.open($0) }
+                }
+                Divider()
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
+                }
             }
         }
     }
@@ -328,17 +349,40 @@ struct TranscriptsView: View {
     /// Bottom sentinel: opens the next page as it scrolls into view, and stays
     /// clickable so the window can still be opened without a trackpad.
     private var loadMoreRow: some View {
-        ShowOlderRow {
+        Button("Show Older") {
             visibleLimit += Self.pageSize
         }
-        .padding(.horizontal, 12)
+        .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink3, hoverTint: Theme.ink2))
         .help("Show older transcripts")
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .listRowSeparator(.hidden)
         // Recreated on each bump so the sentinel re-fires while it stays in
-        // view; skipped under ImageRenderer, where every row lays out at once.
+        // view.
         .id(visibleLimit)
-        .onAppear {
-            guard !screenRendering else { return }
-            visibleLimit += Self.pageSize
+        .onAppear { visibleLimit += Self.pageSize }
+    }
+
+    /// The list as ImageRenderer can draw it: the same rows and day headers,
+    /// the selection washed in by hand.
+    private var staticList: some View {
+        PaneScroll {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(groups, id: \.day) { group in
+                    ListHeader(Self.dayTitle(group.day))
+                        .padding(.horizontal, 22)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    ForEach(group.stretches) { stretch in
+                        TranscriptRowLabel(stretch: stretch, glance: glance)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .rowWash(selected: selectedStretch?.id == stretch.id, hovering: false)
+                            .padding(.horizontal, 12)
+                    }
+                }
+            }
+            .padding(.bottom, 16)
         }
     }
 
@@ -371,34 +415,14 @@ struct TranscriptsView: View {
 
 // MARK: - row
 
-/// "Show Older" at the foot of the list, washed under the pointer like a
-/// row. Its hover lives here, so the row recreated on each page starts clean.
-private struct ShowOlderRow: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text("Show Older")
-                .font(.ui(12))
-                .foregroundStyle(hovering ? Theme.ink2 : Theme.ink3)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .rowWash(selected: false, hovering: hovering)
-        }
-        .buttonStyle(.plain)
-        .pointingCursor(hovering: $hovering)
-        .motion(Theme.easeFast, value: hovering)
-    }
-}
-
-struct TranscriptListRow: View {
+/// A conversation in the list: its title and length, then the first thing
+/// said in the reading face. On the system's selection (focused, in the
+/// accent) it takes the selection's text colours.
+struct TranscriptRowLabel: View {
     let stretch: TranscriptStretch
     let glance: (URL) -> TranscriptGlance?
-    let selected: Bool
-    let action: () -> Void
 
-    @State private var hovering = false
+    @Environment(\.backgroundProminence) private var prominence
 
     private var duration: Int {
         stretch.entries.reduce(0) { $0 + (glance($1.url)?.durationSeconds ?? 0) }
@@ -409,53 +433,31 @@ struct TranscriptListRow: View {
     }
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(stretch.title)
-                        .font(.ui(13, .medium))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(TranscriptsView.durationLabel(duration))
-                        .font(.figures(11.5))
-                        .foregroundStyle(Theme.ink3)
-                }
-                if let excerpt {
-                    Text("“\(excerpt)”")
-                        .font(.reading(13))
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else {
-                    Text(stretch.startTime)
-                        .font(.figures(12))
-                        .foregroundStyle(Theme.ink3)
-                }
+        let onAccent = prominence == .increased
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(stretch.title)
+                    .font(.ui(13, .medium))
+                    .foregroundStyle(onAccent ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.ink))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(TranscriptsView.durationLabel(duration))
+                    .font(.figures(11.5))
+                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .rowWash(selected: selected, hovering: hovering)
+            if let excerpt {
+                Text("“\(excerpt)”")
+                    .font(.reading(13))
+                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink2))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text(stretch.startTime)
+                    .font(.figures(12))
+                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3))
+            }
         }
-        .buttonStyle(.plain)
-        .pointingCursor(hovering: $hovering)
-        .motion(Theme.easeFast, value: hovering)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-        .contextMenu {
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(stretch.entries.map(\.url))
-            }
-            Button("Open in Default Editor") {
-                stretch.entries.forEach { NSWorkspace.shared.open($0.url) }
-            }
-            Divider()
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    stretch.entries.map(\.url.path).joined(separator: "\n"), forType: .string)
-            }
-        }
     }
 }
 
@@ -628,6 +630,7 @@ struct TranscriptDocumentPane: View {
                     .padding(.bottom, 48)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollEdge(.soft)
                 // Offscreen renders draw no toolbar; the controls float here.
                 if screenRendering {
                     controls
@@ -652,22 +655,39 @@ struct TranscriptDocumentPane: View {
             if let note = provenance {
                 // The switch between the two texts lives where the cleanup
                 // is named, not in the toolbar (and in View › Show Original).
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(note)
-                        .font(.ui(12))
-                        .foregroundStyle(Theme.ink3)
-                    Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
-                        reader.toggleOriginal()
+                // The link follows the sentence, or goes under it when the
+                // column is too narrow for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        provenanceNote(note)
+                        originalLink
                     }
-                    .buttonStyle(LinkButtonStyle(fontSize: 12))
-                    .help(displayingOriginal
-                        ? "Show the cleaned-up text"
-                        : "Show what the transcriber heard, before cleanup")
+                    VStack(alignment: .leading, spacing: 2) {
+                        provenanceNote(note)
+                        originalLink
+                    }
                 }
                 .padding(.top, 2)
             }
         }
         .padding(.bottom, 26)
+    }
+
+    private func provenanceNote(_ note: String) -> some View {
+        Text(note)
+            .font(.ui(12))
+            .foregroundStyle(Theme.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var originalLink: some View {
+        Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
+            reader.toggleOriginal()
+        }
+        .buttonStyle(LinkButtonStyle(fontSize: 12))
+        .help(displayingOriginal
+            ? "Show the cleaned-up text"
+            : "Show what the transcriber heard, before cleanup")
     }
 
     /// "Today, 10:02 · 14 min · Ana, Marta and you".
@@ -715,7 +735,7 @@ struct TranscriptDocumentPane: View {
         guard let by = parts.lazy.compactMap({ $0.cleaned.meta.postprocessedBy }).first else { return nil }
         return displayingOriginal
             ? "What the transcriber heard, before cleanup."
-            : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: by)). The original is kept."
+            : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: by))."
     }
 
     private var startSeconds: Int? {
