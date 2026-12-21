@@ -186,10 +186,41 @@ final class MeetingReminderPlannerTests: XCTestCase {
         XCTAssertLessThanOrEqual(reminders[0].fireDate, t0)
     }
 
-    func testStartedEndedAndFarMeetingsAreNotPlanned() {
-        XCTAssertTrue(plan([meeting("started", at: -1), meeting("ended", at: -90)]).isEmpty)
+    func testLongStartedEndedAndFarMeetingsAreNotPlanned() {
+        XCTAssertTrue(plan([meeting("started", at: -6), meeting("ended", at: -90)]).isEmpty)
         XCTAssertTrue(plan([meeting("tomorrow-ish", at: 25 * 60)]).isEmpty)
         XCTAssertEqual(plan([meeting("within-horizon", at: 23 * 60)]).count, 1)
+    }
+
+    func testAMeetingThatJustStartedStillFiresNow() {
+        // Huske launched, or the Mac woke, a minute into the meeting.
+        for lead in [0, 3] {
+            let reminders = plan([meeting("weekly", at: -1)], lead: lead)
+            XCTAssertEqual(reminders.count, 1, "lead \(lead)")
+            XCTAssertLessThanOrEqual(reminders[0].fireDate, t0)
+            XCTAssertEqual(reminders[0].body, "Started at 14:30 · Huske isn't recording")
+            XCTAssertEqual(reminders[0].category, .linkIdle)
+        }
+        // Up to five minutes in, then no more.
+        XCTAssertEqual(plan([meeting("weekly", at: -4.9)], lead: 0).count, 1)
+        XCTAssertTrue(plan([meeting("weekly", at: -5)], lead: 0).isEmpty)
+    }
+
+    func testAtTheStartFiresWhenTheMeetingStarts() {
+        let reminders = plan([meeting("weekly", at: 30)], lead: 0)
+        XCTAssertEqual(reminders.count, 1)
+        XCTAssertEqual(reminders[0].fireDate, minutes(30))
+        XCTAssertEqual(reminders[0].body, "Starting now · Huske isn't recording")
+        // Same id whatever the lead, so changing the setting replaces it.
+        XCTAssertEqual(reminders[0].id, plan([meeting("weekly", at: 30)], lead: 3)[0].id)
+    }
+
+    func testAtTheStartGroupsMeetingsStartingWithinAMinute() {
+        let reminders = plan(
+            [meeting("a", at: 30), meeting("b", at: 30.5), meeting("c", at: 31), meeting("d", at: 60)],
+            lead: 0)
+        XCTAssertEqual(reminders.map(\.title), ["a + 1 more", "c", "d"])
+        XCTAssertEqual(reminders.map(\.fireDate), [minutes(30), minutes(31), minutes(60)])
     }
 
     func testIneligibleEventsAreNotPlanned() {
@@ -222,15 +253,57 @@ final class MeetingReminderPlannerTests: XCTestCase {
         let paused = plan([withLink, inPerson], recording: .paused)
         XCTAssertEqual(paused.map(\.category), [.linkIdle, .noLinkIdle])
         XCTAssertTrue(paused[0].body.hasSuffix("Huske is paused"))
-        XCTAssertEqual(ReminderCategory.linkIdle.actions, [.joinAndRecord])
-        XCTAssertEqual(ReminderCategory.noLinkIdle.actions, [.record])
+
+        let idle = plan([withLink, inPerson], recording: .idle)
+        XCTAssertEqual(idle.map(\.category), [.linkIdle, .noLinkIdle])
+        XCTAssertTrue(idle[0].body.hasSuffix("Huske isn't recording"))
     }
 
-    func testEveryReminderShowsItsButtonDirectly() {
-        // macOS folds two or more actions into a hover-only menu.
-        for category in ReminderCategory.allCases {
-            XCTAssertLessThanOrEqual(category.actions.count, 1, category.rawValue)
+    func testButtonsPerLinkAndRecordingState() {
+        // A call link, idle: all three, Join and record first.
+        XCTAssertEqual(ReminderCategory.linkIdle.actions, [.joinAndRecord, .record, .join])
+        // Recording already: only joining is left to offer.
+        XCTAssertEqual(ReminderCategory.linkRecording.actions, [.join])
+        // No link: recording is the only thing to offer, and only when idle.
+        XCTAssertEqual(ReminderCategory.noLinkIdle.actions, [.record])
+        XCTAssertEqual(ReminderCategory.noLinkRecording.actions, [])
+    }
+
+    func testJoinAndRecordLeadsWhereverItIsOffered() {
+        // macOS keeps the category's order in the Options menu and the
+        // expanded notification, and has no other way to mark a primary.
+        for category in ReminderCategory.allCases where category.actions.contains(.joinAndRecord) {
+            XCTAssertEqual(category.actions.first, .joinAndRecord, category.rawValue)
         }
+        // Recording is never the only thing a reminder with a call link offers.
+        XCTAssertTrue(ReminderCategory.linkIdle.actions.contains(.join))
+    }
+
+    func testButtonTitles() {
+        XCTAssertEqual(
+            ReminderCategory.linkIdle.actions.map(ReminderCategory.linkIdle.title(of:)),
+            ["Join and record", "Record only", "Join only"])
+        XCTAssertEqual(ReminderCategory.linkRecording.actions.map(ReminderCategory.linkRecording.title(of:)), ["Join"])
+        XCTAssertEqual(ReminderCategory.noLinkIdle.actions.map(ReminderCategory.noLinkIdle.title(of:)), ["Record"])
+    }
+
+    func testAtTheStartIsTheDefaultAndAStoredChoiceIsKept() {
+        XCTAssertEqual(MeetingReminderPlanner.leadChoices.first, 0)
+        XCTAssertEqual(MeetingReminderPlanner.defaultLead, 0)
+        // Never changed: nothing stored (the old default of 3 was never written).
+        XCTAssertEqual(MeetingReminderPlanner.lead(stored: nil), 0)
+        for stored in [0, 1, 2, 3, 5, 10] {
+            XCTAssertEqual(MeetingReminderPlanner.lead(stored: stored), stored)
+        }
+        XCTAssertEqual(MeetingReminderPlanner.lead(stored: 7), 0)
+        XCTAssertEqual(MeetingReminderPlanner.lead(stored: -1), 0)
+    }
+
+    func testLeadLabels() {
+        XCTAssertEqual(
+            MeetingReminderPlanner.leadChoices.map(MeetingReminderPlanner.leadLabel),
+            ["At the start", "1 minute before", "2 minutes before", "3 minutes before",
+             "5 minutes before", "10 minutes before"])
     }
 
     func testOnlyRecordingActionsRecord() {
@@ -260,6 +333,100 @@ final class MeetingReminderPlannerTests: XCTestCase {
         XCTAssertEqual(
             MeetingReminderPlanner.expired(delivered: delivered, now: t0),
             ["huske.meeting.a", "huske.meeting.c"])
+    }
+}
+
+final class ReminderLedgerTests: XCTestCase {
+    private func plan(
+        _ meetings: [MeetingEvent], now: Date, lead: Int = 0, recording: RecordingState = .idle
+    ) -> [PlannedReminder] {
+        MeetingReminderPlanner.plan(
+            meetings: meetings, now: now, leadMinutes: lead, recording: recording,
+            time: { _ in "14:30" })
+    }
+
+    func testAReminderScheduledAheadIsReplacedUntilItShows() {
+        var ledger = ReminderLedger()
+        let weekly = meeting("weekly", at: 30)
+        let first = ledger.reconcile(plan: plan([weekly], now: t0), delivered: [], now: t0)
+        XCTAssertEqual(first.map(\.category), [.linkIdle])
+        XCTAssertFalse(ledger.hasShown(first[0].id, now: t0))
+        // Recording starts before the meeting: the pending reminder is
+        // replaced, so it fires with only Join.
+        let replanned = ledger.reconcile(
+            plan: plan([weekly], now: minutes(10), recording: .recording), delivered: [], now: minutes(10))
+        XCTAssertEqual(replanned.map(\.category), [.linkRecording])
+        XCTAssertEqual(replanned.map(\.fireDate), [minutes(30)])
+    }
+
+    func testAClickedReminderIsNotShownAgain() {
+        // Fired at the start; "Join and record" took it out of Notification
+        // Center and started a recording, which re-plans at once.
+        var ledger = ReminderLedger()
+        let weekly = meeting("weekly", at: 30)
+        _ = ledger.reconcile(plan: plan([weekly], now: t0), delivered: [], now: t0)
+        let afterClick = ledger.reconcile(
+            plan: plan([weekly], now: minutes(30.5), recording: .recording), delivered: [], now: minutes(30.5))
+        XCTAssertTrue(afterClick.isEmpty)
+        // Same with a lead: shown at 27, clicked, re-planned before the start.
+        var early = ReminderLedger()
+        _ = early.reconcile(plan: plan([weekly], now: t0, lead: 3), delivered: [], now: t0)
+        XCTAssertTrue(early.reconcile(
+            plan: plan([weekly], now: minutes(28), lead: 3, recording: .recording),
+            delivered: [], now: minutes(28)).isEmpty)
+    }
+
+    func testAReminderFoundLateShowsOnce() {
+        var ledger = ReminderLedger()
+        let weekly = meeting("weekly", at: -1)
+        let now = ledger.reconcile(plan: plan([weekly], now: t0), delivered: [], now: t0)
+        XCTAssertEqual(now.count, 1)
+        XCTAssertTrue(ledger.hasShown(now[0].id, now: t0))
+        // Closed by the person; the 5-minute re-plan still lists the meeting.
+        XCTAssertTrue(ledger.reconcile(plan: plan([weekly], now: minutes(2)), delivered: [], now: minutes(2)).isEmpty)
+    }
+
+    func testOneInNotificationCenterIsLeftAlone() {
+        var ledger = ReminderLedger()
+        let reminder = plan([meeting("weekly", at: -1)], now: t0)
+        XCTAssertTrue(ledger.reconcile(plan: reminder, delivered: [reminder[0].id], now: t0).isEmpty)
+        XCTAssertTrue(ledger.hasShown(reminder[0].id, now: t0))
+    }
+
+    func testRelaunchingDoesNotRepeatAReminder() throws {
+        var ledger = ReminderLedger()
+        let weekly = meeting("weekly", at: 30)
+        _ = ledger.reconcile(plan: plan([weekly], now: t0), delivered: [], now: t0)
+        let saved = try JSONEncoder().encode(ledger)
+        var relaunched = try JSONDecoder().decode(ReminderLedger.self, from: saved)
+        XCTAssertEqual(relaunched, ledger)
+        XCTAssertTrue(relaunched.reconcile(
+            plan: plan([weekly], now: minutes(31)), delivered: [], now: minutes(31)).isEmpty)
+    }
+
+    func testACancelledMeetingIsForgottenUntilItComesBack() {
+        var ledger = ReminderLedger()
+        let weekly = meeting("weekly", at: 30)
+        _ = ledger.reconcile(plan: plan([weekly], now: t0), delivered: [], now: t0)
+        _ = ledger.reconcile(plan: [], delivered: [], now: minutes(5))
+        XCTAssertTrue(ledger.entries.isEmpty)
+        XCTAssertEqual(ledger.reconcile(plan: plan([weekly], now: minutes(6)), delivered: [], now: minutes(6)).count, 1)
+    }
+
+    func testShownEntriesAreDroppedOnceTheirMeetingIsOld() {
+        var ledger = ReminderLedger()
+        _ = ledger.reconcile(plan: plan([meeting("weekly", at: -1)], now: t0), delivered: [], now: t0)
+        _ = ledger.reconcile(plan: [], delivered: [], now: minutes(8))
+        XCTAssertEqual(ledger.entries.count, 1)
+        _ = ledger.reconcile(plan: [], delivered: [], now: minutes(10))
+        XCTAssertTrue(ledger.entries.isEmpty)
+    }
+
+    func testRemoveAllForgetsEverything() {
+        var ledger = ReminderLedger()
+        _ = ledger.reconcile(plan: plan([meeting("weekly", at: -1)], now: t0), delivered: [], now: t0)
+        ledger.removeAll()
+        XCTAssertEqual(ledger, ReminderLedger())
     }
 }
 

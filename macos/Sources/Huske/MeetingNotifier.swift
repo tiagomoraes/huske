@@ -1,8 +1,8 @@
 // Meeting reminders as user notifications (ADR 0016). The planner in HuskeKit
 // decides which reminders should exist; this makes the notification center
 // match: add or replace what is planned, remove what no longer is, never show
-// the same reminder twice, and clear delivered ones 10 minutes after their
-// meeting started.
+// the same reminder twice (ReminderLedger, kept across launches), and clear
+// delivered ones 10 minutes after their meeting started.
 //
 // Reminders are scheduled ahead with time-interval triggers, so the system
 // delivers them on time even while Huske sits idle in the menu bar (App Nap
@@ -23,10 +23,23 @@ final class MeetingNotifier: NSObject {
     /// Banners leave the screen after a few seconds; alerts stay until
     /// answered. Settings suggests the latter when reminders are banners.
     private(set) var alertStyle: UNAlertStyle = .none
-    /// Reminders shown at once because their meeting was found inside the
-    /// lead window: never shown again, even before the center reports them
-    /// delivered.
-    private var firedNow = Set<String>()
+    static let ledgerKey = "huskeMeetingReminderLedger"
+    /// What was handed to the center and when it shows, so nothing shows twice.
+    private var ledger: ReminderLedger = {
+        guard let data = UserDefaults.standard.data(forKey: MeetingNotifier.ledgerKey),
+              let ledger = try? JSONDecoder().decode(ReminderLedger.self, from: data)
+        else { return ReminderLedger() }
+        return ledger
+    }() {
+        didSet {
+            guard ledger != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(ledger), forKey: Self.ledgerKey)
+        }
+    }
+    /// Bumped by every reconcile and removeAll: one that finds a newer one
+    /// started while it read the center leaves the work to it, so an older
+    /// plan (say, from before recording started) never lands last.
+    private var generation = 0
 
     /// Notifications need a real app bundle; `swift run` has none (and
     /// `UNUserNotificationCenter.current()` traps without one).
@@ -44,26 +57,30 @@ final class MeetingNotifier: NSObject {
         center?.delegate = self
     }
 
+    /// The buttons, in the category's order: macOS keeps it in the Options
+    /// menu and the expanded notification, so "Join and record" leads.
     func registerCategories() {
         guard let center else { return }
         let categories = ReminderCategory.allCases.map { category in
             UNNotificationCategory(
                 identifier: category.rawValue,
-                actions: category.actions.map(Self.action),
+                actions: category.actions.map { Self.action($0, in: category) },
                 intentIdentifiers: [],
                 options: [])
         }
         center.setNotificationCategories(Set(categories))
     }
 
-    private static func action(_ action: ReminderAction) -> UNNotificationAction {
+    /// The same identifier means the same act in every category; only the
+    /// title changes ("Join only" in a menu, "Join" alone).
+    private static func action(_ action: ReminderAction, in category: ReminderCategory) -> UNNotificationAction {
+        let title = category.title(of: action)
         switch action {
-        case .joinAndRecord:
-            return UNNotificationAction(identifier: action.rawValue, title: "Join and record", options: [.foreground])
-        case .join:
-            return UNNotificationAction(identifier: action.rawValue, title: "Join", options: [.foreground])
+        case .joinAndRecord, .join:
+            return UNNotificationAction(identifier: action.rawValue, title: title, options: [.foreground])
         case .record:
-            return UNNotificationAction(identifier: action.rawValue, title: "Record", options: [])
+            // Recording needs no window: Huske stays where it is.
+            return UNNotificationAction(identifier: action.rawValue, title: title, options: [])
         }
     }
 
@@ -95,10 +112,12 @@ final class MeetingNotifier: NSObject {
     /// Make pending and delivered meeting reminders match `plan`.
     func reconcile(_ plan: [PlannedReminder]) {
         guard let center else { return }
+        generation += 1
+        let mine = generation
         Task { @MainActor in
             let pending = await Self.pendingIDs(in: center)
             let delivered = await Self.delivered(in: center)
-            let deliveredIDs = Set(delivered.map(\.id))
+            guard mine == generation else { return }
             let planned = Set(plan.map(\.id))
 
             let stale = pending.filter { !planned.contains($0) }
@@ -108,25 +127,23 @@ final class MeetingNotifier: NSObject {
             let expired = MeetingReminderPlanner.expired(delivered: delivered, now: now)
             if !expired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: expired) }
 
-            for reminder in plan where !deliveredIDs.contains(reminder.id) {
+            // Already shown, or in Notification Center: left alone. Due (found
+            // after its moment): shown now, once. Otherwise added or replaced,
+            // so a pending reminder carries the latest recording state.
+            for reminder in ledger.reconcile(plan: plan, delivered: Set(delivered.map(\.id)), now: now) {
                 let wait = reminder.fireDate.timeIntervalSince(now)
-                if wait <= 0 {
-                    // Found inside its lead window: show it now, once.
-                    guard !firedNow.contains(reminder.id) else { continue }
-                    firedNow.insert(reminder.id)
-                }
                 let request = UNNotificationRequest(
                     identifier: reminder.id,
                     content: Self.content(for: reminder),
                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, wait), repeats: false))
                 Self.schedule(request, on: center)
             }
-            // Forget immediate fires whose meeting is long gone.
-            firedNow = firedNow.filter { planned.contains($0) || deliveredIDs.contains($0) }
         }
     }
 
     func removeAll() {
+        generation += 1
+        ledger.removeAll()
         guard let center else { return }
         Task { @MainActor in
             let pending = await Self.pendingIDs(in: center)

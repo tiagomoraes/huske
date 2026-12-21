@@ -85,7 +85,8 @@ Huske differs from Yogurt in two ways:
    - Each reminder has a deterministic identifier, so re-planning replaces it
      instead of duplicating it. The app re-plans on calendar changes, settings
      changes, recording-state changes, wake from sleep, and every 5 minutes.
-   - The default lead time is 3 minutes. The rules are Yogurt's:
+   - The default lead time is 3 minutes (at the start since the 2026-12-21
+     amendment). The rules are Yogurt's:
      - not declined, not all-day, not cancelled;
      - has another attendee or a call link;
      - one reminder per collision ("Weekly sync + 1 more");
@@ -97,7 +98,8 @@ Huske differs from Yogurt in two ways:
      the notification opens the call link, or Huske if there is no link.
    - **One button at most.** macOS folds two or more actions into a menu that
      appears only on hover, which would bury "Join and record". "Join" needs
-     no button, since a plain click already joins.
+     no button, since a plain click already joins. (Replaced by three choices
+     in the 2026-12-21 amendment.)
    - Before acting, the app re-reads the event. If it has moved or been
      cancelled, the app does nothing.
    - Banners vanish after a few seconds, which is why Yogurt uses a floating
@@ -124,6 +126,63 @@ Huske differs from Yogurt in two ways:
      `transcript-format.md`.
    - The MCP service folds the meeting title and attendees into each passage
      title, which is FTS-indexed, so "the meeting with Ana" is searchable.
+
+## Amendment (2026-12-21) — a reminder at the start, with three choices
+
+People asked for a notification when a meeting starts and Huske isn't
+recording, offering to join and record, only record, or only join, with Join
+and record as the obvious choice; and, when Huske is already recording, only
+to join.
+
+**When.** The When menu gains **At the start** (lead 0), now the first choice
+and the default. A stored choice is kept. The old default of 3 minutes was
+never written to the defaults, so people who never changed it move to the
+start, while anyone who chose a lead keeps it. A meeting found up to 5 minutes
+after its start, because the Mac woke or Huske launched, still gets its
+reminder, at once. The copy says when, as of the moment it shows: "Starts at
+14:30", "Starting now" or "Started at 14:30", then what Huske is doing.
+
+**What macOS does with several actions.** We tested this on macOS 27.2 with a
+throwaway app, in both alert styles:
+
+- Banners (Temporary) and alerts (Persistent) look the same. Neither shows a
+  button until the pointer is over the notification.
+- With one action, hovering shows it as a named button. With two or more,
+  hovering shows a single **Options** button whose menu lists the actions in
+  the category's order.
+- Expanding the notification (its chevron) lists every action as a
+  full-width button, again in that order.
+- Action icons are not drawn anywhere, and there is no API to mark an action
+  as the primary one. `.destructive` only colours it red, which is wrong here.
+
+**Decision.** The one-button rule traded the choice for one fewer click. People
+asked for the choice, so a reminder with a call link, while Huske is not
+recording (or is paused), offers **Join and record**, **Record only** and
+**Join only**, in that order. That makes Join and record the first item in the
+Options menu and the top button of the expanded notification. "Only" tells the
+two single acts apart from Join and record when they share a menu; on its own a
+button keeps the plain verb. So the other cases are unchanged:
+
+- a link while recording offers **Join**, as a direct button;
+- no link while idle offers **Record**;
+- no link while recording offers nothing.
+
+A plain click on the reminder still joins the call (or opens Huske), and
+**only an action that says record starts a recording**.
+
+**Recording state when it fires.** A reminder is scheduled ahead, so its
+buttons were chosen when it was planned. The app now re-plans the moment
+recording starts, stops, pauses or resumes, by observing the session, instead
+of on the next 30-second tick. A pending reminder is replaced and fires with
+the right buttons. One already shown keeps its buttons, and that is harmless:
+Join and record while Huske records just joins.
+
+**Showing once.** A ledger of which reminders were handed to Notification
+Center, and when each shows, is now kept across launches. A reminder shows
+once, even after it is clicked or closed (which takes it out of Notification
+Center) while its meeting is still planned. Before, clicking Join and record a
+few minutes ahead started a recording, and the re-plan that followed showed the
+reminder again.
 
 ## Consequences
 

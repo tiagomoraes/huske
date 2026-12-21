@@ -4,13 +4,15 @@
 // makes the notification center match that set.
 //
 // Rules (after Yogurt's pre-call reminder):
-// - fire `leadMinutes` before the start; a meeting found inside that window
-//   (added late, Mac just woke) fires at once — the notifier makes sure that
-//   happens only once;
-// - meetings starting within one lead window of each other share a single
-//   reminder ("Weekly sync + 1 more");
-// - the copy says what Huske will actually do, because the engine often
-//   records all day: "Huske is recording" vs. "Huske isn't recording";
+// - fire `leadMinutes` before the start, or at the start (lead 0, the
+//   default); a meeting found after that moment (added late, Mac just woke,
+//   Huske just launched) fires at once, up to `startedGrace` after its start —
+//   `ReminderLedger` makes sure each reminder shows only once;
+// - meetings starting within one lead window (at least a minute) of each
+//   other share a single reminder ("Weekly sync + 1 more");
+// - the copy and the buttons say what Huske will actually do, because the
+//   engine often records all day: "Huske is recording" vs. "Huske isn't
+//   recording";
 // - a reminder is cleared 10 minutes after its meeting started.
 
 import Foundation
@@ -36,13 +38,18 @@ public enum ReminderAction: String, Sendable, CaseIterable {
     public var records: Bool { self != .join }
 }
 
-/// Notification categories: which buttons a reminder shows.
+/// Notification categories: which buttons a reminder shows, first to last.
 ///
-/// One button at most. macOS folds two or more into a menu that only shows on
-/// hover, which would hide "Join and record" behind a click. "Join" alone needs
-/// no button: a plain click on a reminder with a call link already joins.
+/// macOS (checked on 27.2, banners and Persistent alike) shows no buttons until
+/// the pointer is over a notification. Then one action appears as a named
+/// button, while two or more fold into a single "Options" menu, listed in this
+/// order; the expanded notification (its chevron) lists them as full-width
+/// buttons, also in this order. There is no way to mark one as the primary.
+/// So "Join and record" always comes first, and a plain click on a reminder
+/// with a call link joins it (never records). A reminder for a meeting Huske
+/// is already recording offers only Join, as a direct button.
 public enum ReminderCategory: String, Sendable, CaseIterable {
-    /// A call link, Huske not recording: Join and record.
+    /// A call link, Huske not recording: Join and record, Record only, Join only.
     case linkIdle = "huske.meeting.link.idle"
     /// A call link, Huske recording: Join.
     case linkRecording = "huske.meeting.link.recording"
@@ -53,10 +60,22 @@ public enum ReminderCategory: String, Sendable, CaseIterable {
 
     public var actions: [ReminderAction] {
         switch self {
-        case .linkIdle: return [.joinAndRecord]
+        case .linkIdle: return [.joinAndRecord, .record, .join]
         case .linkRecording: return [.join]
         case .noLinkIdle: return [.record]
         case .noLinkRecording: return []
+        }
+    }
+
+    /// The button title. "Only" sets Record and Join apart from "Join and
+    /// record" when they sit in the same menu; alone, the plain verb reads
+    /// better.
+    public func title(of action: ReminderAction) -> String {
+        let alongside = actions.count > 1
+        switch action {
+        case .joinAndRecord: return "Join and record"
+        case .record: return alongside ? "Record only" : "Record"
+        case .join: return alongside ? "Join only" : "Join"
         }
     }
 }
@@ -120,13 +139,91 @@ public struct ReminderTarget: Equatable, Sendable {
     }
 }
 
+/// Which reminders Huske handed to Notification Center, and when each shows,
+/// so that a reminder shows once. Without it, a reminder clicked or closed
+/// (and so gone from Notification Center) whose meeting is still planned —
+/// before its start, or within `startedGrace` after — would show again at the
+/// next re-plan, and a re-plan follows right after "Join and record" starts a
+/// recording. Codable: the app keeps it across launches, so relaunching Huske
+/// doesn't repeat a reminder either.
+public struct ReminderLedger: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        /// When the reminder shows (or showed).
+        public var showsAt: Date
+        public var eventStart: Date
+    }
+
+    public private(set) var entries: [String: Entry] = [:]
+
+    public init() {}
+
+    /// Its moment has come: it was shown, or is being shown now.
+    public func hasShown(_ id: String, now: Date) -> Bool {
+        guard let entry = entries[id] else { return false }
+        return entry.showsAt <= now
+    }
+
+    /// The planned reminders to hand to Notification Center now (adding or
+    /// replacing a pending one), and the ledger updated to match. A reminder
+    /// whose moment has passed is shown at once, once; one already shown or in
+    /// Notification Center is left alone. Entries for reminders no longer
+    /// planned are dropped while still pending, and kept after showing until
+    /// their meeting is `keepAfterStart` old.
+    public mutating func reconcile(plan: [PlannedReminder], delivered: Set<String>, now: Date)
+        -> [PlannedReminder]
+    {
+        var schedule: [PlannedReminder] = []
+        for reminder in plan {
+            if hasShown(reminder.id, now: now) { continue }
+            if delivered.contains(reminder.id) {
+                entries[reminder.id] = Entry(showsAt: now, eventStart: reminder.eventStart)
+                continue
+            }
+            entries[reminder.id] = Entry(
+                showsAt: max(reminder.fireDate, now), eventStart: reminder.eventStart)
+            schedule.append(reminder)
+        }
+        let planned = Set(plan.map(\.id))
+        entries = entries.filter { id, entry in
+            if entry.showsAt > now { return planned.contains(id) }
+            return now.timeIntervalSince(entry.eventStart) <= MeetingReminderPlanner.keepAfterStart
+        }
+        return schedule
+    }
+
+    public mutating func removeAll() {
+        entries = [:]
+    }
+}
+
 public enum MeetingReminderPlanner {
     /// How long after the start a reminder stays in Notification Center.
     public static let keepAfterStart: TimeInterval = 10 * 60
+    /// A meeting found this long after its start (Mac woke, Huske launched)
+    /// still gets its reminder, at once.
+    public static let startedGrace: TimeInterval = 5 * 60
     /// Reminders are planned this far ahead; re-planning moves the window.
     public static let horizon: TimeInterval = 24 * 3_600
-    public static let leadChoices = [1, 2, 3, 5, 10]
-    public static let defaultLead = 3
+    /// Minutes before the start; 0 is "at the start".
+    public static let leadChoices = [0, 1, 2, 3, 5, 10]
+    public static let defaultLead = 0
+
+    /// The lead to use given what is stored. A stored choice is kept; nothing
+    /// stored (never changed, or from before "at the start" existed — the old
+    /// default of 3 was never written) gets the default.
+    public static func lead(stored: Int?) -> Int {
+        guard let stored, leadChoices.contains(stored) else { return defaultLead }
+        return stored
+    }
+
+    /// The When menu's words for a lead.
+    public static func leadLabel(_ minutes: Int) -> String {
+        switch minutes {
+        case ...0: return "At the start"
+        case 1: return "1 minute before"
+        default: return "\(minutes) minutes before"
+        }
+    }
 
     public static func identifier(eventID: String, start: Date) -> String {
         PlannedReminder.idPrefix + fnv1a("\(eventID)|\(Int64(start.timeIntervalSince1970))")
@@ -143,7 +240,10 @@ public enum MeetingReminderPlanner {
     ) -> [PlannedReminder] {
         let lead = TimeInterval(max(0, leadMinutes) * 60)
         let upcoming = meetings
-            .filter { $0.start > now && $0.start.addingTimeInterval(-lead) <= now.addingTimeInterval(horizon) }
+            .filter {
+                $0.start > now.addingTimeInterval(-startedGrace)
+                    && $0.start.addingTimeInterval(-lead) <= now.addingTimeInterval(horizon)
+            }
             .filter(MeetingAgenda.isMeeting)
             .sorted(by: MeetingAgenda.earlierFirst)
 
@@ -180,6 +280,16 @@ public enum MeetingReminderPlanner {
             case (false, false): category = .noLinkIdle
             case (false, true): category = .noLinkRecording
             }
+            // Said as of when it shows: before the start, at it, or after
+            // (found late).
+            let when: String
+            if first.start <= now {
+                when = "Started at \(time(first.start))"
+            } else if lead == 0 {
+                when = "Starting now"
+            } else {
+                when = "Starts at \(time(first.start))"
+            }
             return PlannedReminder(
                 id: identifier(eventID: first.id, start: first.start),
                 eventID: first.id,
@@ -187,7 +297,7 @@ public enum MeetingReminderPlanner {
                 eventEnd: first.end,
                 fireDate: first.start.addingTimeInterval(-lead),
                 title: title,
-                body: "Starts at \(time(first.start)) · \(status)",
+                body: "\(when) · \(status)",
                 category: category,
                 joinURL: first.joinURL
             )

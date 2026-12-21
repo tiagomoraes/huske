@@ -52,10 +52,12 @@ final class CalendarController {
         }
     }
 
-    var reminderLeadMinutes: Int = {
-        let stored = UserDefaults.standard.integer(forKey: CalendarController.leadKey)
-        return MeetingReminderPlanner.leadChoices.contains(stored) ? stored : MeetingReminderPlanner.defaultLead
-    }() {
+    /// Minutes before a meeting; 0 is at its start, the default. A choice
+    /// made before "at the start" existed is kept (`integer(forKey:)` can't
+    /// tell a stored 0 from nothing stored, hence `object`).
+    var reminderLeadMinutes: Int = MeetingReminderPlanner.lead(
+        stored: UserDefaults.standard.object(forKey: CalendarController.leadKey) as? Int)
+    {
         didSet {
             UserDefaults.standard.set(reminderLeadMinutes, forKey: Self.leadKey)
             replan()
@@ -88,6 +90,7 @@ final class CalendarController {
     @ObservationIgnored private var lastPlannedState: RecordingState?
     @ObservationIgnored private var lastSnapshotURL: URL?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var watchingRecording = false
 
     /// This build can read calendars (a packaged Huske.app; never `swift run`).
     var supported: Bool { previewSupported || isDemo || CalendarSupport.isAvailable }
@@ -137,6 +140,7 @@ final class CalendarController {
         notifier.onAction = { [weak self] action, target in
             self?.perform(action, on: target)
         }
+        watchRecordingState()
     }
 
     /// From bootstrap: resume a calendar connected at an earlier launch.
@@ -278,9 +282,37 @@ final class CalendarController {
             reload()
             return
         }
+        // Recording changes re-plan at once (watchRecordingState); this is
+        // the backstop.
         if now.timeIntervalSince(lastPlan) > 5 * 60 || recordingState != lastPlannedState {
             replan()
         }
+    }
+
+    /// Re-plan the moment recording starts, stops, pauses or resumes, so a
+    /// reminder already scheduled shows the right buttons when it fires:
+    /// Join and record / Record only / Join only while idle, only Join while
+    /// recording. The session's snapshot changes several times a second;
+    /// the check is a comparison, and nothing is re-planned unless the
+    /// state really moved.
+    private func watchRecordingState() {
+        guard !watchingRecording, model != nil else { return }
+        watchingRecording = true
+        withObservationTracking {
+            _ = recordingState
+        } onChange: { [weak self] in
+            // Called before the change lands; look once it has.
+            Task { @MainActor in self?.recordingStateMayHaveChanged() }
+        }
+    }
+
+    private func recordingStateMayHaveChanged() {
+        watchingRecording = false
+        watchRecordingState()
+        guard started, enabled, access.canRead, remindersEnabled,
+              recordingState != lastPlannedState
+        else { return }
+        replan()
     }
 
     // MARK: reminders
