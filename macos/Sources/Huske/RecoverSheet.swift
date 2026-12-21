@@ -52,7 +52,6 @@ struct RecoverSheet: View {
         }
         .padding(24)
         .frame(width: 540)
-        .background(Theme.canvas)
         .motion(Theme.ease, value: running)
     }
 

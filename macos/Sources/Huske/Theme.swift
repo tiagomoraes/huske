@@ -12,11 +12,9 @@ import SwiftUI
 enum Theme {
     // MARK: surfaces
 
-    /// The window's ground.
-    static let canvas = Color(nsColor: canvasNSColor)
-    /// AppKit dynamic colour matching `canvas`, so window chrome and safe-area
-    /// edges never show default system grey behind the floating glass toolbar.
-    static let canvasNSColor = dynamicNSColor(light: 0xFCFCFD, dark: 0x111316)
+    /// The content's ground: the stage, the document, the lists. Never the
+    /// window's: the title bar, toolbar and sidebar are the system's.
+    static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
     /// A soft group on the canvas: cards, setting groups, the dictionary.
     static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21)
     /// Something lifted off a well: a chip, a stand-in control.

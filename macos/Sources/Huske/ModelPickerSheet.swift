@@ -43,8 +43,6 @@ struct ModelPickerSheet: View {
                 AnotherModelSection()
             }
             .formStyle(.grouped)
-            .buttonBorderShape(.capsule)
-            .scrollContentBackground(.hidden)
             // Here, not beside the Try alert: one alert per view.
             .alert(
                 confirmDelete.map { "Delete \($0.name) from this Mac?" } ?? "",
@@ -75,7 +73,6 @@ struct ModelPickerSheet: View {
             .padding(.vertical, 12)
         }
         .frame(width: 620)
-        .background(Theme.canvas)
         .task {
             guard !rendering else { return }
             await store.refresh(binary: model.binaryURL)

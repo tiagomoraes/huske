@@ -851,7 +851,6 @@ struct PairPhoneSheet: View {
             .padding(.bottom, 20)
         }
         .frame(width: 430)
-        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .motion(Theme.ease, value: phone.pairedFromInvite != nil)
     }
 

@@ -335,17 +335,21 @@ enum ScreenRenderer {
             styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        // Main-window screens bring their own grounds (the system's sidebar
+        // and title bar, the canvas under the content); everything else is
+        // a sheet, a page or a popover on the system's window background.
+        let framed = view
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .frame(width: size.width, height: size.height)
         let host = NSHostingView(
-            rootView: view
-                .environment(\.colorScheme, dark ? .dark : .light)
-                .frame(width: size.width, height: size.height)
-                .background(Theme.canvas))
+            rootView: windowed
+                ? AnyView(framed)
+                : AnyView(framed.background(Color(nsColor: .windowBackgroundColor))))
         if windowed {
+            // The window's own chrome, as the app's `Window` scene gets it:
+            // titles and toolbars bridged from SwiftUI, nothing painted.
             host.sceneBridgingOptions = [.toolbars]
             window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.backgroundColor = Theme.canvasNSColor
             window.toolbarStyle = .unified
             window.toolbar = NSToolbar(identifier: "render")
         }

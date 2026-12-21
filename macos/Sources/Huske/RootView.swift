@@ -59,17 +59,18 @@ struct RootView: View {
                     SidebarView()
                         .navigationSplitViewColumnWidth(min: 180, ideal: 204, max: 260)
                 } detail: {
+                    // The canvas is the content's ground, not the window's:
+                    // it runs under the toolbar, whose glass and scroll edge
+                    // are the system's, while the sidebar and title bar keep
+                    // the system's own material.
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-                        .modifier(HiddenToolbarBackground())
                         .modifier(RecordToolbar())
                 }
                 .overlay { CommandPaletteOverlay() }
-                .background { SeamlessWindowChrome() }
             }
         }
-        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .task {
             model.settingsOpener = { openSettings() }
         }
@@ -128,41 +129,6 @@ struct RootView: View {
         case .record: RecordView()
         case .transcripts: TranscriptsView()
         case .phone: PhoneView()
-        }
-    }
-}
-
-/// Keeps the unified toolbar transparent over the detail canvas so there is
-/// never a mismatched grey header band or a hover colour shift across the top
-/// of the window.
-struct HiddenToolbarBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        } else {
-            content.toolbarBackground(.hidden, for: .windowToolbar)
-        }
-    }
-}
-
-/// Removes the opaque titlebar strip and its separator hairline on the host
-/// `NSWindow`, matching the canvas colour behind the floating Liquid Glass
-/// controls.
-private struct SeamlessWindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> ChromeView { ChromeView() }
-    func updateNSView(_ nsView: ChromeView, context: Context) { nsView.apply() }
-
-    final class ChromeView: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-        }
-
-        func apply() {
-            guard let window else { return }
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.backgroundColor = Theme.canvasNSColor
         }
     }
 }

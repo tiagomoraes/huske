@@ -386,10 +386,9 @@ struct ActiveSessionView: View {
                     get: { showsDetails || previewShowsDetails },
                     set: { showsDetails = $0 })
                 ) {
+                    // The system's inspector: its own ground and edge.
                     SessionDetails(snapshot: snapshot)
                         .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
-                        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-                        .modifier(HiddenToolbarBackground())
                 }
                 .task(id: snapshot.lastSavedPath) { await absorbLatest() }
         }

@@ -62,7 +62,6 @@ struct AccessibilityGuideSheet: View {
                 .padding(.bottom, 20)
         }
         .frame(width: 460)
-        .background(Theme.canvas)
         .motion(Theme.ease, value: access.trusted)
         .motion(Theme.ease, value: access.waiting)
     }
