@@ -97,12 +97,17 @@ jobs:
           python -m ruff check .
           python -m mypy huske_mcp
 
+  # Xcode 26 or newer: the app icon is an Icon Composer file
+  # (design/icon/Huske.icon), which Xcode 16's actool can't compile.
   ios:
     name: iPhone app (Swift)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Select Xcode 26 or newer
+        run: ./macos/scripts/select-xcode.sh 26
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -150,6 +155,7 @@ jobs:
         env:
           HUSKE_CODESIGN_IDENTITY: "-"
           HUSKE_REQUIRE_APPLE_LLM: "1"
+          HUSKE_REQUIRE_ICON: "1"
 
       # v0.15.0's app crashed on launch on every Mac but the one that built it:
       # the Bundle.module accessor fell back to this machine's .build path.
