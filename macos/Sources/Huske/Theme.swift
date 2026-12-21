@@ -200,144 +200,7 @@ struct StateRing: View {
     }
 }
 
-// MARK: - buttons (one authorial capsule vocabulary everywhere)
-
-/// The one main action a view is for: a crisp high-contrast ink capsule
-/// (obsidian in light, porcelain in dark) with a top-lit specular edge.
-struct PrimaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .primary, size: size)
-    }
-}
-
-/// Every supporting action a view offers: a frosted, top-lit capsule that sits
-/// cleanly on both canvas and Liquid Glass surfaces without muddy grey bezels.
-struct SecondaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .secondary, size: size)
-    }
-}
-
-private struct CapsuleButtonBody: View {
-    enum Kind { case primary, secondary }
-
-    let configuration: ButtonStyleConfiguration
-    let kind: Kind
-    let size: ControlSizeVariant
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
-
-    private var isDark: Bool { colorScheme == .dark }
-    private var pressed: Bool { configuration.isPressed }
-
-    var body: some View {
-        configuration.label
-            .font(.ui(size.fontSize, .medium))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, size.hPad)
-            .frame(height: size.height)
-            .background { background }
-            .overlay { border }
-            .contentShape(Capsule())
-            .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
-            .opacity(isEnabled ? 1 : 0.42)
-            .pointingCursor(hovering: $hovering)
-            .motion(Theme.easeFast, value: hovering)
-            .motion(Theme.easeFast, value: pressed)
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary:
-            return Theme.canvas
-        case .secondary:
-            return Theme.ink
-        }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        switch kind {
-        case .primary:
-            Capsule()
-                .fill(Theme.ink)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            pressed
-                                ? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
-                                : (hovering
-                                    ? (isDark ? Color.black.opacity(0.08) : Color.white.opacity(0.10))
-                                    : Color.clear))
-                )
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.24 : 0.14),
-                    radius: pressed ? 1 : 4,
-                    y: pressed ? 0.5 : 1.5)
-        case .secondary:
-            Capsule()
-                .fill(secondaryFill)
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0 : (hovering ? 0.07 : 0.045)),
-                    radius: pressed ? 0.5 : 2.5,
-                    y: pressed ? 0 : 1)
-        }
-    }
-
-    private var secondaryFill: Color {
-        if isDark {
-            if pressed { return Color.white.opacity(0.16) }
-            if hovering { return Color.white.opacity(0.125) }
-            return Color.white.opacity(0.075)
-        } else {
-            if pressed { return Color(nsColor: NSColor(rgb: 0xECEEF2)) }
-            if hovering { return Color(nsColor: NSColor(rgb: 0xF5F6F8)) }
-            return Theme.raised
-        }
-    }
-
-    @ViewBuilder
-    private var border: some View {
-        switch kind {
-        case .primary:
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.35 : 0.18),
-                            Color.white.opacity(0.02),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom),
-                    lineWidth: 0.5)
-        case .secondary:
-            if isDark {
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(hovering ? 0.24 : 0.17),
-                                Color.white.opacity(0.05),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom),
-                        lineWidth: 0.5)
-            } else {
-                Capsule()
-                    .strokeBorder(
-                        Color.black.opacity(hovering ? 0.14 : 0.10),
-                        lineWidth: 0.5)
-            }
-        }
-    }
-}
+// MARK: - buttons
 
 extension View {
     /// The system's push buttons: `.borderedProminent` for the one main
@@ -395,20 +258,6 @@ private struct SystemButtonStandIn: ButtonStyle {
                 }
                 .opacity(isEnabled ? 1 : 0.45)
         }
-    }
-}
-
-/// A runtime choice between two button styles (SwiftUI's `buttonStyle`
-/// takes one concrete type, and a ternary needs both branches to agree).
-struct AnyButtonStyle: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-
-    init<S: ButtonStyle>(_ style: S) {
-        make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        make(configuration)
     }
 }
 
@@ -502,42 +351,6 @@ struct TrailingSwitchStyle: ToggleStyle {
 
 extension ToggleStyle where Self == TrailingSwitchStyle {
     static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
-}
-
-enum ControlSizeVariant {
-    case regular, large, small
-
-    var height: CGFloat {
-        switch self {
-        case .small: return 26
-        case .regular: return 30
-        case .large: return 34
-        }
-    }
-
-    var fontSize: CGFloat {
-        switch self {
-        case .small: return 12
-        case .regular: return 13
-        case .large: return 13
-        }
-    }
-
-    var hPad: CGFloat {
-        switch self {
-        case .small: return 12
-        case .regular: return 15
-        case .large: return 16
-        }
-    }
-
-    var controlSize: ControlSize {
-        switch self {
-        case .small: return .small
-        case .regular: return .regular
-        case .large: return .large
-        }
-    }
 }
 
 extension View {

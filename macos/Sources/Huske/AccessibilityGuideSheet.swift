@@ -102,7 +102,7 @@ struct AccessibilityGuideSheet: View {
             if access.trusted {
                 Spacer()
                 Button("Done") { access.guideVisible = false }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .systemButtonStyle(prominent: true)
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button("Turn This Off") {
@@ -113,10 +113,10 @@ struct AccessibilityGuideSheet: View {
                 .help("Stop naming who's talking. Settings › Recording › Calls turns it back on.")
                 Spacer()
                 Button("Not Now") { access.guideVisible = false }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                     .keyboardShortcut(.cancelAction)
                 Button("Open System Settings") { access.ask() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .systemButtonStyle(prominent: true)
                     .keyboardShortcut(.defaultAction)
             }
         }

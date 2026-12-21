@@ -287,7 +287,7 @@ struct PairPhoneButton: View {
                 }
             } else {
                 Button("Pair iPhone") { phone.beginPairing() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .systemButtonStyle(prominent: true)
             }
         }
             .disabled(!phone.enabled || !phone.isListening)
@@ -437,9 +437,9 @@ struct LoginOfferRow: View {
             .dimsWhenDisabled()
             HStack(spacing: 8) {
                 Button("Open at Login") { phone.acceptOpenAtLogin() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                 Button("No Thanks") { phone.declineOpenAtLogin() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
             }
             if let error = model.loginItemError {
                 Text(error)
@@ -495,7 +495,8 @@ struct PairedDeviceRow: View {
             }
             if superseded {
                 Button("Remove", action: onRemove)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .help("Remove this earlier pairing")
             } else {
                 RowMoreMenu("More for \(device.name ?? "this iPhone")") {
@@ -630,12 +631,14 @@ struct PhoneRecordingRow: View {
                 !recording.transcripts.isEmpty
             {
                 Button("Open", action: onReveal)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .help(recording.isPartlyTranscribed ? "Show the parts that were transcribed" : "Show the transcript")
             }
             if recording.state == .failed, canRetry {
                 Button(retrying ? "Retrying…" : "Try Again", action: onRetry)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .disabled(retrying)
                     .help("Transcribe this recording again")
             }
@@ -838,7 +841,7 @@ struct PairPhoneSheet: View {
                             copied = false
                         }
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                     .disabled(phone.activeInvite == nil)
                     .help("Paste it on your iPhone through Universal Clipboard")
                 }
@@ -846,10 +849,7 @@ struct PairPhoneSheet: View {
                 Button(phone.pairedFromInvite != nil ? "Done" : "Cancel") {
                     phone.endPairing()
                 }
-                .buttonStyle(
-                    phone.pairedFromInvite != nil
-                        ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle())
-                )
+                .systemButtonStyle(prominent: phone.pairedFromInvite != nil)
                 .keyboardShortcut(phone.pairedFromInvite != nil ? .defaultAction : .cancelAction)
             }
             .padding(.horizontal, 20)
@@ -920,7 +920,7 @@ struct PairPhoneSheet: View {
                     .font(.ui(13))
                     .foregroundStyle(Theme.ink2)
                 Button("Show a New Code") { model.phoneSync.renewInvite() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
             }
         } else {
             HStack(spacing: 8) {

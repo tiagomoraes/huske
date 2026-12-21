@@ -311,7 +311,7 @@ struct LaunchingView: View {
                     .foregroundStyle(Theme.ink3)
                     .padding(.top, 10)
                 Button("Cancel") { model.session.cancelLaunch() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                     .padding(.top, 20)
             }
             Spacer(minLength: 24)
@@ -373,14 +373,14 @@ struct FailedView: View {
                     model.showSettings(.engine)
                     model.runDoctor()
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                .systemButtonStyle()
                 Button("Dismiss") { model.session.dismissFailure() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                 Button("Try Again") {
                     model.session.dismissFailure()
                     model.startRecording()
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .systemButtonStyle(prominent: true)
                 .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 20)
@@ -1079,7 +1079,7 @@ struct SessionDetails: View {
                 }
             }
             Button("Open Transcripts Folder") { model.session.send(.openTranscripts) }
-                .buttonStyle(SecondaryButtonStyle())
+                .systemButtonStyle()
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)

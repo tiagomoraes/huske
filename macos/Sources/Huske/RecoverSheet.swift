@@ -44,7 +44,7 @@ struct RecoverSheet: View {
                 status
                 Spacer()
                 Button(running ? "Run in Background" : "Done") { dismiss() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .systemButtonStyle(prominent: true)
                     .keyboardShortcut(.defaultAction)
                     .help(running ? "Close this; recovery keeps going" : "")
             }

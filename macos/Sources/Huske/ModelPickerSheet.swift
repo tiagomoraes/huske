@@ -65,7 +65,7 @@ struct ModelPickerSheet: View {
                     store.pickerVisible = false
                     dismiss()
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .systemButtonStyle(prominent: true)
                 // Escape, not Return: Return belongs to the repo field.
                 .keyboardShortcut(.cancelAction)
             }
