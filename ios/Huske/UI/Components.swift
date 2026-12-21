@@ -56,44 +56,57 @@ struct WellGroup<Content: View>: View {
 
 /// Unified inline notice banner with optical first-text-baseline icon alignment.
 struct NoticeBanner: View {
-    enum Tone { case info, ok, warn, error }
+    enum Tone {
+        case info, ok, warn, error
+
+        var color: Color {
+            switch self {
+            case .info: return Brand.info
+            case .ok: return Brand.ok
+            case .warn: return Brand.warn
+            case .error: return Brand.err
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .info: return "info.circle.fill"
+            case .ok: return "checkmark.circle.fill"
+            case .warn: return "exclamationmark.triangle.fill"
+            case .error: return "xmark.octagon.fill"
+            }
+        }
+    }
 
     let text: String
     let tone: Tone
 
     var body: some View {
+        NoticeRow(text: text, tone: tone)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Brand.radiusMD, style: .continuous)
+                    .fill(tone.color.opacity(0.10)))
+    }
+}
+
+/// The same notice as a plain row, for inside a `Form` section (the
+/// section is already the card).
+struct NoticeRow: View {
+    let text: String
+    let tone: NoticeBanner.Tone
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol)
+            Image(systemName: tone.symbol)
                 .font(.ui(.subheadline, .medium))
-                .foregroundStyle(color)
+                .foregroundStyle(tone.color)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.ui(.subheadline))
                 .foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Brand.radiusMD, style: .continuous)
-                .fill(color.opacity(0.10)))
-    }
-
-    private var color: Color {
-        switch tone {
-        case .info: return Brand.info
-        case .ok: return Brand.ok
-        case .warn: return Brand.warn
-        case .error: return Brand.err
-        }
-    }
-
-    private var symbol: String {
-        switch tone {
-        case .info: return "info.circle.fill"
-        case .ok: return "checkmark.circle.fill"
-        case .warn: return "exclamationmark.triangle.fill"
-        case .error: return "xmark.octagon.fill"
         }
     }
 }

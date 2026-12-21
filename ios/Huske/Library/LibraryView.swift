@@ -92,6 +92,18 @@ struct LibraryView: View {
                                         }
                                     }
                                 }
+                                // The question comes from the row it is about.
+                                .confirmationDialog(
+                                    "Delete “\(recording.title)”?",
+                                    isPresented: Binding(
+                                        get: { pendingDelete?.id == recording.id },
+                                        set: { if !$0, pendingDelete?.id == recording.id { pendingDelete = nil } }),
+                                    titleVisibility: .visible
+                                ) {
+                                    Button("Delete Recording", role: .destructive) { delete(recording) }
+                                } message: {
+                                    Text(Format.deleteMessage(for: recording, macName: sync.macName))
+                                }
                             }
                         } header: {
                             SectionHeader(day: section.day, count: section.recordings.count)
@@ -107,21 +119,6 @@ struct LibraryView: View {
             }
         }
         .background(Brand.canvas)
-        .confirmationDialog(
-            pendingDelete.map { "Delete “\($0.title)”?" } ?? "",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingDelete
-        ) { recording in
-            Button("Delete Recording", role: .destructive) {
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                withAnimation(reduceMotion ? .linear(duration: 0.12) : Brand.ease) {
-                    library.delete(recording.id)
-                }
-            }
-        } message: { recording in
-            Text(Format.deleteMessage(for: recording, macName: sync.macName))
-        }
         .alert("Rename recording", isPresented: Binding(
             get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })
         ) {
@@ -136,6 +133,13 @@ struct LibraryView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func delete(_ recording: Recording) {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        withAnimation(reduceMotion ? .linear(duration: 0.12) : Brand.ease) {
+            library.delete(recording.id)
         }
     }
 }

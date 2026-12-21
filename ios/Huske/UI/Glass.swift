@@ -337,3 +337,42 @@ private struct LibraryToolbar<Center: View, Trailing: View>: ViewModifier {
         #endif
     }
 }
+
+// MARK: - sheet close button
+
+extension View {
+    /// The sheet's way out. iOS 26: the system close button (an X on glass).
+    /// Before: a "Done" text button.
+    func sheetCloseButton(_ action: @escaping () -> Void) -> some View {
+        modifier(SheetCloseButton(action: action))
+    }
+}
+
+private struct SheetCloseButton: ViewModifier {
+    let action: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .close, action: action)
+                }
+            }
+        } else {
+            fallback(content)
+        }
+        #else
+        fallback(content)
+        #endif
+    }
+
+    private func fallback(_ content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", action: action)
+            }
+        }
+    }
+}
