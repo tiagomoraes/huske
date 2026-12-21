@@ -251,6 +251,10 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // The selection stays the quiet grey pill of a sidebar that doesn't
+        // hold keyboard focus, as in Finder or Music, never a full accent
+        // fill: ⌘1–3 move between panes, so nothing needs the list focused.
+        .focusable(false)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFooter()
         }
@@ -286,15 +290,16 @@ struct SidebarRow: View {
             .motion(Theme.settle, value: isRecording)
         } icon: {
             Image(systemName: pane.symbol)
-                // Monochrome: the sidebar is chrome, and colour is the
-                // recording light's job. `.secondary` still turns white on an
-                // emphasised selection.
-                .foregroundStyle(.secondary)
+                // The place you're in takes the accent on its symbol alone,
+                // like Apple's sidebars; the others stay quiet chrome.
+                .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
         }
         .badge(pane == .phone ? phoneOnTheWay : 0)
         .accessibilityLabel(accessibilityLabel)
         .help("\(pane.title) (⌘\(String(pane.shortcut.character)))")
     }
+
+    private var isSelected: Bool { model.pane == pane }
 
     private var isRecording: Bool {
         model.session.isBusy && model.session.snapshot?.recording == true
