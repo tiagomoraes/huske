@@ -85,7 +85,8 @@ crypto library is ever added. The plan for TestFlight and the App Store is in
 | `HuskeUITests` | `HuskeScreenshots` scheme: screenshot tour for design review, Action button tests, pairing-link feedback |
 
 Fonts (IBM Plex) are bundled directly from `macos/Sources/Huske/Resources/Fonts`.
-The app icon is rendered by `scripts/generate-icon.swift`.
+The app icon is `design/icon/Huske.icon` (Icon Composer), shared with the Mac;
+building it needs Xcode 26 or newer. `design/icon/export.sh` renders every appearance.
 
 ## Shortcuts
 
@@ -288,6 +289,8 @@ working microphone:
 | `-HuskeDemoPaired NO` | Demo library, but no Mac paired |
 | `-HuskeDemoRoute detail` / `mac` | Open a recording's detail screen, or the Mac screen |
 | `-HuskeDemoRecording YES` | Simulated recording with synthetic levels. Starts the real Live Activity |
+| `-HuskeDemoFoldDeck YES` | With `-HuskeDemoRecording`: show the deck folded into the mini transport |
+| `-HuskeDemoSearch <text>` | Open the library with `<text>` in the search field |
 | `-HuskeAutoRecord YES` | Start a real recording one second after launch |
 | `-HuskeAutoStopAfter <s>` | With `-HuskeAutoRecord`: stop and save after `<s>` seconds (unattended end-to-end tests) |
 | `-HuskeAutoConfirmPairing YES` | Press "Pair" automatically for an opened pairing link |

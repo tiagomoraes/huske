@@ -74,7 +74,7 @@ struct TranscriptsView: View {
     @State private var searchTask: Task<Void, Never>?
     @State private var visibleLimit = Self.pageSize
     @State private var glances: [URL: TranscriptGlance] = [:]
-    @FocusState private var searchFocused: Bool
+    @State private var reader = TranscriptReader()
 
     /// The list reads at most this many chunks, growing by the same amount as
     /// the bottom sentinel scrolls into view. The list is lazy already; this
@@ -82,28 +82,32 @@ struct TranscriptsView: View {
     private static let pageSize = 150
 
     var body: some View {
-        HStack(spacing: 0) {
-            listColumn
-                .frame(width: 316)
-            Rectangle()
-                .fill(Theme.hairline.opacity(0.75))
-                .frame(width: 1)
-                .padding(.top, 8)
-                .accessibilityHidden(true)
-            TranscriptDocumentPane(stretch: selectedStretch)
-                // A conversation's own state (version shown, Markdown view);
-                // stable while that conversation grows by a chunk.
-                .id(selectedStretch?.id)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+        columns
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-        .modifier(TranscriptSearch(query: $query, focused: $searchFocused, enabled: !screenRendering))
+        .paneTitle(searchHits == nil ? "Transcripts" : "Results", subtitle: subtitle)
+        // [Copy · More] [search] [Record]: the document's controls, then
+        // search, then Record at the trailing edge.
+        .paneToolbar(
+            search: PaneSearch(text: $query, focusRequest: model.transcriptSearchFocusRequest),
+            showsItems: reader.hasDocument
+        ) {
+            Button {
+                reader.copy()
+            } label: {
+                Label("Copy Transcript", systemImage: reader.copied ? "checkmark" : "doc.on.doc")
+            }
+            .help("Copy the text (⇧⌘C)")
+            moreMenu
+        }
+        .focusedSceneValue(\.transcriptReader, reader)
+        // ⌘C with the list focused copies the selected conversation; text
+        // selected in the document copies itself first.
+        .onCopyCommand {
+            reader.hasDocument ? [NSItemProvider(object: reader.plainText as NSString)] : []
+        }
         .onChange(of: query) { _, newValue in
             visibleLimit = Self.pageSize
             scheduleSearch(newValue)
-        }
-        .onChange(of: model.transcriptSearchFocusRequest) {
-            searchFocused = true
         }
         .onAppear {
             model.transcripts.refreshIfStale()
@@ -114,6 +118,41 @@ struct TranscriptsView: View {
         .onChange(of: allStretches.map(\.id), initial: true) {
             autoSelectIfNeeded()
         }
+    }
+
+    /// The list and the open conversation, side by side in a split the
+    /// person can resize (the window keeps the system's two columns, so Now
+    /// and iPhone don't change shape when you switch panes).
+    @ViewBuilder
+    private var columns: some View {
+        if screenRendering {
+            // ImageRenderer cannot draw an NSSplitView.
+            HStack(spacing: 0) {
+                listColumn.frame(width: 316)
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(width: 1)
+                    .accessibilityHidden(true)
+                document
+            }
+        } else {
+            // HSplitView opens the list at its widest, so the widest is the
+            // width it should open at; it can be narrowed from there.
+            HSplitView {
+                listColumn
+                    .frame(minWidth: 220, idealWidth: 300, maxWidth: 300)
+                document
+                    .frame(minWidth: 380, maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var document: some View {
+        TranscriptDocumentPane(stretch: selectedStretch, reader: reader)
+            // A conversation's own state (version shown, Markdown view);
+            // stable while that conversation grows by a chunk.
+            .id(selectedStretch?.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: data
@@ -211,13 +250,6 @@ struct TranscriptsView: View {
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitle(searchHits == nil ? "Transcripts" : "Results") {
-                listMenu
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-
             if let hits = searchHits, hits.isEmpty {
                 EmptyState(
                     symbol: "magnifyingglass",
@@ -228,31 +260,55 @@ struct TranscriptsView: View {
                     symbol: "text.document",
                     title: "No transcripts yet",
                     message: "Each conversation you record shows up here as a document you can read and search.")
+            } else if screenRendering {
+                staticList
             } else {
                 list
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    @ViewBuilder
-    private var listMenu: some View {
-        if screenRendering {
-            EllipsisStandIn()
-        } else {
-            listMenuBody
-        }
-    }
-
-    private var listMenuBody: some View {
-        TranscriptListMoreMenu {
-            Button("Rescan Folder") { model.transcripts.refresh() }
+    /// The open conversation's files, then the folder's: one More for the
+    /// pane.
+    private var moreMenu: some View {
+        Menu {
+            Toggle("Show Markdown", isOn: $reader.showMarkdown)
+            Divider()
             Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(reader.urls)
+            }
+            Button("Open in Default Editor") {
+                reader.urls.forEach { NSWorkspace.shared.open($0) }
+            }
+            Divider()
+            Button("Open Transcripts Folder") {
                 if let root = model.transcripts.root { NSWorkspace.shared.open(root) }
             }
             .disabled(model.transcripts.root == nil)
+            Button("Rescan Folder") { model.transcripts.refresh() }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .menuIndicator(.hidden)
+        .help("More")
+    }
+
+    /// "12 recordings": the sessions on file, or among the results.
+    private var subtitle: String {
+        let entries = searchHits ?? model.transcripts.days.flatMap(\.entries)
+        let sessions = Set(entries.map { "\($0.url.deletingLastPathComponent().lastPathComponent)/\($0.sessionId8)" })
+        switch sessions.count {
+        case 0: return ""
+        case 1: return "1 recording"
+        default: return "\(sessions.count) recordings"
         }
     }
 
+    /// The conversations, a section per day. The selection is a neutral
+    /// wash drawn by the row, never the system's accent fill: like the
+    /// sidebar, the place you're in shows by contrast, not colour. Arrow keys
+    /// move it and the list follows.
     private var list: some View {
         let stretches = allStretches
         return ScrollViewReader { proxy in
@@ -281,6 +337,7 @@ struct TranscriptsView: View {
                 }
                 .padding(.bottom, 16)
             }
+            .scrollEdge(.hard)
             .focusable()
             .focusEffectDisabled()
             .onMoveCommand { direction in
@@ -307,11 +364,31 @@ struct TranscriptsView: View {
         .padding(.horizontal, 12)
         .help("Show older transcripts")
         // Recreated on each bump so the sentinel re-fires while it stays in
-        // view; skipped under ImageRenderer, where every row lays out at once.
+        // view.
         .id(visibleLimit)
-        .onAppear {
-            guard !screenRendering else { return }
-            visibleLimit += Self.pageSize
+        .onAppear { visibleLimit += Self.pageSize }
+    }
+
+    /// The list as ImageRenderer can draw it: the same rows and day headers,
+    /// the selection washed in by hand.
+    private var staticList: some View {
+        PaneScroll {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(groups, id: \.day) { group in
+                    ListHeader(Self.dayTitle(group.day))
+                        .padding(.horizontal, 22)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    ForEach(group.stretches) { stretch in
+                        TranscriptRowLabel(stretch: stretch, glance: glance)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .rowWash(selected: selectedStretch?.id == stretch.id, hovering: false)
+                            .padding(.horizontal, 12)
+                    }
+                }
+            }
+            .padding(.bottom, 16)
         }
     }
 
@@ -342,28 +419,6 @@ struct TranscriptsView: View {
     }
 }
 
-/// Search lives in the toolbar, where a Mac app keeps it (`.searchable`).
-private struct TranscriptSearch: ViewModifier {
-    @Binding var query: String
-    var focused: FocusState<Bool>.Binding
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            if #available(macOS 15.0, *) {
-                content
-                    .searchable(text: $query, placement: .toolbar, prompt: "Search")
-                    .searchFocused(focused)
-            } else {
-                content
-                    .searchable(text: $query, placement: .toolbar, prompt: "Search")
-            }
-        } else {
-            content
-        }
-    }
-}
-
 // MARK: - row
 
 /// "Show Older" at the foot of the list, washed under the pointer like a
@@ -387,6 +442,7 @@ private struct ShowOlderRow: View {
     }
 }
 
+/// A conversation in the list, as a button with its own neutral wash.
 struct TranscriptListRow: View {
     let stretch: TranscriptStretch
     let glance: (URL) -> TranscriptGlance?
@@ -395,42 +451,12 @@ struct TranscriptListRow: View {
 
     @State private var hovering = false
 
-    private var duration: Int {
-        stretch.entries.reduce(0) { $0 + (glance($1.url)?.durationSeconds ?? 0) }
-    }
-
-    private var excerpt: String? {
-        stretch.entries.lazy.compactMap { glance($0.url)?.excerpt }.first
-    }
-
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(stretch.title)
-                        .font(.ui(13, .medium))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(TranscriptsView.durationLabel(duration))
-                        .font(.figures(11.5))
-                        .foregroundStyle(Theme.ink3)
-                }
-                if let excerpt {
-                    Text("“\(excerpt)”")
-                        .font(.reading(13))
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else {
-                    Text(stretch.startTime)
-                        .font(.figures(12))
-                        .foregroundStyle(Theme.ink3)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .rowWash(selected: selected, hovering: hovering)
+            TranscriptRowLabel(stretch: stretch, glance: glance)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .rowWash(selected: selected, hovering: hovering)
         }
         .buttonStyle(.plain)
         .pointingCursor(hovering: $hovering)
@@ -454,6 +480,48 @@ struct TranscriptListRow: View {
     }
 }
 
+/// A conversation's title and length, then the first thing said in the
+/// reading face.
+struct TranscriptRowLabel: View {
+    let stretch: TranscriptStretch
+    let glance: (URL) -> TranscriptGlance?
+
+    private var duration: Int {
+        stretch.entries.reduce(0) { $0 + (glance($1.url)?.durationSeconds ?? 0) }
+    }
+
+    private var excerpt: String? {
+        stretch.entries.lazy.compactMap { glance($0.url)?.excerpt }.first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(stretch.title)
+                    .font(.ui(13, .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(TranscriptsView.durationLabel(duration))
+                    .font(.figures(11.5))
+                    .foregroundStyle(Theme.ink3)
+            }
+            if let excerpt {
+                Text("“\(excerpt)”")
+                    .font(.reading(13))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text(stretch.startTime)
+                    .font(.figures(12))
+                    .foregroundStyle(Theme.ink3)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - document
 
 /// The conversation as a document: New York for what was said, who said it
@@ -464,6 +532,7 @@ struct TranscriptDocumentPane: View {
     @Environment(\.screenRendering) private var screenRendering
 
     let stretch: TranscriptStretch?
+    @Bindable var reader: TranscriptReader
 
     /// Offscreen renders run no tasks; their documents come from here, keyed
     /// by path (each transcript and its raw sibling).
@@ -472,10 +541,6 @@ struct TranscriptDocumentPane: View {
     @State private var parts: [Part] = []
     @State private var loadedFor: [URL] = []
     @State private var loadFailed = false
-    @State private var showOriginal = false
-    @State private var showMarkdown = false
-    @State private var copied = false
-    @State private var copyReset: Task<Void, Never>?
 
     struct Part: Equatable {
         let url: URL
@@ -495,8 +560,9 @@ struct TranscriptDocumentPane: View {
         }
     }
 
-    init(stretch: TranscriptStretch?) {
+    init(stretch: TranscriptStretch?, reader: TranscriptReader) {
         self.stretch = stretch
+        self.reader = reader
         let seeded = Self.seeded(stretch?.entries.map(\.url) ?? [])
         _parts = State(initialValue: seeded ?? [])
         _loadedFor = State(initialValue: seeded == nil ? [] : stretch?.entries.map(\.url) ?? [])
@@ -513,23 +579,23 @@ struct TranscriptDocumentPane: View {
         .task(id: stretch?.entries.map(\.url) ?? []) {
             await load()
         }
-        .toolbar {
-            // The document's controls sit in the window toolbar, in its glass.
-            if !screenRendering, stretch != nil, !parts.isEmpty {
-                ToolbarItemGroup(placement: .automatic) {
-                    if hasOriginals {
-                        versionPicker
-                    }
-                    Button {
-                        copyText()
-                    } label: {
-                        Label("Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    .help("Copy the text")
-                    moreMenuBody
-                }
+        // The toolbar, ⌘C and the menu bar act on what is on screen.
+        .onChange(of: ReaderState(parts: parts, original: displayingOriginal), initial: true) { _, state in
+            guard stretch != nil, !state.parts.isEmpty else {
+                reader.clear()
+                return
+            }
+            reader.show(urls: state.parts.map(\.url), hasOriginal: hasOriginals) {
+                TranscriptCopy.plainText(state.parts.flatMap { part in
+                    state.original ? (part.original ?? part.cleaned).runs : part.cleaned.runs
+                })
             }
         }
+    }
+
+    private struct ReaderState: Equatable {
+        let parts: [Part]
+        let original: Bool
     }
 
     // MARK: loading
@@ -555,8 +621,7 @@ struct TranscriptDocumentPane: View {
             // (a chunk landed while reading) keeps what is on screen.
             if loadedFor.first != wanted.first {
                 parts = []
-                showOriginal = false
-                showMarkdown = false
+                reader.reset()
             }
             loadFailed = false
         }
@@ -591,7 +656,7 @@ struct TranscriptDocumentPane: View {
     // MARK: content
 
     private var hasOriginals: Bool { parts.contains { $0.original != nil } }
-    private var displayingOriginal: Bool { hasOriginals && (showOriginal || previewShowsOriginal) }
+    private var displayingOriginal: Bool { hasOriginals && (reader.showOriginal || previewShowsOriginal) }
 
     private func shown(_ part: Part) -> TranscriptDocument {
         displayingOriginal ? (part.original ?? part.cleaned) : part.cleaned
@@ -613,7 +678,7 @@ struct TranscriptDocumentPane: View {
                 PaneScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         header(stretch)
-                        if showMarkdown {
+                        if reader.showMarkdown {
                             markdown
                         } else {
                             runs
@@ -626,6 +691,7 @@ struct TranscriptDocumentPane: View {
                     .padding(.bottom, 48)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollEdge(.soft)
                 // Offscreen renders draw no toolbar; the controls float here.
                 if screenRendering {
                     controls
@@ -648,13 +714,41 @@ struct TranscriptDocumentPane: View {
                 .font(.ui(13))
                 .foregroundStyle(Theme.ink2)
             if let note = provenance {
-                Text(note)
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink3)
-                    .padding(.top, 2)
+                // The switch between the two texts lives where the cleanup
+                // is named, not in the toolbar (and in View › Show Original).
+                // The link follows the sentence, or goes under it when the
+                // column is too narrow for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        provenanceNote(note)
+                        originalLink
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        provenanceNote(note)
+                        originalLink
+                    }
+                }
+                .padding(.top, 2)
             }
         }
         .padding(.bottom, 26)
+    }
+
+    private func provenanceNote(_ note: String) -> some View {
+        Text(note)
+            .font(.ui(12))
+            .foregroundStyle(Theme.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var originalLink: some View {
+        Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
+            reader.toggleOriginal()
+        }
+        .buttonStyle(LinkButtonStyle(fontSize: 12))
+        .help(displayingOriginal
+            ? "Show the cleaned-up text"
+            : "Show what the transcriber heard, before cleanup")
     }
 
     /// "Today, 10:02 · 14 min · Ana, Marta and you".
@@ -702,7 +796,7 @@ struct TranscriptDocumentPane: View {
         guard let by = parts.lazy.compactMap({ $0.cleaned.meta.postprocessedBy }).first else { return nil }
         return displayingOriginal
             ? "What the transcriber heard, before cleanup."
-            : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: by)). The original is kept."
+            : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: by))."
     }
 
     private var startSeconds: Int? {
@@ -741,76 +835,16 @@ struct TranscriptDocumentPane: View {
     private var controls: some View {
         GlassGroup(spacing: 8) {
             HStack(spacing: 8) {
-                if hasOriginals {
-                    SegmentedStandIn(options: ["Original", "Cleaned"], selected: displayingOriginal ? 0 : 1)
-                }
                 HStack(spacing: 0) {
                     IconButton(
-                        symbol: copied ? "checkmark" : "doc.on.doc",
+                        symbol: reader.copied ? "checkmark" : "doc.on.doc",
                         help: "Copy the text"
-                    ) { copyText() }
-                    moreMenu
+                    ) { reader.copy() }
+                    EllipsisStandIn()
                 }
                 .padding(.horizontal, 3)
                 .glassCapsule()
             }
-        }
-    }
-
-    /// Original first: the order things happened, heard then cleaned.
-    private var versionPicker: some View {
-        Picker("Version", selection: Binding(
-            get: { displayingOriginal },
-            set: { showOriginal = $0 })
-        ) {
-            Text("Original").tag(true)
-            Text("Cleaned").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .help("Switch between what the transcriber heard and the cleaned-up text")
-    }
-
-    @ViewBuilder
-    private var moreMenu: some View {
-        if screenRendering {
-            EllipsisStandIn()
-        } else {
-            moreMenuBody
-        }
-    }
-
-    private var moreMenuBody: some View {
-        Menu {
-            Toggle("Show Markdown", isOn: $showMarkdown)
-            Divider()
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(parts.map(\.url))
-            }
-            Button("Open in Default Editor") {
-                parts.forEach { NSWorkspace.shared.open($0.url) }
-            }
-        } label: {
-            Label("More", systemImage: "ellipsis")
-        }
-        .menuIndicator(.hidden)
-        .help("More")
-    }
-
-    private func copyText() {
-        let text = parts.flatMap { shown($0).runs }.map { run in
-            let who = TranscriptRunView.speakerLabel(run)
-            return who.isEmpty ? run.text : "\(who): \(run.text)"
-        }.joined(separator: "\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        copied = true
-        copyReset?.cancel()
-        copyReset = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard !Task.isCancelled else { return }
-            copied = false
         }
     }
 
@@ -840,7 +874,7 @@ struct TranscriptRunView: View {
                 .frame(width: 42, alignment: .trailing)
                 .help(run.time)
             VStack(alignment: .leading, spacing: 4) {
-                let who = Self.speakerLabel(run)
+                let who = TranscriptCopy.speakerLabel(run)
                 if !who.isEmpty {
                     Text(who)
                         .font(.ui(12, .semibold))
@@ -884,17 +918,6 @@ struct TranscriptRunView: View {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }
 
-    /// The name the call app showed; "You" for the microphone; "Echo" for a
-    /// line the speakers played back into the mic.
-    static func speakerLabel(_ run: TranscriptRun) -> String {
-        if let speaker = run.speaker { return speaker }
-        switch run.source {
-        case .mic: return "You"
-        case .system: return "Remote"
-        case .micEcho: return "Echo"
-        case .unknown: return ""
-        }
-    }
 }
 
 /// An ellipsis menu as ImageRenderer can draw it (menus are AppKit).
@@ -904,57 +927,6 @@ struct EllipsisStandIn: View {
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Theme.ink2)
             .frame(width: 28, height: 28)
-    }
-}
-
-/// Ellipsis menu with the same hover wash as `IconButton`.
-private struct TranscriptListMoreMenu<Items: View>: View {
-    @ViewBuilder var items: Items
-    @State private var hovering = false
-
-    var body: some View {
-        Menu {
-            items
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
-                        .fill(hovering ? Theme.selection : Color.clear)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .pointingCursor(hovering: $hovering)
-        .motion(Theme.easeFast, value: hovering)
-        .help("Transcripts folder")
-    }
-}
-
-/// A two-way segmented control as ImageRenderer can draw it.
-struct SegmentedStandIn: View {
-    let options: [String]
-    let selected: Int
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                Text(option)
-                    .font(.ui(12, .medium))
-                    .foregroundStyle(index == selected ? Theme.ink : Theme.ink2)
-                    .padding(.horizontal, 10)
-                    .frame(height: 22)
-                    .background(
-                        Capsule().fill(index == selected ? Theme.raised : Color.clear)
-                            .shadow(color: .black.opacity(index == selected ? 0.08 : 0), radius: 1, y: 0.5))
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Theme.well))
     }
 }
 

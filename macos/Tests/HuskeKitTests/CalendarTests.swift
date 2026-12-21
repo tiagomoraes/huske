@@ -260,7 +260,7 @@ final class MeetingReminderPlannerTests: XCTestCase {
     }
 
     func testButtonsPerLinkAndRecordingState() {
-        // A call link, idle: all three, Join and record first.
+        // A call link, idle: all three, Join and Record first.
         XCTAssertEqual(ReminderCategory.linkIdle.actions, [.joinAndRecord, .record, .join])
         // Recording already: only joining is left to offer.
         XCTAssertEqual(ReminderCategory.linkRecording.actions, [.join])
@@ -282,7 +282,7 @@ final class MeetingReminderPlannerTests: XCTestCase {
     func testButtonTitles() {
         XCTAssertEqual(
             ReminderCategory.linkIdle.actions.map(ReminderCategory.linkIdle.title(of:)),
-            ["Join and record", "Record only", "Join only"])
+            ["Join and Record", "Record Only", "Join Only"])
         XCTAssertEqual(ReminderCategory.linkRecording.actions.map(ReminderCategory.linkRecording.title(of:)), ["Join"])
         XCTAssertEqual(ReminderCategory.noLinkIdle.actions.map(ReminderCategory.noLinkIdle.title(of:)), ["Record"])
     }
@@ -360,7 +360,7 @@ final class ReminderLedgerTests: XCTestCase {
     }
 
     func testAClickedReminderIsNotShownAgain() {
-        // Fired at the start; "Join and record" took it out of Notification
+        // Fired at the start; "Join and Record" took it out of Notification
         // Center and started a recording, which re-plans at once.
         var ledger = ReminderLedger()
         let weekly = meeting("weekly", at: 30)

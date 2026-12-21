@@ -33,15 +33,6 @@ struct PhoneView: View {
         let receivingNeedsAttention = !phone.enabled || phone.reachability.tone == .problem
         PaneScroll {
             VStack(alignment: .leading, spacing: 30) {
-                PageTitle(
-                    "iPhone",
-                    subtitle: "Recordings from your iPhone arrive here and become transcripts."
-                ) {
-                    if !phone.pairedDevices.isEmpty {
-                        PairPhoneButton()
-                    }
-                }
-
                 if !model.isDemo, model.engineReady, !phone.engineCanTakeRecordings {
                     engineNotice
                 }
@@ -66,6 +57,11 @@ struct PhoneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
+        .paneTitle("iPhone", subtitle: "Recordings from your iPhone become transcripts")
+        // Pairing another iPhone; the first is paired from the empty state.
+        .paneToolbar(showsItems: !phone.pairedDevices.isEmpty) {
+            PairPhoneButton(inToolbar: true)
+        }
         .motion(Theme.ease, value: receivingNeedsAttention)
         // Looking at the pane is a reason to check now, not at the next
         // backoff step (e.g. back from System Settings › Local Network).
@@ -279,11 +275,21 @@ private struct RowMoreMenu<Items: View>: View {
 /// The one primary action of the pane.
 struct PairPhoneButton: View {
     @Environment(AppModel.self) private var model
+    /// The toolbar's version: a plus, named for VoiceOver and the tooltip.
+    var inToolbar = false
 
     var body: some View {
         let phone = model.phoneSync
-        Button("Pair iPhone") { phone.beginPairing() }
-            .buttonStyle(PrimaryButtonStyle())
+        Group {
+            if inToolbar {
+                Button { phone.beginPairing() } label: {
+                    Label("Pair iPhone", systemImage: "plus")
+                }
+            } else {
+                Button("Pair iPhone") { phone.beginPairing() }
+                    .systemButtonStyle(prominent: true)
+            }
+        }
             .disabled(!phone.enabled || !phone.isListening)
             .help(
                 phone.isListening
@@ -431,9 +437,9 @@ struct LoginOfferRow: View {
             .dimsWhenDisabled()
             HStack(spacing: 8) {
                 Button("Open at Login") { phone.acceptOpenAtLogin() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                 Button("No Thanks") { phone.declineOpenAtLogin() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
             }
             if let error = model.loginItemError {
                 Text(error)
@@ -489,7 +495,8 @@ struct PairedDeviceRow: View {
             }
             if superseded {
                 Button("Remove", action: onRemove)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .help("Remove this earlier pairing")
             } else {
                 RowMoreMenu("More for \(device.name ?? "this iPhone")") {
@@ -624,12 +631,14 @@ struct PhoneRecordingRow: View {
                 !recording.transcripts.isEmpty
             {
                 Button("Open", action: onReveal)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .help(recording.isPartlyTranscribed ? "Show the parts that were transcribed" : "Show the transcript")
             }
             if recording.state == .failed, canRetry {
                 Button(retrying ? "Retrying…" : "Try Again", action: onRetry)
-                    .buttonStyle(SecondaryButtonStyle(size: .small))
+                    .systemButtonStyle()
+                    .controlSize(.small)
                     .disabled(retrying)
                     .help("Transcribe this recording again")
             }
@@ -832,7 +841,7 @@ struct PairPhoneSheet: View {
                             copied = false
                         }
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
                     .disabled(phone.activeInvite == nil)
                     .help("Paste it on your iPhone through Universal Clipboard")
                 }
@@ -840,10 +849,7 @@ struct PairPhoneSheet: View {
                 Button(phone.pairedFromInvite != nil ? "Done" : "Cancel") {
                     phone.endPairing()
                 }
-                .buttonStyle(
-                    phone.pairedFromInvite != nil
-                        ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle())
-                )
+                .systemButtonStyle(prominent: phone.pairedFromInvite != nil)
                 .keyboardShortcut(phone.pairedFromInvite != nil ? .defaultAction : .cancelAction)
             }
             .padding(.horizontal, 20)
@@ -851,7 +857,6 @@ struct PairPhoneSheet: View {
             .padding(.bottom, 20)
         }
         .frame(width: 430)
-        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .motion(Theme.ease, value: phone.pairedFromInvite != nil)
     }
 
@@ -915,7 +920,7 @@ struct PairPhoneSheet: View {
                     .font(.ui(13))
                     .foregroundStyle(Theme.ink2)
                 Button("Show a New Code") { model.phoneSync.renewInvite() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
             }
         } else {
             HStack(spacing: 8) {

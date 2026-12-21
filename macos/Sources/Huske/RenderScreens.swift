@@ -298,11 +298,14 @@ enum ScreenRenderer {
                     }
                     continue
                 }
+                // Main-window screens draw their own grounds (StaticShell);
+                // sheets, pages and popovers sit on the window background.
                 let framed = view
                     .environment(\.screenRendering, true)
                     .environment(\.colorScheme, dark ? .dark : .light)
                     .frame(width: size.width, height: size.height)
-                    .background(Theme.canvas)
+                    .background(
+                        name.hasPrefix("root-") ? Theme.canvas : Color(nsColor: .windowBackgroundColor))
                 let renderer = ImageRenderer(content: framed)
                 renderer.scale = 2.0
                 guard let image = renderer.nsImage,
@@ -330,22 +333,28 @@ enum ScreenRenderer {
     ) -> Bool {
         let style: NSWindow.StyleMask =
             windowed ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
-        let window = NSWindow(
+        let window = RenderWindow(
             contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
             styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        // Main-window screens bring their own grounds (the system's sidebar
+        // and title bar, the canvas under the content); everything else is
+        // a sheet, a page or a popover on the system's window background.
+        let framed = view
+            .environment(\.colorScheme, dark ? .dark : .light)
+            // Drawn as in the window in front, without taking focus from
+            // the app that has it (AppKit's own chrome stays inactive).
+            .modifier(DrawnAsKeyWindow())
+            .frame(width: size.width, height: size.height)
         let host = NSHostingView(
-            rootView: view
-                .environment(\.colorScheme, dark ? .dark : .light)
-                .frame(width: size.width, height: size.height)
-                .background(Theme.canvas))
+            rootView: windowed
+                ? AnyView(framed)
+                : AnyView(framed.background(Color(nsColor: .windowBackgroundColor))))
         if windowed {
-            host.sceneBridgingOptions = [.toolbars]
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.backgroundColor = Theme.canvasNSColor
+            // The window's own chrome, as the app's `Window` scene gets it:
+            // titles and toolbars bridged from SwiftUI, nothing painted.
+            host.sceneBridgingOptions = [.toolbars, .title]
             window.toolbarStyle = .unified
             window.toolbar = NSToolbar(identifier: "render")
         }
@@ -1065,4 +1074,23 @@ enum ScreenRenderer {
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.md"] = TranscriptParser.parse(cleaned)
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.asr.txt"] = TranscriptParser.parse(raw)
     }
+}
+
+/// SwiftUI's side of drawing as the window in front (see `WindowActive`).
+private struct DrawnAsKeyWindow: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        content.environment(\.appearsActive, true)
+        #else
+        content.environment(\.controlActiveState, .key)
+        #endif
+    }
+}
+
+/// A capture window that draws as the one in front (title bar, toolbar and
+/// its edge as in the key window) without taking focus from the app that has
+/// it: the harness never activates.
+private final class RenderWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }

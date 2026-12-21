@@ -159,3 +159,33 @@ enum TranscriptParser {
             .joined(separator: " ")
     }
 }
+
+/// Where a transcript run sits in its recording's audio. The Mac stamps runs
+/// with the wall-clock time they were said (`[11:02:21 · mic]`), read in the
+/// recording's own time zone; the detail screen shows them as time into the
+/// audio (`0:21`) and plays from there when tapped.
+enum TranscriptTimeline {
+    /// Seconds from the recording's start to `clock` (`HH:MM:SS` or `HH:MM`),
+    /// or nil when it can't be read or lands outside the audio (a transcript
+    /// stamped in another time zone, say). A run after midnight counts from
+    /// the day before.
+    static func offset(
+        of clock: String, startedAt: Date, timeZone: TimeZone, duration: TimeInterval,
+        slack: TimeInterval = 2
+    ) -> TimeInterval? {
+        let parts = clock.split(separator: ":").map { Int($0) }
+        guard (2...3).contains(parts.count), !parts.contains(nil) else { return nil }
+        let numbers = parts.compactMap { $0 }
+        let (hour, minute, second) = (numbers[0], numbers[1], numbers.count == 3 ? numbers[2] : 0)
+        guard (0..<24).contains(hour), (0..<60).contains(minute), (0..<60).contains(second) else { return nil }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = calendar.dateComponents([.hour, .minute, .second], from: startedAt)
+        let startSeconds = (start.hour ?? 0) * 3600 + (start.minute ?? 0) * 60 + (start.second ?? 0)
+        var offset = hour * 3600 + minute * 60 + second - startSeconds
+        if offset < 0 { offset += 86_400 }
+        guard TimeInterval(offset) <= duration + slack else { return nil }
+        return TimeInterval(offset)
+    }
+}

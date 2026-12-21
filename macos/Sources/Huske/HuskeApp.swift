@@ -32,9 +32,9 @@ struct HuskeApp: App {
                     await model.bootstrapFromWindow()
                 }
         }
-        // A unified toolbar with no title: the sidebar names where you are,
-        // and the toolbar carries the one control that matters (Record).
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // A unified toolbar: the pane's title and subtitle at its leading
+        // edge, the pane's controls and Record at its trailing one.
+        .windowToolbarStyle(.unified)
         .defaultSize(width: 1080, height: 720)
         .commands {
             // Where macOS users look for it, right under About.
@@ -50,10 +50,16 @@ struct HuskeApp: App {
                 Button("Start Recording") { model.startRecording() }
                     .keyboardShortcut("r", modifiers: [.command])
                     .disabled(model.session.isBusy || !model.engineReady)
+                Button(model.session.snapshot?.paused == true ? "Resume Recording" : "Pause Recording") {
+                    model.session.pauseResume()
+                }
+                .disabled(!model.session.isBusy || model.session.snapshot == nil
+                    || model.session.snapshot?.stopping == true)
                 Button("Stop Recording") { model.session.requestStop() }
                     .keyboardShortcut(".", modifiers: [.command])
                     .disabled(!model.session.isBusy)
             }
+            TranscriptMenuCommands()
             CommandGroup(after: .sidebar) {
                 ForEach(Pane.allCases) { pane in
                     Button(pane.title) {
@@ -85,6 +91,8 @@ struct HuskeApp: App {
             SettingsView()
                 .environment(model)
         }
+        // Fixed width, free height: the window follows the view's limits.
+        .windowResizability(.contentSize)
     }
 
     /// One compact brand signature whose trailing rune reflects session state,
@@ -104,6 +112,14 @@ struct HuskeApp: App {
                 if model.windowOpener == nil {
                     model.windowOpener = { openWindow(id: "main") }
                 }
+            }
+            // The Dock's recording light follows the session from here, the
+            // one view that lives as long as the app does.
+            .onChange(
+                of: RecordingLight(busy: model.session.isBusy, snapshot: model.session.snapshot),
+                initial: true
+            ) { _, light in
+                DockTile.show(light)
             }
     }
 

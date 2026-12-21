@@ -44,6 +44,10 @@ targets:
         excludes:
           - "**/*.md"
       - path: Shared
+      # The app icon: one Icon Composer file, shared with the Mac. Xcode
+      # derives the iOS 18 images from it at build time.
+      - path: ../design/icon/Huske.icon
+        buildPhase: resources
     dependencies:
       - package: HuskeSync
         product: HuskeSync
@@ -58,7 +62,7 @@ targets:
         # Empty for everyday (automatic) signing. The App Store build
         # (scripts/archive-upload.sh) signs manually and names the profile.
         PROVISIONING_PROFILE_SPECIFIER: $(HUSKE_APP_PROFILE)
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: Huske
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Huske
     info:

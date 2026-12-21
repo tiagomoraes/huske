@@ -68,27 +68,57 @@ CALLWATCH="$APP/Contents/Helpers/huske-callwatch"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 
-echo "==> icon"
-if [[ ! -f .cache/AppIcon.icns ]]; then
-    mkdir -p .cache
-    swift scripts/generate-icon.swift .cache
-fi
-cp .cache/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-
-# The app's accent colour (switches, selection, focus, links): a muted brick
-# red, kept apart from the brighter recording red. macOS uses it while the
-# person's own accent is Multicolor, the default; a colour they picked wins.
-# actool ships with Xcode, not the Command Line Tools: without it the app
-# still builds and simply shows the system blue.
-echo "==> accent colour"
+# The app icon is design/icon/Huske.icon (Icon Composer). actool compiles it
+# into Assets.car, the layered Liquid Glass icon for macOS 26 and later, plus
+# a flat Huske.icns for macOS 14 and 15. Only actool from Xcode 26 or newer
+# knows the format. An older Xcode still packages the app, without an icon,
+# unless HUSKE_REQUIRE_ICON=1 (the release builds) makes that an error.
+#
+# The same pass compiles the app's accent colour (switches, selection, focus,
+# links): a muted brick red, kept apart from the brighter recording red. macOS
+# uses it while the person's own accent is Multicolor, the default; a colour
+# they picked wins. Without actool (Command Line Tools only) the app shows the
+# system blue.
+#
+# actool hands the work to a long-lived helper (ibtoold) that resolves
+# relative paths against its own folder, so every path here is absolute.
+echo "==> icon and accent colour"
+RES="$PWD/$APP/Contents/Resources"
+ICON_SRC="$(cd .. && pwd)/design/icon/Huske.icon"
+ASSETS="$PWD/Assets/Assets.xcassets"
+PARTIAL="$PWD/$APP/assets-partial.plist"
+ICON_KEYS=""
 ACCENT_KEY=""
+ACTOOL_MAJOR=0
 if xcrun --find actool >/dev/null 2>&1; then
-    xcrun actool Assets/Assets.xcassets \
-        --compile "$APP/Contents/Resources" \
+    ACTOOL_MAJOR=$(xcrun actool --version | grep -A1 short-bundle-version \
+        | sed -n 's/.*<string>\([0-9][0-9]*\).*/\1/p' || true)
+    ACTOOL_MAJOR=${ACTOOL_MAJOR:-0}
+fi
+compile_assets() {
+    xcrun actool "$@" --compile "$RES" \
         --platform macosx --minimum-deployment-target 14.0 \
-        --output-partial-info-plist "$APP/assets-partial.plist" \
+        --output-partial-info-plist "$PARTIAL" \
         --output-format human-readable-text >/dev/null
-    rm -f "$APP/assets-partial.plist"
+    rm -f "$PARTIAL"
+}
+if (( ACTOOL_MAJOR >= 26 )); then
+    compile_assets "$ASSETS" "$ICON_SRC" --app-icon Huske
+    ICON_KEYS="<key>CFBundleIconFile</key>
+    <string>Huske</string>
+    <key>CFBundleIconName</key>
+    <string>Huske</string>"
+else
+    if [[ "${HUSKE_REQUIRE_ICON:-0}" == "1" ]]; then
+        echo "error: Huske.icon needs actool from Xcode 26 or newer (found: ${ACTOOL_MAJOR})" >&2
+        exit 1
+    fi
+    echo "warning: Huske.icon needs actool from Xcode 26 or newer (found: ${ACTOOL_MAJOR}); the app has no icon" >&2
+    if (( ACTOOL_MAJOR > 0 )); then
+        compile_assets "$ASSETS"
+    fi
+fi
+if [[ -f "$RES/Assets.car" ]]; then
     ACCENT_KEY="<key>NSAccentColorName</key>
     <string>AccentColor</string>"
 else
@@ -169,8 +199,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${VERSION}</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
+    ${ICON_KEYS}
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSApplicationCategoryType</key>

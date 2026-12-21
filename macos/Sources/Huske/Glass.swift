@@ -118,6 +118,106 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
+extension View {
+    /// The record control's own glass, in a toolbar item whose shared glass
+    /// is hidden: Record tinted with the signal, the transport plain, every
+    /// state with the same `id` inside one `GlassGroup`, so a change of state
+    /// morphs one shape into the next on macOS 26. Four points of glass
+    /// around a 28-point row, the height of the toolbar's own groups.
+    /// Before 26 it adds nothing: there the control is a system button or
+    /// brings a material capsule (`toolbarCapsuleBeforeGlass`).
+    func controlGlass(tint: Color? = nil, id: String, in namespace: Namespace.ID) -> some View {
+        modifier(ControlGlass(tint: tint, id: id, namespace: namespace))
+    }
+}
+
+private struct ControlGlass: ViewModifier {
+    let tint: Color?
+    let id: String
+    let namespace: Namespace.ID
+    @Environment(\.screenRendering) private var rendering
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.padding(4).glassSurface(in: Capsule(), tint: tint)
+        } else {
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                content
+                    .padding(4)
+                    .glassEffect(GlassStyle.make(interactive: true, tint: tint), in: Capsule())
+                    .glassEffectID(id, in: namespace)
+            } else {
+                content
+            }
+            #else
+            content
+            #endif
+        }
+    }
+}
+
+/// Shapes inside glass or near a window's corner: concentric with what holds
+/// them, so an inner corner follows the outer one at every inset.
+enum Concentric {
+    /// A rounded rectangle concentric with its container (`ConcentricRectangle`
+    /// on macOS 26), never tighter than `minimum`. Before 26, and where the
+    /// container's shape is unknown, a rounded rectangle of `minimum`.
+    static func rect(minimum radius: CGFloat) -> AnyShape {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            return AnyShape(ConcentricRectangle(corners: .concentric(minimum: .fixed(radius)), isUniform: true))
+        }
+        #endif
+        return AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// How a scroll view meets the toolbar above it on macOS 26: `.hard` where
+/// pinned headers need a clear line (a list with day sections), `.soft`
+/// where text runs on (a document). One per view.
+enum ScrollEdge {
+    case hard, soft
+}
+
+extension View {
+    /// The top scroll edge style on macOS 26; before 26 the system's bar
+    /// keeps its own edge.
+    @ViewBuilder
+    func scrollEdge(_ edge: ScrollEdge) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectStyle(edge == .hard ? .hard : .soft, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// A fill for a control or well that sits on glass (a popover, the
+    /// palette): a translucent wash such as `Theme.selection`, never glass of
+    /// its own. With Reduce Transparency it lies on an opaque base, as the
+    /// glass under it does.
+    func glassFill<S: Shape>(_ color: Color, in shape: S) -> some View {
+        background { GlassFill(shape: shape, color: color) }
+    }
+}
+
+private struct GlassFill<S: Shape>: View {
+    let shape: S
+    let color: Color
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) }
+            shape.fill(color)
+        }
+    }
+}
+
 #if compiler(>=6.2)
 @available(macOS 26.0, *)
 private enum GlassStyle {

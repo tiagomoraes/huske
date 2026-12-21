@@ -37,12 +37,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// The native Settings window: a toolbar of tabs, each one a page on the
-/// same canvas as the main window.
+/// The native Settings window: a toolbar of tabs, each one a grouped Form.
+/// As wide as a Settings window is, as tall as the person wants it.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
+    /// The width, and the height it opens at.
     static let size = CGSize(width: 680, height: 620)
+    static let minHeight: CGFloat = 420
 
     var body: some View {
         @Bindable var model = model
@@ -53,11 +55,12 @@ struct SettingsView: View {
                     .tag(tab)
             }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Self.size.width)
+        .frame(minHeight: Self.minHeight, idealHeight: Self.size.height, maxHeight: .infinity)
     }
 }
 
-/// One tab's content, on the shared canvas.
+/// One tab's content.
 struct SettingsPage: View {
     let tab: SettingsTab
 
@@ -74,7 +77,6 @@ struct SettingsPage: View {
         }
         .environment(\.settingsEmbedded, true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
     }
 }
 

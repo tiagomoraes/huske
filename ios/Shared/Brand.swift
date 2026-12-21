@@ -4,8 +4,8 @@
 //
 // A cool porcelain canvas in light mode, deep obsidian in dark mode, ink in
 // three steps, and one signal red that means "recording" and nothing else.
-// Content sits on the canvas or soft wells (no bordered card stacks); Liquid
-// Glass belongs to floating controls.
+// Content sits on the canvas; groups are the system's Form and List (no
+// bordered card stacks); Liquid Glass belongs to floating controls.
 
 import SwiftUI
 import UIKit
@@ -15,17 +15,10 @@ enum Brand {
 
     /// The screen's ground.
     static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
-    /// Soft content grouping on the canvas: player well, settings groups.
-    static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21, highLight: 0xECEEF2, highDark: 0x1F2329)
-    /// Lifted surface for secondary controls and sheets (matches macOS raised).
-    static let raised = dynamic(light: 0xFFFFFF, dark: 0x24272C)
-    /// Sunken track or pressed well.
-    static let sunken = dynamic(light: 0xE6E8EB, dark: 0x0B0D10)
-    /// Tactile scrubber groove with legible contrast on `well`.
-    static let scrubberTrack = dynamic(light: 0xD2D6DE, dark: 0x343944, highLight: 0x9CA2AE, highDark: 0x575F6E)
     /// The one hairline in the system: list dividers and control edges.
     static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34, highLight: 0xB8BDC6, highDark: 0x4A505A)
-    /// Neutral interactive wash.
+    /// Neutral fill: a selected or active state is this fill plus ink rising
+    /// from `ink2` to `ink`, never an accent tint or a heavier weight.
     static let selection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.09)
 
     // MARK: ink
@@ -53,7 +46,6 @@ enum Brand {
     /// the Lock Screen banner gets an obsidian tint).
     enum Live {
         static let bg = Color(uiColor: UIColor(rgb: 0x111316))
-        static let well = Color(uiColor: UIColor(rgb: 0x1A1D21))
         static let ink = Color(uiColor: UIColor(rgb: 0xF2F3F5))
         static let ink2 = Color(uiColor: UIColor(rgb: 0xA6ABB4))
         static let ink3 = Color(uiColor: UIColor(rgb: 0x838993))
@@ -62,21 +54,24 @@ enum Brand {
         static let ok = Color(uiColor: UIColor(rgb: 0x5BC48F))
     }
 
-    // MARK: geometry (concentric radii)
+    // MARK: geometry
+    // On iOS 26 floating glass takes `ConcentricRectangle` (GlassShape); these
+    // are the fixed radii before it, and for shapes inside content.
 
-    static let radiusSM: CGFloat = 8
+    /// Notices inside content.
     static let radiusMD: CGFloat = 16
-    static let radiusLG: CGFloat = 20
+    /// The player bar before iOS 26.
     static let radiusXL: CGFloat = 28
-    /// Concentric with iPhone display bezel at 12 pt horizontal inset.
+    /// The recording deck before iOS 26: concentric with the display at a
+    /// 10 pt inset.
     static let radiusDeck: CGFloat = 38
 
-    // MARK: motion (ease-out quint; 160 / 240 / 420 ms — mirrors macOS)
+    // MARK: motion (ease-out quint 160 / 240 ms — mirrors macOS)
 
     static let easeFast = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
     static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)
-    static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
-    static let morph = Animation.smooth(duration: 0.42)
+    /// Shutter → deck → mini transport on the iPhone: the same glass changing shape.
+    static let fold = Animation.smooth(duration: 0.45)
 
     private static func dynamic(
         light: UInt32,
@@ -106,6 +101,9 @@ struct LogoMark: View {
     var lit: Bool = true
     var spineColor: Color? = nil
     var lineColor: Color = Brand.ink
+    /// The live mark (mini transport): the three lines scale with the input,
+    /// 0…1 each, floored so the mark never vanishes. All 1 is the mark at rest.
+    var fractions: [Double] = [1, 1, 1]
 
     var body: some View {
         Canvas { context, size in
@@ -118,9 +116,10 @@ struct LogoMark: View {
             }
             let spine = spineColor ?? (lit ? Brand.signal : Brand.ink3)
             bar(5.25, 1.5, 5.5, 44.5, spine)
-            bar(15.75, 19.5, 27, 5.5, lineColor)
-            bar(15.75, 30.0, 19, 5.5, lineColor)
-            bar(15.75, 40.5, 11, 5.5, lineColor)
+            for (index, line) in [(19.5, 27.0), (30.0, 19.0), (40.5, 11.0)].enumerated() {
+                let fraction = index < fractions.count ? min(max(fractions[index], 0), 1) : 1
+                bar(15.75, line.0, max(5.5, line.1 * (0.3 + 0.7 * fraction)), 5.5, lineColor)
+            }
         }
         .accessibilityHidden(true)
     }

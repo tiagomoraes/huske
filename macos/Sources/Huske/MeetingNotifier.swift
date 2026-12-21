@@ -58,7 +58,7 @@ final class MeetingNotifier: NSObject {
     }
 
     /// The buttons, in the category's order: macOS keeps it in the Options
-    /// menu and the expanded notification, so "Join and record" leads.
+    /// menu and the expanded notification, so "Join and Record" leads.
     func registerCategories() {
         guard let center else { return }
         let categories = ReminderCategory.allCases.map { category in
@@ -72,7 +72,7 @@ final class MeetingNotifier: NSObject {
     }
 
     /// The same identifier means the same act in every category; only the
-    /// title changes ("Join only" in a menu, "Join" alone).
+    /// title changes ("Join Only" in a menu, "Join" alone).
     private static func action(_ action: ReminderAction, in category: ReminderCategory) -> UNNotificationAction {
         let title = category.title(of: action)
         switch action {

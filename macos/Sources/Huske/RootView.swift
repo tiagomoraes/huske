@@ -38,7 +38,7 @@ enum Pane: String, CaseIterable, Identifiable {
 /// The window is the system's own: a `NavigationSplitView` whose sidebar is
 /// a real sidebar `List` (on macOS 26 the floating Liquid Glass panel, with
 /// row heights that follow the person's sidebar size setting), and a unified
-/// toolbar that carries one thing, the record control.
+/// toolbar that each pane fills: its title, its controls, and Record last.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -59,17 +59,19 @@ struct RootView: View {
                     SidebarView()
                         .navigationSplitViewColumnWidth(min: 180, ideal: 204, max: 260)
                 } detail: {
+                    // The canvas is the content's ground, not the window's:
+                    // it runs under the toolbar, whose glass and scroll edge
+                    // are the system's, while the sidebar and title bar keep
+                    // the system's own material.
+                    // Each pane brings the toolbar (PaneToolbar.swift): its
+                    // own controls, then Record at the trailing edge.
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-                        .modifier(HiddenToolbarBackground())
-                        .modifier(RecordToolbar())
                 }
                 .overlay { CommandPaletteOverlay() }
-                .background { SeamlessWindowChrome() }
             }
         }
-        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .task {
             model.settingsOpener = { openSettings() }
         }
@@ -102,15 +104,6 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.accessibility.refresh()
         }
-        .onChange(of: model.session.snapshot?.recording) { _, recording in
-            // Recording state at a glance from the Dock, matching the menu bar.
-            NSApp.dockTile.badgeLabel = recording == true ? "REC" : nil
-        }
-        .onChange(of: model.session.isBusy) { _, busy in
-            if !busy {
-                NSApp.dockTile.badgeLabel = nil
-            }
-        }
     }
 
     /// The engine can name speakers, the person hasn't turned that off, and
@@ -129,66 +122,6 @@ struct RootView: View {
         case .transcripts: TranscriptsView()
         case .phone: PhoneView()
         }
-    }
-}
-
-/// Keeps the unified toolbar transparent over the detail canvas so there is
-/// never a mismatched grey header band or a hover colour shift across the top
-/// of the window.
-struct HiddenToolbarBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        } else {
-            content.toolbarBackground(.hidden, for: .windowToolbar)
-        }
-    }
-}
-
-/// Removes the opaque titlebar strip and its separator hairline on the host
-/// `NSWindow`, matching the canvas colour behind the floating Liquid Glass
-/// controls.
-private struct SeamlessWindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> ChromeView { ChromeView() }
-    func updateNSView(_ nsView: ChromeView, context: Context) { nsView.apply() }
-
-    final class ChromeView: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-        }
-
-        func apply() {
-            guard let window else { return }
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.backgroundColor = Theme.canvasNSColor
-        }
-    }
-}
-
-/// The window toolbar's one standing control, Record, at the detail's
-/// leading edge. Whatever a pane adds (a document's controls, search) goes
-/// to the trailing edge: the window shows no title, so without a flexible
-/// space every item would pack in behind Record.
-private struct RecordToolbar: ViewModifier {
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            content.toolbar {
-                ToolbarItem(placement: .navigation) { RecordControl() }
-                ToolbarSpacer(.flexible)
-            }
-        } else {
-            content.toolbar {
-                ToolbarItem(placement: .navigation) { RecordControl() }
-            }
-        }
-        #else
-        content.toolbar {
-            ToolbarItem(placement: .navigation) { RecordControl() }
-        }
-        #endif
     }
 }
 
@@ -213,33 +146,50 @@ private struct StaticShell<Detail: View>: View {
                 Spacer()
                 SidebarFooter()
                     .padding(.horizontal, -10)
+                    .padding(.bottom, -10)
             }
             .padding(.horizontal, 10)
             .padding(.top, 52)
             .frame(width: 204)
             .background(Theme.well)
-            VStack(spacing: 0) {
-                HStack {
-                    RecordControl()
-                    Spacer()
+            detail
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .padding(.top, 52)
+                // The toolbar as the window draws it: the pane's title at the
+                // leading edge, Record at the trailing one.
+                .overlayPreferenceValue(PaneTitleKey.self, alignment: .top) { pane in
+                    HStack(spacing: 12) {
+                        if let pane {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(pane.title)
+                                    .font(.ui(15, .semibold))
+                                    .foregroundStyle(Theme.ink)
+                                if !pane.subtitle.isEmpty {
+                                    Text(pane.subtitle)
+                                        .font(.ui(11))
+                                        .foregroundStyle(Theme.ink2)
+                                }
+                            }
+                        }
+                        Spacer()
+                        RecordControl()
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 52)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 52)
-                detail
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .clipped()
-            }
-            .background(Theme.canvas)
+                .background(Theme.canvas)
         }
     }
 }
 
 // MARK: - sidebar
 
-/// Three places and a way to Settings. No wordmark, no version, no boxes:
-/// the window already says it is Huske, and the sidebar's job is to say where
-/// you are. State shows only when it matters — a red dot on Now while
-/// recording, a count on iPhone while recordings are on their way.
+/// Three places. No wordmark, no version, no boxes, and no Settings (it is
+/// ⌘, and the app menu, as in every Mac app): the window already says it is
+/// Huske, and the sidebar's job is to say where you are. State shows only
+/// when it matters — a red dot on Now while recording, a count on iPhone
+/// while recordings are on their way. The dot is the sidebar's one colour.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
@@ -262,27 +212,38 @@ struct SidebarView: View {
 
 /// A sidebar row with its pill: the row says where it goes, the pill shows
 /// the place you're in and, fainter, the one under the pointer.
+///
+/// Selection is contrast only, as in Linear: at rest the words and the
+/// symbol are `ink2`; under the pointer and selected both are `ink`. The
+/// weight, the symbol's variant and width never change, and nothing is
+/// tinted. A hand-drawn pill rather than `List(selection:)`, which paints a
+/// focused list's row solid in the accent.
 private struct SidebarListRow: View {
     @Environment(AppModel.self) private var model
     let pane: Pane
     @State private var hovering = false
 
     var body: some View {
-        SidebarRow(pane: pane)
+        SidebarRow(pane: pane, hovering: hovering)
             .pointingCursor(hovering: $hovering)
             .listRowBackground(SidebarSelectionPill(selected: model.pane == pane, hovering: hovering))
     }
 }
 
-/// The place you're in: a neutral pill, inset like the system's own sidebar
-/// selection, never coloured. Under the pointer, the footer's fainter wash.
+/// The place you're in: a neutral pill (`sidebarSelection`), inset like the
+/// system's own sidebar selection, never coloured. Under the pointer, the
+/// same wash at 60%.
 struct SidebarSelectionPill: View {
     let selected: Bool
     var hovering = false
+    /// In a window behind others the pill fades, as the system's does.
+    @WindowActive private var windowActive
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-            .fill(selected ? Theme.sidebarSelection : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
+            .fill(selected
+                ? Theme.sidebarSelection.opacity(windowActive ? 1 : 0.6)
+                : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
             .padding(.horizontal, 10)
             .motion(Theme.easeFast, value: selected)
             .motion(Theme.easeFast, value: hovering)
@@ -292,29 +253,32 @@ struct SidebarSelectionPill: View {
 struct SidebarRow: View {
     @Environment(AppModel.self) private var model
     let pane: Pane
+    var hovering = false
 
     var body: some View {
         Label {
             HStack(spacing: 6) {
                 Text(pane.title)
+                    .foregroundStyle(ink)
                 Spacer(minLength: 4)
-                if pane == .record, isRecording {
+                if pane == .record, light != .off {
                     // The recording light: red while it records, dimmed
-                    // while paused, like the toolbar mark.
+                    // while paused, as on the Dock icon.
                     Circle()
-                        .fill(isPaused ? Theme.ink3 : Theme.signal)
+                        .fill(light == .dimmed ? Theme.ink3 : Theme.signal)
                         .frame(width: 7, height: 7)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityHidden(true)
                 }
             }
-            .motion(Theme.settle, value: isRecording)
+            .motion(Theme.settle, value: light)
         } icon: {
+            // The words' colour, always, so macOS 27's accent-tinted sidebar
+            // symbols don't apply: the symbol never changes on its own.
             Image(systemName: pane.symbol)
-                // The place you're in takes the accent on its symbol alone,
-                // like Apple's sidebars; the others stay quiet chrome.
-                .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+                .foregroundStyle(ink)
         }
+        .motion(Theme.easeFast, value: isSelected || hovering)
         .badge(pane == .phone ? phoneOnTheWay : 0)
         // The full height of the row, so clicks and hover land anywhere on
         // the pill, not only on the words (a row's ideal height is unchanged).
@@ -330,12 +294,11 @@ struct SidebarRow: View {
 
     private var isSelected: Bool { model.pane == pane }
 
-    private var isRecording: Bool {
-        model.session.isBusy && model.session.snapshot?.recording == true
-    }
+    /// `ink2` at rest, `ink` under the pointer and where you are.
+    private var ink: Color { isSelected || hovering ? Theme.ink : Theme.ink2 }
 
-    private var isPaused: Bool {
-        model.session.snapshot?.paused == true
+    private var light: RecordingLight {
+        RecordingLight(busy: model.session.isBusy, snapshot: model.session.snapshot)
     }
 
     /// iPhone recordings that have left the phone but aren't transcripts yet.
@@ -345,7 +308,7 @@ struct SidebarRow: View {
 
     private var accessibilityLabel: String {
         switch pane {
-        case .record where isRecording: return isPaused ? "Now, paused" : "Now, recording"
+        case .record where light != .off: return light == .dimmed ? "Now, paused" : "Now, recording"
         case .phone where phoneOnTheWay > 0:
             return "iPhone, \(phoneOnTheWay) recording\(phoneOnTheWay == 1 ? "" : "s") on the way"
         default: return pane.title
@@ -353,73 +316,24 @@ struct SidebarRow: View {
     }
 }
 
-/// Pinned to the sidebar's floor, set apart by space alone: Settings, and a
-/// quiet note when a newer Huske.app exists.
+/// The sidebar's floor: empty, except for a quiet note when a newer
+/// Huske.app exists. Settings is not here (⌘, and the app menu have it).
 struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let update = model.appUpdate {
-                UpdateChip(release: update)
-            }
-            SettingsLink {
-                Label("Settings", systemImage: "gearshape")
-            }
-            .buttonStyle(SidebarFooterButtonStyle())
-            .help("Settings (⌘,)")
-        }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 10)
-    }
-}
-
-/// A footer action drawn like a sidebar row, so it reads as one of them.
-struct SidebarFooterButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .labelStyle(SidebarFooterLabelStyle())
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(
-                            configuration.isPressed
-                                ? Theme.selection
-                                : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-                .pointingCursor(hovering: $hovering)
-                .motion(Theme.easeFast, value: hovering)
-        }
-    }
-}
-
-private struct SidebarFooterLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 7) {
-            configuration.icon
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.ink2)
-                .frame(width: 20)
-            configuration.title
-                .font(.ui(13))
-                .foregroundStyle(Theme.ink)
+        if let update = model.appUpdate {
+            UpdateChip(release: update)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
         }
     }
 }
 
 /// A newer Huske.app exists. Deliberately quiet: it sits on the sidebar's
 /// floor, never in front of a session, and it links out rather than
-/// pretending the app can replace itself.
+/// pretending the app can replace itself. It follows the rows' rule: `ink2`
+/// at rest, `ink` and the faint pill under the pointer, never the accent.
 struct UpdateChip: View {
     let release: AppRelease
     @State private var hovering = false
@@ -431,9 +345,9 @@ struct UpdateChip: View {
                     .font(.system(size: 14))
                     .frame(width: 20)
                 Text("Huske \(release.tag) is out")
-                    .font(.ui(12.5, .medium))
+                    .font(.ui(12.5))
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .background(

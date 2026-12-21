@@ -291,7 +291,7 @@ final class CalendarController {
 
     /// Re-plan the moment recording starts, stops, pauses or resumes, so a
     /// reminder already scheduled shows the right buttons when it fires:
-    /// Join and record / Record only / Join only while idle, only Join while
+    /// Join and Record / Record Only / Join Only while idle, only Join while
     /// recording. The session's snapshot changes several times a second;
     /// the check is a comparison, and nothing is re-planned unless the
     /// state really moved.

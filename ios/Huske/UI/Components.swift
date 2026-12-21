@@ -1,8 +1,7 @@
 // Shared iOS components — "Água parada" (still water).
-// Mirrors macos/Sources/Huske/Components.swift & Theme.swift:
-// - Content sits on the canvas or soft borderless wells (`WellGroup`).
-// - Buttons follow one authorial Capsule vocabulary: Primary (high-contrast
-//   ink capsule) and Secondary (frosted top-lit capsule), ≥50 pt tall.
+// - Content sits on the canvas; groups are the system's (`Form`, `List`).
+// - Buttons are the system's: `.borderedProminent`, `.bordered`, and glass
+//   (`Glass.swift`) only for controls that float over content.
 // - Red (`Brand.signal`) is the recording light and nothing else.
 // - State is a glyph (`StateRing`) and plain words, never a capsule badge.
 
@@ -19,81 +18,59 @@ struct QuietMark: View {
     }
 }
 
-/// A quiet section label: sentence case, SF Pro semibold, AA secondary ink.
-struct SectionLabel: View {
-    let text: String
-    var color: Color = Brand.ink2
-
-    init(_ text: String, color: Color = Brand.ink2) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.ui(.footnote, .semibold))
-            .foregroundStyle(color)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A soft borderless content well on the canvas (settings groups, audio player).
-/// Replaces heavy bordered cards.
-struct WellGroup<Content: View>: View {
-    var padding: CGFloat = 16
-    var cornerRadius: CGFloat = Brand.radiusLG
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Brand.well))
-    }
-}
-
 /// Unified inline notice banner with optical first-text-baseline icon alignment.
 struct NoticeBanner: View {
-    enum Tone { case info, ok, warn, error }
+    enum Tone {
+        case info, ok, warn, error
+
+        var color: Color {
+            switch self {
+            case .info: return Brand.info
+            case .ok: return Brand.ok
+            case .warn: return Brand.warn
+            case .error: return Brand.err
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .info: return "info.circle.fill"
+            case .ok: return "checkmark.circle.fill"
+            case .warn: return "exclamationmark.triangle.fill"
+            case .error: return "xmark.octagon.fill"
+            }
+        }
+    }
 
     let text: String
     let tone: Tone
 
     var body: some View {
+        NoticeRow(text: text, tone: tone)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Brand.radiusMD, style: .continuous)
+                    .fill(tone.color.opacity(0.10)))
+    }
+}
+
+/// The same notice as a plain row, for inside a `Form` section (the
+/// section is already the card).
+struct NoticeRow: View {
+    let text: String
+    let tone: NoticeBanner.Tone
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol)
+            Image(systemName: tone.symbol)
                 .font(.ui(.subheadline, .medium))
-                .foregroundStyle(color)
+                .foregroundStyle(tone.color)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.ui(.subheadline))
                 .foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Brand.radiusMD, style: .continuous)
-                .fill(color.opacity(0.10)))
-    }
-
-    private var color: Color {
-        switch tone {
-        case .info: return Brand.info
-        case .ok: return Brand.ok
-        case .warn: return Brand.warn
-        case .error: return Brand.err
-        }
-    }
-
-    private var symbol: String {
-        switch tone {
-        case .info: return "info.circle.fill"
-        case .ok: return "checkmark.circle.fill"
-        case .warn: return "exclamationmark.triangle.fill"
-        case .error: return "xmark.octagon.fill"
         }
     }
 }
@@ -254,237 +231,6 @@ extension SyncBadge.Tone {
     }
 }
 
-// MARK: - authorial capsule buttons (mirrors macOS Theme.swift)
-
-/// Primary: sculptural high-contrast ink capsule (obsidian in light, porcelain
-/// in dark) with a top-lit specular hairline and tactile press physics.
-struct PrimaryButtonStyle: ButtonStyle {
-    var fullWidth = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, fullWidth: fullWidth)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let fullWidth: Bool
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        private var isDark: Bool { colorScheme == .dark }
-        private var pressed: Bool { configuration.isPressed }
-
-        var body: some View {
-            configuration.label
-                .font(.ui(.body, .semibold))
-                .foregroundStyle(Brand.canvas)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: fullWidth ? .infinity : nil)
-                .padding(.vertical, 13)
-                .padding(.horizontal, 22)
-                .frame(minHeight: 50)
-                .background {
-                    Capsule()
-                        .fill(Brand.ink)
-                        .overlay(
-                            Capsule()
-                                .fill(
-                                    pressed
-                                        ? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
-                                        : Color.clear)
-                        )
-                        .shadow(
-                            color: Color.black.opacity(isDark ? 0.22 : 0.10),
-                            radius: pressed ? 2 : 7,
-                            y: pressed ? 1 : 3)
-                }
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(isDark ? 0.35 : 0.16),
-                                    Color.white.opacity(0.02),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom),
-                            lineWidth: 0.5)
-                }
-                .contentShape(Capsule())
-                .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
-                .opacity(isEnabled ? 1 : 0.42)
-                .motion(Brand.easeFast, value: pressed)
-        }
-    }
-}
-
-/// Secondary: calm frosted capsule matching macOS `SecondaryButtonStyle`.
-/// Uses a clean hairline edge without redundant drop shadows.
-struct SecondaryButtonStyle: ButtonStyle {
-    var fullWidth = true
-    var tint: Color = Brand.ink
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, fullWidth: fullWidth, tint: tint)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let fullWidth: Bool
-        let tint: Color
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        private var isDark: Bool { colorScheme == .dark }
-        private var pressed: Bool { configuration.isPressed }
-
-        var body: some View {
-            configuration.label
-                .font(.ui(.body, .medium))
-                .foregroundStyle(tint)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: fullWidth ? .infinity : nil)
-                .padding(.vertical, 13)
-                .padding(.horizontal, 22)
-                .frame(minHeight: 50)
-                .background {
-                    Capsule().fill(fill)
-                }
-                .overlay {
-                    Capsule().strokeBorder(border, lineWidth: 0.5)
-                }
-                .contentShape(Capsule())
-                .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
-                .opacity(isEnabled ? 1 : 0.42)
-                .motion(Brand.easeFast, value: pressed)
-        }
-
-        private var fill: Color {
-            if isDark {
-                return Color.white.opacity(pressed ? 0.14 : 0.08)
-            } else {
-                return pressed ? Brand.sunken : Brand.well
-            }
-        }
-
-        private var border: AnyShapeStyle {
-            if isDark {
-                return AnyShapeStyle(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.18), Color.white.opacity(0.05)],
-                        startPoint: .top,
-                        endPoint: .bottom))
-            } else {
-                return AnyShapeStyle(Color.black.opacity(0.09))
-            }
-        }
-    }
-}
-
-/// Compact frosted capsule button for inline document actions (Copy, Try Again).
-/// Scales naturally with Dynamic Type and guarantees ≥44 pt touch target.
-struct CompactPillButtonStyle: ButtonStyle {
-    var tint: Color = Brand.ink
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, tint: tint)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let tint: Color
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        private var isDark: Bool { colorScheme == .dark }
-        private var pressed: Bool { configuration.isPressed }
-
-        var body: some View {
-            configuration.label
-                .font(.ui(.footnote, .medium))
-                .foregroundStyle(tint)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .frame(minHeight: 30)
-                .background(
-                    Capsule()
-                        .fill(isDark
-                              ? Color.white.opacity(pressed ? 0.14 : 0.08)
-                              : (pressed ? Brand.sunken : Brand.well))
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(
-                            isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                            lineWidth: 0.5)
-                )
-                .scaleEffect(!reduceMotion && pressed ? 0.96 : 1)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .motion(Brand.easeFast, value: pressed)
-        }
-    }
-}
-
-/// A tactile round hardware icon button (player & recorder transport).
-struct CircleIconButtonStyle: ButtonStyle {
-    var diameter: CGFloat = 52
-    var fill: Color = Brand.raised
-    var foreground: Color = Brand.ink
-    var bordered = true
-    var iconSize: CGFloat? = nil
-    var iconWeight: Font.Weight = .semibold
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(
-            configuration: configuration,
-            diameter: diameter,
-            fill: fill,
-            foreground: foreground,
-            bordered: bordered,
-            iconSize: iconSize,
-            iconWeight: iconWeight)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let diameter: CGFloat
-        let fill: Color
-        let foreground: Color
-        let bordered: Bool
-        let iconSize: CGFloat?
-        let iconWeight: Font.Weight
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        private var isDark: Bool { colorScheme == .dark }
-        private var pressed: Bool { configuration.isPressed }
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: iconSize ?? diameter * 0.34, weight: iconWeight))
-                .foregroundStyle(foreground)
-                .frame(width: diameter, height: diameter)
-                // A solid fill, no drop shadow (DESIGN.md: controls sit flat).
-                .background { Circle().fill(fill) }
-                .overlay {
-                    if bordered {
-                        Circle()
-                            .strokeBorder(
-                                isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                                lineWidth: 0.5)
-                    }
-                }
-                .scaleEffect(!reduceMotion && pressed ? 0.93 : 1)
-                .opacity(pressed ? 0.86 : 1)
-                .contentShape(Circle())
-                .motion(Brand.easeFast, value: pressed)
-        }
-    }
-}
-
 // MARK: - formatting
 
 enum Format {
@@ -538,8 +284,12 @@ enum Format {
     }
 
     static func relative(_ date: Date, now: Date = Date()) -> String {
-        if now.timeIntervalSince(date) < 45 { return "just now" }
-        return date.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        // Non-breaking spaces: "25 minutes ago" wraps as one piece, never
+        // as "25" at the end of a line and "minutes ago" on the next.
+        let text = now.timeIntervalSince(date) < 45
+            ? "just now"
+            : date.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        return text.replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
     /// Shared deletion warning across Library and Detail screens.

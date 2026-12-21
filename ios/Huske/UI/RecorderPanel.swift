@@ -1,67 +1,54 @@
-// The floating hardware recorder: a solid red shutter when idle (the Mac's),
-// morphing into a floating Liquid Glass recording deck while active — editable
-// title, large light tabular elapsed clock, the signature "Still water" flowing
-// single trace driven by measured audio levels, and centered hardware transport.
+// The recorder while it records. A deck of regular glass with no tint (the
+// red belongs to Stop alone) that folds into a mini transport, like Music's
+// mini player, so the list stays usable while recording: scroll it, or drag
+// the deck down. Tapping the mini transport opens the deck again. Deck and
+// mini transport are one piece of glass changing shape (one glass ID in one
+// container), never two layers.
+//
+// Idle, the shutter lives in the library's bottom bar (RootView).
+//
+// Words and glyphs on the glass use the hierarchical styles (.primary,
+// .secondary, .tertiary), never a fixed ink: the glass picks their vibrancy
+// for whatever is beneath it, tinted or clear.
 
 import SwiftUI
 
 struct RecorderPanel: View {
     let recorder: RecorderController
-    let sync: SyncManager
+    @Binding var expanded: Bool
     @State private var renaming = false
     @State private var draftTitle = ""
-    @Environment(\.colorScheme) private var colorScheme
+    /// The home indicator's strip under the panel. The open deck's glass
+    /// runs down into it, like a sheet; its controls stay above it.
+    @State private var bottomInset: CGFloat = 0
+    @Namespace private var glass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private static let glassID = "recorder"
+    /// From the screen's edges to the floating glass, as a sheet sits.
+    private static let edgeGap: CGFloat = 10
+
     var body: some View {
-        Group {
-            if recorder.phase.isActive {
-                activeDeck
-                    .padding(.horizontal, 12)
-                    .padding(.top, 18)
-                    .padding(.bottom, 6)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.96, anchor: .bottom)))
+        GlassGroup(spacing: 16) {
+            if expanded {
+                deck
+                    .padding(.bottom, max(0, bottomInset - Self.edgeGap))
+                    .glassSurface(in: GlassShape.floating(minimum: 28, fallback: Brand.radiusDeck))
+                    .glassMorphID(Self.glassID, in: glass)
+                    .padding(.bottom, bottomInset > 0 ? Self.edgeGap : 2)
+                    .transition(LiquidGlass.isAvailable ? .identity : .opacity)
             } else {
-                idleDock
-                    .padding(.top, 24)
-                    .padding(.bottom, 6)
-                    .transition(.opacity)
+                mini
+                    .glassSurface(in: Capsule(), interactive: true)
+                    .glassMorphID(Self.glassID, in: glass)
+                    .padding(.bottom, 2)
+                    .transition(LiquidGlass.isAvailable ? .identity : .opacity)
             }
         }
-        .frame(maxWidth: .infinity)
-        .background {
-            // Feather smoothly to 100% opaque canvas well above the caption and
-            // top edge of the deck so scrolled library rows never bleed behind text.
-            LinearGradient(
-                stops: recorder.phase.isActive
-                    ? [
-                        .init(color: Brand.canvas.opacity(0), location: 0),
-                        .init(color: Brand.canvas.opacity(0.92), location: 0.14),
-                        .init(color: Brand.canvas, location: 0.34),
-                    ]
-                    : [
-                        .init(color: Brand.canvas.opacity(0), location: 0),
-                        .init(color: Brand.canvas.opacity(0.88), location: 0.36),
-                        .init(color: Brand.canvas, location: 0.56),
-                    ],
-                startPoint: .top,
-                endPoint: .bottom)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-        }
-        .motion(Brand.morph, value: recorder.phase.isActive)
-        .sensoryFeedback(trigger: recorder.phase) { old, new in
-            switch (old, new) {
-            case (.idle, .recording): return .start
-            case (_, .idle): return .stop
-            case (.recording, .paused), (.paused, .recording): return .impact(weight: .light)
-            default: return nil
-            }
-        }
+        .padding(.horizontal, Self.edgeGap)
+        .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.bottom }) { bottomInset = $0 }
+        .ignoresSafeArea(.container, edges: expanded ? .bottom : [])
         .alert("Rename recording", isPresented: $renaming) {
             TextField("Title", text: $draftTitle)
             Button("Cancel", role: .cancel) {}
@@ -69,35 +56,16 @@ struct RecorderPanel: View {
         }
     }
 
-    // MARK: idle
+    private func setExpanded(_ value: Bool) {
+        guard expanded != value else { return }
+        withAnimation(reduceMotion ? .linear(duration: 0.16) : Brand.fold) { expanded = value }
+    }
 
-    private var idleDock: some View {
+    // MARK: deck
+
+    private var deck: some View {
         VStack(spacing: 10) {
-            RecordButton(isRecording: false) {
-                Task { await recorder.start() }
-            }
-            .disabled(recorder.isStarting)
-            .opacity(recorder.isStarting ? 0.6 : 1)
-
-            Text(idleCaption)
-                .font(.ui(.caption))
-                .foregroundStyle(Brand.ink2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.bottom, 2)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var idleCaption: String {
-        if recorder.isStarting { return "Starting…" }
-        return sync.isPaired ? "Syncs to \(sync.macName)" : "Recordings stay on this iPhone"
-    }
-
-    // MARK: active floating Liquid Glass deck
-
-    private var activeDeck: some View {
-        VStack(spacing: 12) {
+            grabber
             Button {
                 draftTitle = recorder.title
                 renaming = true
@@ -105,11 +73,11 @@ struct RecorderPanel: View {
                 HStack(spacing: 6) {
                     Text(recorder.title)
                         .font(.ui(.headline, .semibold))
-                        .foregroundStyle(Brand.ink)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Image(systemName: "pencil")
                         .font(.ui(.footnote, .semibold))
-                        .foregroundStyle(Brand.ink2)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
@@ -133,14 +101,34 @@ struct RecorderPanel: View {
             statusLine
 
             controls
-                .padding(.top, 4)
+                .padding(.top, 6)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 10)
+        .padding(.top, 6)
         .padding(.bottom, 18)
-        .glassSurface(
-            in: RoundedRectangle(cornerRadius: Brand.radiusDeck, style: .continuous),
-            tint: Brand.well.opacity(colorScheme == .dark ? 0.62 : 0.76))
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 14).onEnded { drag in
+                if drag.translation.height > 36 || drag.predictedEndTranslation.height > 120 {
+                    setExpanded(false)
+                }
+            })
+    }
+
+    /// The handle a sheet has: says the deck folds down, and does it.
+    private var grabber: some View {
+        Button {
+            setExpanded(false)
+        } label: {
+            Capsule()
+                .fill(.tertiary)
+                .frame(width: 36, height: 5)
+                .frame(width: 72, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Minimize recorder")
     }
 
     private var levelDescription: String {
@@ -153,7 +141,7 @@ struct RecorderPanel: View {
             VStack(spacing: 4) {
                 phaseBadge
                 Text(recorder.notice ?? recorder.inputName)
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .font(.ui(.caption, .medium))
@@ -161,16 +149,10 @@ struct RecorderPanel: View {
         } else {
             HStack(spacing: 6) {
                 phaseBadge
-                Text("·").foregroundStyle(Brand.ink3)
+                Text("·").foregroundStyle(.tertiary)
                 Text(recorder.notice ?? recorder.inputName)
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                if recorder.phase == .recording {
-                    Text("·").foregroundStyle(Brand.ink3)
-                    Text(dbText)
-                        .foregroundStyle(Brand.ink2)
-                        .monospacedDigit()
-                }
             }
             .font(.ui(.caption, .medium))
             .motion(Brand.ease, value: recorder.notice)
@@ -184,7 +166,7 @@ struct RecorderPanel: View {
             case .recording:
                 StatusDot(color: Brand.signal, size: 7, pulsing: true)
                 Text("Recording")
-                    .foregroundStyle(Brand.ink)
+                    .foregroundStyle(.primary)
             case .paused(.interruption):
                 StatusDot(color: Brand.warn, size: 7, pulsing: false)
                 Text("Paused by a call")
@@ -192,51 +174,124 @@ struct RecorderPanel: View {
             case .paused:
                 StatusDot(color: Brand.ink3, size: 7, pulsing: false)
                 Text("Paused")
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
             case .idle:
                 EmptyView()
             }
         }
     }
 
-    private var dbText: String {
-        recorder.power <= -159 ? "−∞ dB" : "\(Int(recorder.power.rounded())) dB"
-            .replacingOccurrences(of: "-", with: "−")
-    }
-
-    /// Stop stays pinned on the exact center vertical axis (same X position as
-    /// the idle REC shutter) while Pause sits cleanly to its left.
+    /// Stop on the centre line, where the shutter was; Pause to its left.
     private var controls: some View {
-        HStack(alignment: .center, spacing: 28) {
+        HStack(alignment: .center, spacing: 24) {
             pauseResumeButton
+                .frame(maxWidth: .infinity, alignment: .trailing)
             RecordButton(isRecording: true) { recorder.stop() }
             Color.clear
-                .frame(width: 52, height: 52)
+                .frame(maxWidth: .infinity, maxHeight: 1)
                 .accessibilityHidden(true)
         }
     }
 
-    @ViewBuilder
+    /// The same quiet button paused or not: only the glyph changes.
     private var pauseResumeButton: some View {
         let paused = recorder.phase != .recording
-        Button {
+        return Button {
             recorder.togglePause()
         } label: {
             Image(systemName: paused ? "play.fill" : "pause.fill")
-                .offset(x: paused ? 1.5 : 0)
+                .font(.ui(.title3, .semibold))
+                .frame(width: 26, height: 26)
         }
-        .buttonStyle(
-            CircleIconButtonStyle(
-                diameter: 52,
-                fill: paused ? Brand.ink : Color.primary.opacity(0.08),
-                foreground: paused ? Brand.canvas : Brand.ink,
-                bordered: !paused))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .controlSize(.extraLarge)
+        .tint(Color.primary)
         .accessibilityLabel(paused ? "Resume recording" : "Pause recording")
+    }
+
+    // MARK: mini transport
+
+    private var mini: some View {
+        let paused = recorder.phase != .recording
+        return HStack(spacing: 4) {
+            Button {
+                setExpanded(true)
+            } label: {
+                HStack(spacing: 12) {
+                    LogoMark(lit: !paused, fractions: liveFractions)
+                        .frame(width: 24, height: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(recorder.title)
+                            .font(.ui(.subheadline, .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(paused ? "Paused · \(Format.duration(recorder.elapsed))" : Format.duration(recorder.elapsed))
+                            .font(.figures(.footnote))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText(value: recorder.elapsed))
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: Int(recorder.elapsed))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(paused ? "Paused" : "Recording"), \(recorder.title), \(Format.spokenDuration(recorder.elapsed))")
+            .accessibilityHint("Shows the recorder")
+
+            Button {
+                recorder.togglePause()
+            } label: {
+                Image(systemName: paused ? "play.fill" : "pause.fill")
+                    .font(.ui(.body, .semibold))
+                    .foregroundStyle(.primary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(paused ? "Resume recording" : "Pause recording")
+
+            Button {
+                recorder.stop()
+            } label: {
+                let stop = ShutterFace.geometry(diameter: 34, closed: true)
+                RoundedRectangle(cornerRadius: stop.corner, style: .continuous)
+                    .fill(Brand.signal)
+                    .frame(width: stop.side, height: stop.side)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop and save recording")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
+        .gesture(
+            DragGesture(minimumDistance: 14).onEnded { drag in
+                if drag.translation.height < -24 { setExpanded(true) }
+            })
+    }
+
+    /// The live mark's three lines: now, a moment ago, a little before that.
+    private var liveFractions: [Double] {
+        guard recorder.phase == .recording, !reduceMotion else { return [1, 1, 1] }
+        let levels = recorder.levels
+        func level(_ age: Int) -> Double {
+            let index = levels.count - 1 - age
+            return index >= 0 ? Double(levels[index]) : 0
+        }
+        return [level(0), level(4), level(9)]
     }
 }
 
 /// The elapsed time — the largest thing on screen, in light tabular SF numerals,
-/// tenths in quiet tertiary ink. Scales with Dynamic Type while keeping clean
+/// tenths in the tertiary style. Scales with Dynamic Type while keeping clean
 /// deck proportions even past the hour mark (`1:02:34.5`).
 struct ElapsedReadout: View {
     let elapsed: TimeInterval
@@ -244,32 +299,34 @@ struct ElapsedReadout: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var mainSize: CGFloat = 58
     @ScaledMetric(relativeTo: .title2) private var tenthsSize: CGFloat = 26
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let tenths = Int((elapsed * 10).rounded(.down)) % 10
         HStack(alignment: .firstTextBaseline, spacing: 0) {
+            // Whole seconds roll over; tenths change in place (10 Hz would
+            // be a blur). Reduce Motion: every digit changes in place.
             Text(Format.duration(elapsed))
                 .font(.fixedFigures(min(mainSize, 70), .light))
-                .foregroundStyle(paused ? Brand.ink2 : Brand.ink)
+                .foregroundStyle(paused ? .secondary : .primary)
+                .contentTransition(reduceMotion ? .identity : .numericText(value: elapsed))
+                .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: Int(elapsed))
             Text(".\(tenths)")
                 .font(.fixedFigures(min(tenthsSize, 30), .light))
-                .foregroundStyle(Brand.ink3)
+                .foregroundStyle(.tertiary)
+                .contentTransition(.identity)
         }
         .kerning(-1.4)
         .lineLimit(1)
         .minimumScaleFactor(0.72)
-        .contentTransition(.identity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(paused ? "Paused at" : "Elapsed")
         .accessibilityValue(Format.spokenDuration(elapsed))
     }
 }
 
-/// Hardware REC / Stop shutter, the same instrument as the Mac's menu bar
-/// `RecordShutter`: a hairline ring around a flat, solid `signal` disc. No
-/// gloss, glow or glass: the red is the only thing on it. The disc tucks in
-/// under the finger, and closes in place into the rounded Stop square at a
-/// constant 76 pt, so it never shifts as the dock morphs into the deck.
+/// Hardware REC / Stop shutter: `ShutterFace` at 76 pt. The disc tucks in
+/// under the finger, and closes in place into the rounded Stop square.
 struct RecordButton: View {
     let isRecording: Bool
     let action: () -> Void
@@ -300,25 +357,11 @@ private struct Shutter: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // The macOS shutter's proportions: ring 4, gap 6, disc 56 at 76 pt.
-        let size = Self.size
-        let ring = (size * 0.052 * 4).rounded() / 4
-        let gap = (size * 0.08 * 4).rounded() / 4
-        let open = size - 2 * (ring + gap)
-        let side = closed ? (open * 0.54).rounded() : open
-        let corner = closed ? (side * 0.28).rounded() : side / 2
-        ZStack {
-            Circle()
-                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: ring)
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(Brand.signal)
-                .frame(width: side, height: side)
-                .scaleEffect(pressed ? 0.86 : 1)
-        }
-        .frame(width: size, height: size)
-        .contentShape(Circle())
-        .motion(Brand.easeFast, value: pressed)
-        .motion(Brand.ease, value: closed)
+        ShutterFace(
+            diameter: Self.size, closed: closed, pressed: pressed,
+            ringColor: Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16))
+            .motion(Brand.easeFast, value: pressed)
+            .motion(Brand.ease, value: closed)
     }
 }
 
@@ -342,7 +385,7 @@ struct LiveTraceView: View {
             var base = Path()
             base.move(to: CGPoint(x: 0, y: mid))
             base.addLine(to: CGPoint(x: size.width, y: mid))
-            context.stroke(base, with: .color(Brand.hairline), lineWidth: 1)
+            context.stroke(base, with: .style(.quaternary), lineWidth: 1)
 
             let flat = !active || reduceMotion || levels.isEmpty
             let samples = levels
@@ -385,12 +428,12 @@ struct LiveTraceView: View {
             }
             context.stroke(
                 path,
-                with: .color(active ? Brand.ink : Brand.ink3),
+                with: active ? .style(.primary) : .style(.tertiary),
                 style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
 
             let tip = points.last ?? CGPoint(x: right, y: mid)
             let dotRect = CGRect(x: tip.x - 3.8, y: tip.y - 3.8, width: 7.6, height: 7.6)
-            context.fill(Path(ellipseIn: dotRect), with: .color(active ? Brand.signal : Brand.ink3))
+            context.fill(Path(ellipseIn: dotRect), with: active ? .color(Brand.signal) : .style(.tertiary))
         }
     }
 }

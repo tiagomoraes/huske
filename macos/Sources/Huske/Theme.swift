@@ -12,34 +12,34 @@ import SwiftUI
 enum Theme {
     // MARK: surfaces
 
-    /// The window's ground.
-    static let canvas = Color(nsColor: canvasNSColor)
-    /// AppKit dynamic colour matching `canvas`, so window chrome and safe-area
-    /// edges never show default system grey behind the floating glass toolbar.
-    static let canvasNSColor = dynamicNSColor(light: 0xFCFCFD, dark: 0x111316)
+    /// The content's ground: the stage, the document, the lists. Never the
+    /// window's: the title bar, toolbar and sidebar are the system's.
+    static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
     /// A soft group on the canvas: cards, setting groups, the dictionary.
-    static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21)
+    static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21, highLight: 0xECEEF2, highDark: 0x1F2329)
     /// Something lifted off a well: a chip, a stand-in control.
     static let raised = dynamic(light: 0xFFFFFF, dark: 0x24272C)
     /// Where people type: fields and consoles, one step off the well.
     static let field = dynamic(light: 0xFFFFFF, dark: 0x111316)
     /// The only line in the system: row separators and field edges.
-    static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34)
+    static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34, highLight: 0xB8BDC6, highDark: 0x4A505A)
     /// A selected row or a hovered one, by opacity: a neutral wash of ink.
-    static let selection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.085)
+    static let selection = dynamic(
+        light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.085, highAlpha: 0.14, highDarkAlpha: 0.16)
     /// The sidebar's selected row: the same neutral wash, a touch firmer so
     /// it holds on the sidebar's glass.
-    static let sidebarSelection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.085, darkAlpha: 0.11)
+    static let sidebarSelection = dynamic(
+        light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.085, darkAlpha: 0.11, highAlpha: 0.16, highDarkAlpha: 0.2)
 
     // MARK: ink
 
     /// Text that matters.
-    static let ink = dynamic(light: 0x1C1E22, dark: 0xF2F3F5)
+    static let ink = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, highLight: 0x0F1114, highDark: 0xFFFFFF)
     /// Secondary text: explanations, meta, labels beside values (6:1).
-    static let ink2 = dynamic(light: 0x5C6068, dark: 0xA3A8B0)
+    static let ink2 = dynamic(light: 0x5C6068, dark: 0xA3A8B0, highLight: 0x363A42, highDark: 0xC8CED6)
     /// Tertiary marks: timecodes in a margin, hints, disabled (3:1, never
     /// the only place something essential is said).
-    static let ink3 = dynamic(light: 0x8E929A, dark: 0x6E737B)
+    static let ink3 = dynamic(light: 0x8E929A, dark: 0x6E737B, highLight: 0x494E58, highDark: 0xA9B0BA)
 
     // MARK: signal and accent
 
@@ -55,10 +55,10 @@ enum Theme {
 
     // MARK: states (each one reads at 4.5:1 or better on the canvas)
 
-    static let ok = dynamic(light: 0x2B7A52, dark: 0x5BC48F)
-    static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F)
+    static let ok = dynamic(light: 0x2B7A52, dark: 0x5BC48F, highLight: 0x1F5F3F, highDark: 0x7DD9A9)
+    static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F, highLight: 0x774A08, highDark: 0xF0BC6E)
     /// Crimson, a different red from the signal: an error is not a recording.
-    static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D)
+    static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D, highLight: 0xA81F33, highDark: 0xFF919B)
     /// Information is neutral: it isn't a problem and it isn't something to
     /// act on, so it takes neither a state colour nor the accent.
     static let info = ink2
@@ -83,22 +83,36 @@ enum Theme {
 
     // MARK: helpers
 
+    /// A colour for light and dark, and for each with Increase Contrast on
+    /// (the `high…` values; without them the colour keeps its usual value).
     private static func dynamic(
-        light: UInt32, dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil
+        light: UInt32, dark: UInt32,
+        highLight: UInt32? = nil, highDark: UInt32? = nil,
+        alpha: CGFloat = 1, darkAlpha: CGFloat? = nil,
+        highAlpha: CGFloat? = nil, highDarkAlpha: CGFloat? = nil
     ) -> Color {
-        Color(nsColor: dynamicNSColor(light: light, dark: dark, alpha: alpha, darkAlpha: darkAlpha))
-    }
-
-    private static func dynamicNSColor(
-        light: UInt32, dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil
-    ) -> NSColor {
-        NSColor(
-            name: nil,
-            dynamicProvider: { appearance in
-                let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                return NSColor(rgb: isDark ? dark : light)
-                    .withAlphaComponent(isDark ? (darkAlpha ?? alpha) : alpha)
-            })
+        Color(
+            nsColor: NSColor(
+                name: nil,
+                dynamicProvider: { appearance in
+                    let match = appearance.bestMatch(from: [
+                        .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+                    ])
+                    let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+                    let isHigh = match == .accessibilityHighContrastAqua
+                        || match == .accessibilityHighContrastDarkAqua
+                    let baseAlpha = isDark ? (darkAlpha ?? alpha) : alpha
+                    let rgb: UInt32
+                    let a: CGFloat
+                    if isHigh {
+                        rgb = isDark ? (highDark ?? dark) : (highLight ?? light)
+                        a = isDark ? (highDarkAlpha ?? baseAlpha) : (highAlpha ?? baseAlpha)
+                    } else {
+                        rgb = isDark ? dark : light
+                        a = baseAlpha
+                    }
+                    return NSColor(rgb: rgb).withAlphaComponent(a)
+                }))
     }
 }
 
@@ -186,224 +200,64 @@ struct StateRing: View {
     }
 }
 
-// MARK: - buttons (one authorial capsule vocabulary everywhere)
+// MARK: - buttons
 
-/// The one main action a view is for: a crisp high-contrast ink capsule
-/// (obsidian in light, porcelain in dark) with a top-lit specular edge.
-struct PrimaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .primary, size: size)
+extension View {
+    /// The system's push buttons: `.borderedProminent` for the one main
+    /// action, `.bordered` for the rest. Their shape and size are the
+    /// system's (a capsule only at large sizes on macOS 26). The offscreen
+    /// renderer, which can't draw AppKit controls, gets a stand-in.
+    func systemButtonStyle(prominent: Bool = false) -> some View {
+        modifier(SystemButtonStyleModifier(prominent: prominent))
     }
 }
 
-/// Every supporting action a view offers: a frosted, top-lit capsule that sits
-/// cleanly on both canvas and Liquid Glass surfaces without muddy grey bezels.
-struct SecondaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
+private struct SystemButtonStyleModifier: ViewModifier {
+    let prominent: Bool
+    @Environment(\.screenRendering) private var rendering
 
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .secondary, size: size)
-    }
-}
-
-/// Start and confirm-stop: a solid capsule lit with the signal red.
-/// Reserved for recording, the one meaning red has.
-struct StopButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .record, size: size)
-    }
-}
-
-/// A restrained recording-red action beside neutral controls (such as Stop next
-/// to Pause in the menu bar popover): tinted frosted glass instead of red text
-/// on flat grey.
-struct SubtleSignalButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .subtleSignal, size: size)
-    }
-}
-
-private struct CapsuleButtonBody: View {
-    enum Kind { case primary, secondary, record, subtleSignal }
-
-    let configuration: ButtonStyleConfiguration
-    let kind: Kind
-    let size: ControlSizeVariant
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
-
-    private var isDark: Bool { colorScheme == .dark }
-    private var pressed: Bool { configuration.isPressed }
-
-    var body: some View {
-        configuration.label
-            .font(.ui(size.fontSize, .medium))
-            .foregroundStyle(foreground)
-            .padding(.horizontal, size.hPad)
-            .frame(height: size.height)
-            .background { background }
-            .overlay { border }
-            .contentShape(Capsule())
-            .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
-            .opacity(isEnabled ? 1 : 0.42)
-            .pointingCursor(hovering: $hovering)
-            .motion(Theme.easeFast, value: hovering)
-            .motion(Theme.easeFast, value: pressed)
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary:
-            return Theme.canvas
-        case .secondary:
-            return Theme.ink
-        case .record:
-            return Theme.onSignal
-        case .subtleSignal:
-            return isDark ? Color(nsColor: NSColor(rgb: 0xFF725B)) : Theme.signal
-        }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        switch kind {
-        case .primary:
-            Capsule()
-                .fill(Theme.ink)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            pressed
-                                ? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
-                                : (hovering
-                                    ? (isDark ? Color.black.opacity(0.08) : Color.white.opacity(0.10))
-                                    : Color.clear))
-                )
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.24 : 0.14),
-                    radius: pressed ? 1 : 4,
-                    y: pressed ? 0.5 : 1.5)
-        case .secondary:
-            Capsule()
-                .fill(secondaryFill)
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0 : (hovering ? 0.07 : 0.045)),
-                    radius: pressed ? 0.5 : 2.5,
-                    y: pressed ? 0 : 1)
-        case .record:
-            Capsule()
-                .fill(Theme.signal)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(isDark ? 0.14 : 0.18), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom))
-                )
-                .overlay(
-                    Capsule()
-                        .fill(
-                            pressed
-                                ? Color.black.opacity(0.14)
-                                : (hovering ? Color.white.opacity(0.08) : Color.clear))
-                )
-                .shadow(
-                    color: Theme.signal.opacity(isDark ? 0.22 : 0.26),
-                    radius: pressed ? 1.5 : 6,
-                    y: pressed ? 0.5 : 2)
-        case .subtleSignal:
-            Capsule()
-                .fill(
-                    Theme.signal.opacity(
-                        pressed
-                            ? (isDark ? 0.28 : 0.22)
-                            : (hovering ? (isDark ? 0.21 : 0.16) : (isDark ? 0.14 : 0.10)))
-                )
-        }
-    }
-
-    private var secondaryFill: Color {
-        if isDark {
-            if pressed { return Color.white.opacity(0.16) }
-            if hovering { return Color.white.opacity(0.125) }
-            return Color.white.opacity(0.075)
+    func body(content: Content) -> some View {
+        if rendering {
+            content.buttonStyle(SystemButtonStandIn(prominent: prominent))
+        } else if prominent {
+            content.buttonStyle(.borderedProminent)
         } else {
-            if pressed { return Color(nsColor: NSColor(rgb: 0xECEEF2)) }
-            if hovering { return Color(nsColor: NSColor(rgb: 0xF5F6F8)) }
-            return Theme.raised
-        }
-    }
-
-    @ViewBuilder
-    private var border: some View {
-        switch kind {
-        case .primary:
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.35 : 0.18),
-                            Color.white.opacity(0.02),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom),
-                    lineWidth: 0.5)
-        case .secondary:
-            if isDark {
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(hovering ? 0.24 : 0.17),
-                                Color.white.opacity(0.05),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom),
-                        lineWidth: 0.5)
-            } else {
-                Capsule()
-                    .strokeBorder(
-                        Color.black.opacity(hovering ? 0.14 : 0.10),
-                        lineWidth: 0.5)
-            }
-        case .record:
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
-                        startPoint: .top,
-                        endPoint: .bottom),
-                    lineWidth: 0.5)
-        case .subtleSignal:
-            Capsule()
-                .strokeBorder(
-                    Theme.signal.opacity(hovering ? (isDark ? 0.42 : 0.34) : (isDark ? 0.28 : 0.22)),
-                    lineWidth: 0.5)
+            content.buttonStyle(.bordered)
         }
     }
 }
 
-/// A runtime choice between two button styles (SwiftUI's `buttonStyle`
-/// takes one concrete type, and a ternary needs both branches to agree).
-struct AnyButtonStyle: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-
-    init<S: ButtonStyle>(_ style: S) {
-        make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
-    }
+/// A push button as ImageRenderer can draw it.
+private struct SystemButtonStandIn: ButtonStyle {
+    let prominent: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        make(configuration)
+        StandIn(configuration: configuration, prominent: prominent)
+    }
+
+    private struct StandIn: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let height: CGFloat = controlSize == .small ? 22 : (controlSize == .large ? 30 : 24)
+            let shape = RoundedRectangle(cornerRadius: controlSize == .large ? height / 2 : 6, style: .continuous)
+            configuration.label
+                .font(.ui(controlSize == .small ? 12 : 13, prominent ? .semibold : .regular))
+                .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)
+                .padding(.horizontal, controlSize == .small ? 10 : 12)
+                .frame(height: height)
+                .background {
+                    if prominent {
+                        shape.fill(Theme.accent)
+                    } else {
+                        shape.fill(Theme.raised).overlay(shape.stroke(Theme.hairline, lineWidth: 0.5))
+                    }
+                }
+                .opacity(isEnabled ? 1 : 0.45)
+        }
     }
 }
 
@@ -497,42 +351,6 @@ struct TrailingSwitchStyle: ToggleStyle {
 
 extension ToggleStyle where Self == TrailingSwitchStyle {
     static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
-}
-
-enum ControlSizeVariant {
-    case regular, large, small
-
-    var height: CGFloat {
-        switch self {
-        case .small: return 26
-        case .regular: return 30
-        case .large: return 34
-        }
-    }
-
-    var fontSize: CGFloat {
-        switch self {
-        case .small: return 12
-        case .regular: return 13
-        case .large: return 13
-        }
-    }
-
-    var hPad: CGFloat {
-        switch self {
-        case .small: return 12
-        case .regular: return 15
-        case .large: return 16
-        }
-    }
-
-    var controlSize: ControlSize {
-        switch self {
-        case .small: return .small
-        case .regular: return .regular
-        case .large: return .large
-        }
-    }
 }
 
 extension View {

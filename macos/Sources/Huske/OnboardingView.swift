@@ -31,7 +31,10 @@ struct OnboardingView: View {
                     .frame(maxWidth: 380)
                 }
 
+                // The first thing anyone sees: the system's large buttons
+                // (capsules on macOS 26).
                 EngineSetupActions(kind: .install)
+                    .controlSize(.large)
                     .frame(maxWidth: 460)
             }
             .padding(.horizontal, 32)
@@ -134,7 +137,7 @@ struct EngineSetupActions: View {
                     ) {
                         Task { await run(manager) }
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .systemButtonStyle(prominent: true)
                     .keyboardShortcut(.defaultAction)
 
                     checkAgainButton
@@ -196,12 +199,12 @@ struct EngineSetupActions: View {
             model.refreshBinary()
             Task { await model.bootstrap() }
         }
-        .buttonStyle(SecondaryButtonStyle())
+        .systemButtonStyle()
     }
 
     private var locateButton: some View {
         Button("Locate huske…") { pickingBinary = true }
-            .buttonStyle(SecondaryButtonStyle())
+            .systemButtonStyle()
     }
 }
 
@@ -221,18 +224,16 @@ struct EngineRepairActions: View {
             HStack(spacing: 8) {
                 if model.binaryOverride != nil {
                     Button("Auto-Detect") { model.clearBinaryOverride() }
-                        .buttonStyle(
-                            hasAlternatives
-                                ? AnyButtonStyle(SecondaryButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
+                        .systemButtonStyle(prominent: !hasAlternatives)
                         .help("Drop the pinned path and use the newest engine Huske can find")
                 }
                 Button("Check Again") {
                     model.refreshBinary()
                     Task { await model.bootstrap() }
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                .systemButtonStyle()
                 Button("Locate huske…") { pickingBinary = true }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .systemButtonStyle()
             }
             if model.binaryOverride != nil {
                 Text(
@@ -313,8 +314,7 @@ struct EngineSwitchRow: View {
             }
             Spacer(minLength: 12)
             Button("Use This Engine") { model.useEngine(candidate) }
-                .buttonStyle(
-                    prominent ? AnyButtonStyle(PrimaryButtonStyle()) : AnyButtonStyle(SecondaryButtonStyle()))
+                .systemButtonStyle(prominent: prominent)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
