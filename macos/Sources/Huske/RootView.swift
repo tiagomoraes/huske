@@ -207,8 +207,8 @@ private struct StaticShell<Detail: View>: View {
                         .frame(height: 30)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(model.pane == pane ? Theme.selection : Color.clear))
+                            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+                                .fill(model.pane == pane ? Theme.sidebarSelection : Color.clear))
                 }
                 Spacer()
                 SidebarFooter()
@@ -244,27 +244,33 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(selection: selection) {
+        // No list selection: macOS paints a focused list's selected row with
+        // a full accent fill. The row draws its own quiet pill instead, the
+        // same whether the window or the list has focus; ⌘1–3 move between
+        // panes from the keyboard.
+        List {
             ForEach(Pane.allCases) { pane in
                 SidebarRow(pane: pane)
-                    .tag(pane)
+                    .listRowBackground(SidebarSelectionPill(selected: model.pane == pane))
             }
         }
         .listStyle(.sidebar)
-        // The selection stays the quiet grey pill of a sidebar that doesn't
-        // hold keyboard focus, as in Finder or Music, never a full accent
-        // fill: ⌘1–3 move between panes, so nothing needs the list focused.
-        .focusable(false)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFooter()
         }
     }
+}
 
-    /// The list selects optionally; the window always shows one pane.
-    private var selection: Binding<Pane?> {
-        Binding(
-            get: { model.pane },
-            set: { if let pane = $0 { model.pane = pane } })
+/// The place you're in: a neutral pill, inset like the system's own sidebar
+/// selection, never coloured.
+struct SidebarSelectionPill: View {
+    let selected: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+            .fill(selected ? Theme.sidebarSelection : Color.clear)
+            .padding(.horizontal, 10)
+            .motion(Theme.easeFast, value: selected)
     }
 }
 
@@ -295,6 +301,12 @@ struct SidebarRow: View {
                 .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
         }
         .badge(pane == .phone ? phoneOnTheWay : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { model.pane = pane }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.pane = pane }
         .accessibilityLabel(accessibilityLabel)
         .help("\(pane.title) (⌘\(String(pane.shortcut.character)))")
     }

@@ -68,7 +68,7 @@ Dual-surface light/dark pairs. On iOS, `Brand.dynamic` also responds to
 | `ink3` | `#70757F` (iOS) / `#8E929A` (macOS) | `#838993` (iOS) / `#6E737B` (macOS) | Tertiary marks: margin timecodes, chevrons, non-essential hints |
 | `signal` | `#E0452B` | `#FF5B40` | **Recording only** (REC disc, live dot, armed Stop pill, trace tip) |
 | `onSignal` | `#FFFFFF` | `#FFFFFF` | Text/glyphs on `signal` |
-| `accent` (macOS) | `#B4472F` | `#D4644D` | Muted brick: switches, selected tab and sidebar row, focus rings, links. Darker and quieter than `signal`, never used for recording |
+| `accent` (macOS) | `#B4472F` | `#D4644D` | Muted brick: switches, selected Settings tab, the selected sidebar row's symbol, focus rings, links. Darker and quieter than `signal`, never used for recording |
 | `ok` | `#2B7A52` | `#5BC48F` | Connected / synced indicator, copied confirmation |
 | `warn` | `#96600F` | `#E3A64F` | Attention notices, call interruption pause |
 | `err` | `#C8283E` | `#FF6F7D` | Crimson — distinct from `signal` red so errors never read as recording |
@@ -76,8 +76,11 @@ Dual-surface light/dark pairs. On iOS, `Brand.dynamic` also responds to
 
 On macOS, the app declares its own accent colour (`AccentColor` in
 `macos/Assets/Assets.xcassets`, compiled by `build-app.sh` and named by
-`NSAccentColorName`), so switches, the selected Settings tab, selection and
-focus rings take the muted brick `accent`, not the system blue. Code reads it
+`NSAccentColorName`), so switches, the selected Settings tab and focus rings take the muted brick
+`accent`, not the system blue. The sidebar never shows the system's filled
+selection: its selected row is a neutral `sidebarSelection` pill drawn by the
+row itself, with only the symbol in `accent`, the same whether or not the
+window has focus. Code reads it
 as `Color.accentColor`, never a literal. macOS applies it while the person's
 accent is Multicolor (the default); a colour they chose in System Settings
 wins. It is a light touch for controls only: `signal` stays the one bright red,

@@ -27,6 +27,9 @@ enum Theme {
     static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34)
     /// A selected row or a hovered one, by opacity: a neutral wash of ink.
     static let selection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.085)
+    /// The sidebar's selected row: the same neutral wash, a touch firmer so
+    /// it holds on the sidebar's glass.
+    static let sidebarSelection = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.085, darkAlpha: 0.11)
 
     // MARK: ink
 
