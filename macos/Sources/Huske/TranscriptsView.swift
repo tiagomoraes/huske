@@ -68,6 +68,8 @@ struct TranscriptsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var screenRendering
 
+    /// The list starts at the window's edge (the sidebar is collapsed).
+    @State private var listAtWindowEdge = false
     @State private var selection: URL?
     @State private var query = ""
     @State private var searchHits: [TranscriptEntry]?
@@ -140,7 +142,16 @@ struct TranscriptsView: View {
             // width it should open at; it can be narrowed from there.
             HSplitView {
                 listColumn
-                    .frame(minWidth: 220, idealWidth: 300, maxWidth: 300)
+                    // With the sidebar collapsed the list starts at the
+                    // window's edge, while the toolbar's title starts after
+                    // the window buttons and the sidebar toggle: widen the
+                    // list so "Transcripts · 175 recordings" ends inside it.
+                    .frame(minWidth: listAtWindowEdge ? 280 : 220, idealWidth: 300, maxWidth: 300)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        proxy.frame(in: .global).minX < 100
+                    } action: { atEdge in
+                        listAtWindowEdge = atEdge
+                    }
                 document
                     .frame(minWidth: 380, maxWidth: .infinity)
             }

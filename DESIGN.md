@@ -213,8 +213,11 @@ and the live trace flattens cleanly while levels still read out numerically.
 ### macOS (`macos/`)
 
 - **Navigation:** three sidebar destinations (`Now`, `Transcripts`, `iPhone`,
-  ⌘1–3). Settings is ⌘, and the app menu only; the sidebar footer keeps just a
-  quiet update note that follows the row rule.
+  ⌘1–3). The sidebar footer holds Settings (also ⌘, and the app menu), drawn
+  as a row by the row rule (`ink2` at rest, `ink` and the faint pill under the
+  pointer), with a quiet update note above it when a newer app exists. With
+  the sidebar collapsed, the Transcripts list widens to at least 280 pt so the
+  toolbar title, which then starts after the window buttons, ends inside it.
 - **Toolbar:** the pane's title and subtitle, the pane's own controls, search,
   and Record last at the trailing edge. Idle, Record is a `signal`-tinted glass
   button; recording, the same glass morphs into the transport (live

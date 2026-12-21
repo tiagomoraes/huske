@@ -316,17 +316,51 @@ struct SidebarRow: View {
     }
 }
 
-/// The sidebar's floor: empty, except for a quiet note when a newer
-/// Huske.app exists. Settings is not here (⌘, and the app menu have it).
+/// The sidebar's floor: Settings, always in reach where a Mac app keeps it
+/// (⌘, alone is invisible), and above it a quiet note when a newer
+/// Huske.app exists.
 struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let update = model.appUpdate {
-            UpdateChip(release: update)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+        VStack(alignment: .leading, spacing: 2) {
+            if let update = model.appUpdate {
+                UpdateChip(release: update)
+            }
+            SidebarSettingsRow()
         }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+    }
+}
+
+/// Settings drawn like a sidebar row and by the rows' rule: `ink2` at rest,
+/// `ink` and the faint pill under the pointer, never the accent.
+struct SidebarSettingsRow: View {
+    @State private var hovering = false
+
+    var body: some View {
+        SettingsLink {
+            HStack(spacing: 7) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14))
+                    .frame(width: 20)
+                Text("Settings")
+                    .font(.ui(13))
+            }
+            .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+                    .fill(hovering ? Theme.selection.opacity(0.6) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .pointingCursor(hovering: $hovering)
+        .motion(Theme.easeFast, value: hovering)
+        .help("Settings (⌘,)")
     }
 }
 
