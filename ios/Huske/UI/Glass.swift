@@ -291,3 +291,54 @@ private struct MinimizedSearch: ViewModifier {
         #endif
     }
 }
+
+// MARK: - the library's bottom toolbar (iOS 26)
+
+extension View {
+    /// iOS 26: the system bottom toolbar carries the library's controls —
+    /// search minimized into a round glass button at the leading end, the
+    /// shutter in the middle on no glass of its own (it is hardware), and
+    /// `trailing` as a round glass button. `showsShutter` false leaves the
+    /// middle empty (the mini transport sits above); `isHidden` hides the
+    /// whole bar (the open recording deck covers it). Nothing before iOS 26:
+    /// the caller lays out its own bar.
+    func libraryToolbar<Center: View, Trailing: View>(
+        showsShutter: Bool,
+        isHidden: Bool,
+        @ViewBuilder center: @escaping () -> Center,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) -> some View {
+        modifier(LibraryToolbar(showsShutter: showsShutter, isHidden: isHidden, center: center, trailing: trailing))
+    }
+}
+
+private struct LibraryToolbar<Center: View, Trailing: View>: ViewModifier {
+    let showsShutter: Bool
+    let isHidden: Bool
+    let center: () -> Center
+    let trailing: () -> Trailing
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .toolbar {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    if showsShutter {
+                        ToolbarItem(placement: .bottomBar) { center() }
+                            .sharedBackgroundVisibility(.hidden)
+                        ToolbarSpacer(.flexible, placement: .bottomBar)
+                    }
+                    ToolbarItem(placement: .bottomBar) { trailing() }
+                }
+                .toolbarVisibility(isHidden ? .hidden : .automatic, for: .bottomBar)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

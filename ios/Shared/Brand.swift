@@ -77,6 +77,8 @@ enum Brand {
     static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)
     static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
     static let morph = Animation.smooth(duration: 0.42)
+    /// Shutter → deck → mini transport on the iPhone: the same glass changing shape.
+    static let fold = Animation.smooth(duration: 0.45)
 
     private static func dynamic(
         light: UInt32,
@@ -106,6 +108,9 @@ struct LogoMark: View {
     var lit: Bool = true
     var spineColor: Color? = nil
     var lineColor: Color = Brand.ink
+    /// The live mark (mini transport): the three lines scale with the input,
+    /// 0…1 each, floored so the mark never vanishes. All 1 is the mark at rest.
+    var fractions: [Double] = [1, 1, 1]
 
     var body: some View {
         Canvas { context, size in
@@ -118,9 +123,10 @@ struct LogoMark: View {
             }
             let spine = spineColor ?? (lit ? Brand.signal : Brand.ink3)
             bar(5.25, 1.5, 5.5, 44.5, spine)
-            bar(15.75, 19.5, 27, 5.5, lineColor)
-            bar(15.75, 30.0, 19, 5.5, lineColor)
-            bar(15.75, 40.5, 11, 5.5, lineColor)
+            for (index, line) in [(19.5, 27.0), (30.0, 19.0), (40.5, 11.0)].enumerated() {
+                let fraction = index < fractions.count ? min(max(fractions[index], 0), 1) : 1
+                bar(15.75, line.0, max(5.5, line.1 * (0.3 + 0.7 * fraction)), 5.5, lineColor)
+            }
         }
         .accessibilityHidden(true)
     }

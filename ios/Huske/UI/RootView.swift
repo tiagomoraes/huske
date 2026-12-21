@@ -3,23 +3,77 @@ import UIKit
 
 struct RootView: View {
     @Bindable var app: AppModel
+    @State private var query = ""
+    @State private var searching = false
+    /// The recording deck is open (true) or folded into the mini transport.
+    @State private var deckExpanded = true
+    @Namespace private var macTransition
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
+    private var recording: Bool { app.recorder.phase.isActive }
+
     var body: some View {
         NavigationStack(path: $app.path) {
-            LibraryView(library: app.library, sync: app.sync, recorder: app.recorder) {
+            LibraryView(
+                library: app.library, sync: app.sync, recorder: app.recorder, query: query,
+                inlineSubtitle: LiquidGlass.isAvailable ? nil : subtitle,
+                onUserScroll: { if recording, deckExpanded { foldDeck() } }
+            ) {
                 app.showingMac = true
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                HomeHeader(sync: app.sync) { app.showingMac = true }
+            // The system's own bar: a large title, and on iOS 26 a subtitle
+            // that says where recordings go. No logo, no name: the icon says
+            // it is Huske.
+            .navigationTitle("Recordings")
+            .navigationBarTitleDisplayMode(.large)
+            .navigationSubtitleIfAvailable(subtitle)
+            .searchable(text: $query, isPresented: $searching, prompt: "Titles and what was said")
+            .minimizedSearch()
+            // iOS 26: search, the shutter and the Mac sit in the system's
+            // bottom toolbar while idle. Recording, the open deck covers it;
+            // folded, the mini transport sits above search and the Mac.
+            .libraryToolbar(showsShutter: !recording, isHidden: recording && deckExpanded && !searching) {
+                RecordButton(isRecording: false) {
+                    Task { await app.recorder.start() }
+                }
+                .disabled(app.recorder.isStarting)
+            } trailing: {
+                MacButton(sync: app.sync) { app.showingMac = true }
+                    .matchedTransitionSource(id: MacButton.transitionID, in: macTransition)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                RecorderPanel(recorder: app.recorder, sync: app.sync)
+            .bottomBar {
+                if recording {
+                    RecorderPanel(recorder: app.recorder, expanded: $deckExpanded)
+                } else if !LiquidGlass.isAvailable {
+                    idleBarBeforeGlass
+                }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .motion(Brand.fold, value: recording)
             .navigationDestination(for: String.self) { id in
                 RecordingDetailView(recordingID: id, library: app.library, sync: app.sync, recorder: app.recorder)
+            }
+        }
+        .onChange(of: recording) { _, isRecording in
+            if isRecording { deckExpanded = !demoFoldsDeck }
+        }
+        #if DEBUG
+        .task {
+            guard let text = app.demo.searchText else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            searching = true
+            query = text
+        }
+        #endif
+        .onChange(of: searching) { _, isSearching in
+            if isSearching, recording { foldDeck() }
+        }
+        .sensoryFeedback(trigger: app.recorder.phase) { old, new in
+            switch (old, new) {
+            case (.idle, .recording): return .start
+            case (_, .idle): return .stop
+            case (.recording, .paused), (.paused, .recording): return .impact(weight: .light)
+            default: return nil
             }
         }
         .background(Brand.canvas.ignoresSafeArea())
@@ -32,6 +86,7 @@ struct RootView: View {
             app.pairingSuccessMessage = nil
         }) {
             MacSettingsView(app: app)
+                .modifier(ZoomFromMacButton(namespace: macTransition))
         }
         .alert(
             app.recorder.problem?.title ?? "",
@@ -56,95 +111,97 @@ struct RootView: View {
             app.sync.scenePhaseChanged(isActive: phase == .active)
         }
     }
+
+    private var demoFoldsDeck: Bool {
+        #if DEBUG
+        return app.demo.foldsDeck
+        #else
+        return false
+        #endif
+    }
+
+    private func foldDeck() {
+        withAnimation(Brand.fold) { deckExpanded = false }
+    }
+
+    /// iOS 18–25: the shutter and the Mac on the system bar material.
+    private var idleBarBeforeGlass: some View {
+        HStack {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            RecordButton(isRecording: false) {
+                Task { await app.recorder.start() }
+            }
+            .disabled(app.recorder.isStarting)
+            MacButton(sync: app.sync) { app.showingMac = true }
+                .floatingGlassButton()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+    }
+
+    /// Where recordings go, in a few words under the title. The system draws
+    /// the subtitle as plain secondary text; the Mac button carries the dot.
+    private var subtitle: Text {
+        let sync = app.sync
+        if recording {
+            return Text(sync.isPaired ? "Recording · syncs when you stop" : "Recording")
+        }
+        guard sync.isPaired else { return Text("Recordings stay on this iPhone") }
+        if let headline = sync.link.headline { return Text(headline) }
+        return Text("Syncs to \(sync.macName)")
+    }
 }
 
-/// Top header: the Huske mark + title on the left, and a floating Liquid Glass
-/// Mac status pill on the right. Stacks cleanly at Accessibility Dynamic Type.
-private struct HomeHeader: View {
+/// The sheet grows out of the Mac button on iOS 26, as system sheets do
+/// from the bar item that opened them.
+private struct ZoomFromMacButton: ViewModifier {
+    let namespace: Namespace.ID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if LiquidGlass.isAvailable {
+            content.navigationTransition(.zoom(sourceID: MacButton.transitionID, in: namespace))
+        } else {
+            content
+        }
+    }
+}
+
+/// The paired Mac, round on glass at the trailing end of the bottom bar
+/// (the toolbar's glass on iOS 26, `floatingGlassButton` before),
+/// with one dot for its state: spruce when it is in reach, crimson when it
+/// needs you. Nothing when it is just away.
+private struct MacButton: View {
+    static let transitionID = "mac"
+
     let sync: SyncManager
-    var onMacTapped: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var action: () -> Void
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    brandTitle
-                    macPill
+        Button(action: action) {
+            Image(systemName: "laptopcomputer")
+                .font(.ui(.body, .medium))
+                .frame(width: 24, height: 24)
+                .overlay(alignment: .topTrailing) {
+                    if let dotColor {
+                        Circle()
+                            .fill(dotColor)
+                            .frame(width: 7, height: 7)
+                            .offset(x: 4, y: -3)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(alignment: .center, spacing: 12) {
-                    brandTitle
-                        .layoutPriority(1)
-                    Spacer(minLength: 8)
-                    macPill
-                }
-            }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .background {
-            LinearGradient(
-                stops: [
-                    .init(color: Brand.canvas, location: 0),
-                    .init(color: Brand.canvas.opacity(0.95), location: 0.78),
-                    .init(color: Brand.canvas.opacity(0), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom)
-            .ignoresSafeArea(edges: .top)
-        }
-    }
-
-    private var brandTitle: some View {
-        HStack(spacing: 9) {
-            LogoMark()
-                .frame(width: 22, height: 22)
-            Text("Huske")
-                .font(.ui(.title2, .semibold))
-                .kerning(-0.4)
-                .foregroundStyle(Brand.ink)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Huske")
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var macPill: some View {
-        Button(action: onMacTapped) {
-            HStack(spacing: 7) {
-                if sync.isPaired {
-                    LinkGlyph(state: sync.link, isBusy: sync.isRunning)
-                    Text(sync.link.headline ?? sync.macName)
-                        .lineLimit(1)
-                } else {
-                    Image(systemName: "laptopcomputer")
-                        .imageScale(.small)
-                    Text("Pair Mac")
-                        .lineLimit(1)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.ui(.caption2, .semibold))
-                    .foregroundStyle(Brand.ink3)
-            }
-            .font(.ui(.footnote, .medium))
-            .foregroundStyle(pillForeground)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 7)
-            .frame(minHeight: 34)
-            .glassCapsule(interactive: true)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
     }
 
-    private var pillForeground: Color {
-        guard sync.isPaired else { return Brand.ink }
-        return sync.link.needsSettings || sync.link.needsPairing ? Brand.err : Brand.ink
+    private var dotColor: Color? {
+        guard sync.isPaired else { return nil }
+        if sync.link.needsSettings || sync.link.needsPairing { return Brand.err }
+        switch sync.link {
+        case .visible, .connecting, .connected: return Brand.ok
+        default: return nil
+        }
     }
 
     private var accessibilityText: String {

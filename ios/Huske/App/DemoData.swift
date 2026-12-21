@@ -8,6 +8,8 @@
 //   -HuskeAutoRecord YES        start a real recording a second after launch
 //   -HuskeAutoStopAfter <s>     …and stop/save it after <s> seconds
 //   -HuskeDemoRecording YES     simulated recording (no microphone needed)
+//   -HuskeDemoFoldDeck YES      …with the deck folded into the mini transport
+//   -HuskeDemoSearch <text>     open the library with <text> in the search field
 //   -HuskeAutoConfirmPairing YES  press "Pair" automatically for an opened link
 //   -HuskeOpenURL <url>         handle <url> as if opened via onOpenURL
 //   -HuskeSeedSampleRecording YES  add one finished recording (a tone) to the
@@ -30,6 +32,8 @@ struct DemoMode {
     let autoStopAfter: Double?
     let autoConfirmPairing: Bool
     let simulatedRecording: Bool
+    let foldsDeck: Bool
+    let searchText: String?
     let openURL: URL?
     let seedSample: Bool
     let seedAudioFile: URL?
@@ -45,6 +49,8 @@ struct DemoMode {
                 ? defaults.double(forKey: "HuskeAutoStopAfter") : nil,
             autoConfirmPairing: defaults.bool(forKey: "HuskeAutoConfirmPairing"),
             simulatedRecording: defaults.bool(forKey: "HuskeDemoRecording"),
+            foldsDeck: defaults.bool(forKey: "HuskeDemoFoldDeck"),
+            searchText: defaults.string(forKey: "HuskeDemoSearch"),
             openURL: defaults.string(forKey: "HuskeOpenURL").flatMap(URL.init(string:)),
             seedSample: defaults.bool(forKey: "HuskeSeedSampleRecording"),
             seedAudioFile: defaults.string(forKey: "HuskeSeedAudioFile").map { URL(fileURLWithPath: $0) })

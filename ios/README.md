@@ -288,6 +288,8 @@ working microphone:
 | `-HuskeDemoPaired NO` | Demo library, but no Mac paired |
 | `-HuskeDemoRoute detail` / `mac` | Open a recording's detail screen, or the Mac screen |
 | `-HuskeDemoRecording YES` | Simulated recording with synthetic levels. Starts the real Live Activity |
+| `-HuskeDemoFoldDeck YES` | With `-HuskeDemoRecording`: show the deck folded into the mini transport |
+| `-HuskeDemoSearch <text>` | Open the library with `<text>` in the search field |
 | `-HuskeAutoRecord YES` | Start a real recording one second after launch |
 | `-HuskeAutoStopAfter <s>` | With `-HuskeAutoRecord`: stop and save after `<s>` seconds (unattended end-to-end tests) |
 | `-HuskeAutoConfirmPairing YES` | Press "Pair" automatically for an opened pairing link |

@@ -8,6 +8,13 @@ struct LibraryView: View {
     let library: LibraryStore
     let sync: SyncManager
     let recorder: RecorderController
+    /// What the search field holds; empty shows everything.
+    var query: String = ""
+    /// Before iOS 26 the navigation bar has no subtitle, so where recordings
+    /// go is the list's first line instead.
+    var inlineSubtitle: Text? = nil
+    /// The person started scrolling the list (folds the recording deck).
+    var onUserScroll: () -> Void = {}
     var onPairTapped: () -> Void
 
     @State private var pendingDelete: Recording?
@@ -16,12 +23,22 @@ struct LibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let sections = library.sections()
+        let sections = library.sections(matching: query)
         Group {
-            if sections.isEmpty {
+            if library.recordings.isEmpty {
                 EmptyLibraryView(isPaired: sync.isPaired, onPairTapped: onPairTapped)
+            } else if sections.isEmpty {
+                ContentUnavailableView.search(text: query)
             } else {
                 List {
+                    if let inlineSubtitle, query.isEmpty {
+                        inlineSubtitle
+                            .font(.ui(.subheadline))
+                            .foregroundStyle(Brand.ink2)
+                            .listRowBackground(Brand.canvas)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    }
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.recordings) { recording in
@@ -84,6 +101,9 @@ struct LibraryView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.bottom, 16, for: .scrollContent)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { onUserScroll() }
+                }
             }
         }
         .background(Brand.canvas)
@@ -210,81 +230,36 @@ private struct RetryAccessibilityAction: ViewModifier {
     }
 }
 
-private struct PairPromptTile: View {
-    var onPairTapped: () -> Void
-
-    var body: some View {
-        Button(action: onPairTapped) {
-            HStack(spacing: 12) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.ui(.title3, .light))
-                    .foregroundStyle(Brand.ink)
-                    .frame(minWidth: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pair your Mac")
-                        .font(.ui(.subheadline, .semibold))
-                        .foregroundStyle(Brand.ink)
-                    Text("Recordings sync over local Wi-Fi and return as transcripts.")
-                        .font(.ui(.footnote))
-                        .foregroundStyle(Brand.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.ui(.caption, .semibold))
-                    .foregroundStyle(Brand.ink3)
-                    .accessibilityHidden(true)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Brand.radiusLG, style: .continuous)
-                    .fill(Brand.well))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
+/// No recordings yet: the mark at rest, one line of what happens, and the
+/// way to a Mac when there is none.
 private struct EmptyLibraryView: View {
     let isPaired: Bool
     var onPairTapped: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    QuietMark(size: 40)
-                        .padding(.bottom, 6)
-                    Text("Ready when you are")
-                        .font(.ui(.title2, .semibold))
-                        .kerning(-0.35)
-                        .foregroundStyle(Brand.ink)
-                    Text("Tap record below. Your Mac transcribes it privately, and the words come back here.")
-                        .font(.ui(.body))
-                        .foregroundStyle(Brand.ink2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    // App Store guideline 2.5.14 and the developer agreement
-                    // (3.3.3(A)): recording others needs their awareness.
-                    Text("Let people know before you record them.")
-                        .font(.ui(.footnote))
-                        .foregroundStyle(Brand.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                if !isPaired {
-                    PairPromptTile(onPairTapped: onPairTapped)
-                        .padding(.horizontal, 20)
-                }
+        ContentUnavailableView {
+            Label {
+                Text("Ready when you are")
+                    .font(.ui(.title2, .semibold))
+                    .foregroundStyle(Brand.ink)
+            } icon: {
+                QuietMark(size: 40)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 72)
-            .padding(.bottom, 32)
+        } description: {
+            // App Store guideline 2.5.14 and the developer agreement
+            // (3.3.3(A)): recording others needs their awareness.
+            Text(isPaired
+                 ? "Tap record below. Your Mac transcribes it privately, and the words come back here.\n\nLet people know before you record them."
+                 : "Tap record below. Pair your Mac and it transcribes recordings privately over your Wi-Fi.\n\nLet people know before you record them.")
+                .font(.ui(.body))
+                .foregroundStyle(Brand.ink2)
+        } actions: {
+            if !isPaired {
+                Button("Pair Your Mac", action: onPairTapped)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
