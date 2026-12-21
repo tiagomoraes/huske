@@ -24,6 +24,10 @@ This project uses semantic versioning after the first public release.
   commands and paths. A quieter palette keeps red for recording alone, and
   the sidebar and toolbar are the system's own, so they pick up Liquid Glass
   on macOS 26.
+- **Switches, the selected tab and links take a muted brick red** instead of
+  the system blue: Huske.app now declares its own accent colour, darker and
+  quieter than the recording red. A macOS accent colour you picked yourself
+  still wins. Information notices are neutral grey, on the Mac and the iPhone.
 - **The record control lives in the toolbar, on every page.** It shows Record
   when idle. While recording it shows the Huske mark moving with the levels,
   the elapsed time, pause, and a two-step stop. Clicking the time opens Now.

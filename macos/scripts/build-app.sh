@@ -75,6 +75,26 @@ if [[ ! -f .cache/AppIcon.icns ]]; then
 fi
 cp .cache/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
+# The app's accent colour (switches, selection, focus, links): a muted brick
+# red, kept apart from the brighter recording red. macOS uses it while the
+# person's own accent is Multicolor, the default; a colour they picked wins.
+# actool ships with Xcode, not the Command Line Tools: without it the app
+# still builds and simply shows the system blue.
+echo "==> accent colour"
+ACCENT_KEY=""
+if xcrun --find actool >/dev/null 2>&1; then
+    xcrun actool Assets/Assets.xcassets \
+        --compile "$APP/Contents/Resources" \
+        --platform macosx --minimum-deployment-target 14.0 \
+        --output-partial-info-plist "$APP/assets-partial.plist" \
+        --output-format human-readable-text >/dev/null
+    rm -f "$APP/assets-partial.plist"
+    ACCENT_KEY="<key>NSAccentColorName</key>
+    <string>AccentColor</string>"
+else
+    echo "warning: actool not found (needs Xcode) — the app keeps the system accent" >&2
+fi
+
 echo "==> bundle"
 cp "$BIN" "$APP/Contents/MacOS/Huske"
 # AppKit decides between the Liquid Glass design and the old one from the SDK
@@ -157,6 +177,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    ${ACCENT_KEY}
     <key>NSHumanReadableCopyright</key>
     <string>© Tiago Moraes. MIT License.</string>
     <key>NSMicrophoneUsageDescription</key>

@@ -46,7 +46,8 @@ enum Brand {
     static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F)
     /// Crimson, distinct from signal red: an error is not a recording.
     static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D)
-    static let info = dynamic(light: 0x3B6EA8, dark: 0x7FA8D9)
+    /// Information is neutral, as on the Mac: not a problem, not an action.
+    static let info = ink2
 
     /// Fixed dark-mode tokens for the Live Activity (Dynamic Island is black;
     /// the Lock Screen banner gets an obsidian tint).

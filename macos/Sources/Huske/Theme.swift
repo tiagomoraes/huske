@@ -43,7 +43,10 @@ enum Theme {
     /// The recording light. Red means "recording" and nothing else.
     static let signal = dynamic(light: 0xE0452B, dark: 0xFF5B40)
     static let onSignal = Color.white
-    /// The person's macOS accent colour: selection, focus, switches, links.
+    /// Selection, focus, switches, links. The app declares a muted brick red
+    /// (`Assets.xcassets/AccentColor`, light #B4472F, dark #D4644D): darker
+    /// and quieter than `signal`, so a switch never reads as recording. A
+    /// person who picked their own macOS accent colour sees theirs instead.
     static let accent = Color.accentColor
     static let onAccent = Color.white
 
@@ -53,7 +56,9 @@ enum Theme {
     static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F)
     /// Crimson, a different red from the signal: an error is not a recording.
     static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D)
-    static let info = dynamic(light: 0x3B6EA8, dark: 0x7FA8D9)
+    /// Information is neutral: it isn't a problem and it isn't something to
+    /// act on, so it takes neither a state colour nor the accent.
+    static let info = ink2
 
     // MARK: geometry (concentric: an inner radius is the outer minus its inset)
 
