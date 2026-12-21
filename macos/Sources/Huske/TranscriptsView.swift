@@ -67,7 +67,6 @@ enum TranscriptStretches {
 struct TranscriptsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var screenRendering
-    @FocusedValue(\.transcriptDocument) private var document
 
     @State private var selection: URL?
     @State private var query = ""
@@ -75,7 +74,7 @@ struct TranscriptsView: View {
     @State private var searchTask: Task<Void, Never>?
     @State private var visibleLimit = Self.pageSize
     @State private var glances: [URL: TranscriptGlance] = [:]
-    @FocusState private var searchFocused: Bool
+    @State private var reader = TranscriptReader()
 
     /// The list reads at most this many chunks, growing by the same amount as
     /// the bottom sentinel scrolls into view. The list is lazy already; this
@@ -91,25 +90,37 @@ struct TranscriptsView: View {
                 .frame(width: 1)
                 .padding(.top, 8)
                 .accessibilityHidden(true)
-            TranscriptDocumentPane(stretch: selectedStretch)
+            TranscriptDocumentPane(stretch: selectedStretch, reader: reader)
                 // A conversation's own state (version shown, Markdown view);
                 // stable while that conversation grows by a chunk.
                 .id(selectedStretch?.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-        .modifier(TranscriptSearch(query: $query, focused: $searchFocused, enabled: !screenRendering))
+        .paneTitle(searchHits == nil ? "Transcripts" : "Results", subtitle: subtitle)
+        // [Copy · More] [search] [Record]: the document's controls, then
+        // search, then Record at the trailing edge.
+        .paneToolbar(
+            search: PaneSearch(text: $query, focusRequest: model.transcriptSearchFocusRequest),
+            showsItems: reader.hasDocument
+        ) {
+            Button {
+                reader.copy()
+            } label: {
+                Label("Copy Transcript", systemImage: reader.copied ? "checkmark" : "doc.on.doc")
+            }
+            .help("Copy the text (⇧⌘C)")
+            moreMenu
+        }
+        .focusedSceneValue(\.transcriptReader, reader)
         // ⌘C with the list focused copies the selected conversation; text
         // selected in the document copies itself first.
         .onCopyCommand {
-            document.map { [NSItemProvider(object: $0.text as NSString)] } ?? []
+            reader.hasDocument ? [NSItemProvider(object: reader.plainText as NSString)] : []
         }
         .onChange(of: query) { _, newValue in
             visibleLimit = Self.pageSize
             scheduleSearch(newValue)
-        }
-        .onChange(of: model.transcriptSearchFocusRequest) {
-            searchFocused = true
         }
         .onAppear {
             model.transcripts.refreshIfStale()
@@ -217,13 +228,6 @@ struct TranscriptsView: View {
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitle(searchHits == nil ? "Transcripts" : "Results") {
-                listMenu
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-
             if let hits = searchHits, hits.isEmpty {
                 EmptyState(
                     symbol: "magnifyingglass",
@@ -240,22 +244,39 @@ struct TranscriptsView: View {
         }
     }
 
-    @ViewBuilder
-    private var listMenu: some View {
-        if screenRendering {
-            EllipsisStandIn()
-        } else {
-            listMenuBody
-        }
-    }
-
-    private var listMenuBody: some View {
-        TranscriptListMoreMenu {
-            Button("Rescan Folder") { model.transcripts.refresh() }
+    /// The open conversation's files, then the folder's: one More for the
+    /// pane.
+    private var moreMenu: some View {
+        Menu {
+            Toggle("Show Markdown", isOn: $reader.showMarkdown)
+            Divider()
             Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(reader.urls)
+            }
+            Button("Open in Default Editor") {
+                reader.urls.forEach { NSWorkspace.shared.open($0) }
+            }
+            Divider()
+            Button("Open Transcripts Folder") {
                 if let root = model.transcripts.root { NSWorkspace.shared.open(root) }
             }
             .disabled(model.transcripts.root == nil)
+            Button("Rescan Folder") { model.transcripts.refresh() }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .menuIndicator(.hidden)
+        .help("More")
+    }
+
+    /// "12 recordings": the sessions on file, or among the results.
+    private var subtitle: String {
+        let entries = searchHits ?? model.transcripts.days.flatMap(\.entries)
+        let sessions = Set(entries.map { "\($0.url.deletingLastPathComponent().lastPathComponent)/\($0.sessionId8)" })
+        switch sessions.count {
+        case 0: return ""
+        case 1: return "1 recording"
+        default: return "\(sessions.count) recordings"
         }
     }
 
@@ -345,28 +366,6 @@ struct TranscriptsView: View {
         let minutes = Int((Double(seconds) / 60).rounded())
         if minutes < 60 { return "\(minutes) min" }
         return "\(minutes / 60) h \(minutes % 60) min"
-    }
-}
-
-/// Search lives in the toolbar, where a Mac app keeps it (`.searchable`).
-private struct TranscriptSearch: ViewModifier {
-    @Binding var query: String
-    var focused: FocusState<Bool>.Binding
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            if #available(macOS 15.0, *) {
-                content
-                    .searchable(text: $query, placement: .toolbar, prompt: "Search")
-                    .searchFocused(focused)
-            } else {
-                content
-                    .searchable(text: $query, placement: .toolbar, prompt: "Search")
-            }
-        } else {
-            content
-        }
     }
 }
 
@@ -470,6 +469,7 @@ struct TranscriptDocumentPane: View {
     @Environment(\.screenRendering) private var screenRendering
 
     let stretch: TranscriptStretch?
+    @Bindable var reader: TranscriptReader
 
     /// Offscreen renders run no tasks; their documents come from here, keyed
     /// by path (each transcript and its raw sibling).
@@ -478,10 +478,6 @@ struct TranscriptDocumentPane: View {
     @State private var parts: [Part] = []
     @State private var loadedFor: [URL] = []
     @State private var loadFailed = false
-    @State private var showOriginal = false
-    @State private var showMarkdown = false
-    @State private var copied = false
-    @State private var copyReset: Task<Void, Never>?
 
     struct Part: Equatable {
         let url: URL
@@ -501,8 +497,9 @@ struct TranscriptDocumentPane: View {
         }
     }
 
-    init(stretch: TranscriptStretch?) {
+    init(stretch: TranscriptStretch?, reader: TranscriptReader) {
         self.stretch = stretch
+        self.reader = reader
         let seeded = Self.seeded(stretch?.entries.map(\.url) ?? [])
         _parts = State(initialValue: seeded ?? [])
         _loadedFor = State(initialValue: seeded == nil ? [] : stretch?.entries.map(\.url) ?? [])
@@ -519,31 +516,23 @@ struct TranscriptDocumentPane: View {
         .task(id: stretch?.entries.map(\.url) ?? []) {
             await load()
         }
-        .focusedSceneValue(\.transcriptDocument, commands)
-        .toolbar {
-            // The document's controls sit in the window toolbar, in its glass.
-            if !screenRendering, stretch != nil, !parts.isEmpty {
-                ToolbarItemGroup(placement: .automatic) {
-                    Button {
-                        copyText()
-                    } label: {
-                        Label("Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    .help("Copy the text")
-                    moreMenuBody
-                }
+        // The toolbar, ⌘C and the menu bar act on what is on screen.
+        .onChange(of: ReaderState(parts: parts, original: displayingOriginal), initial: true) { _, state in
+            guard stretch != nil, !state.parts.isEmpty else {
+                reader.clear()
+                return
+            }
+            reader.show(urls: state.parts.map(\.url), hasOriginal: hasOriginals) {
+                TranscriptCopy.plainText(state.parts.flatMap { part in
+                    state.original ? (part.original ?? part.cleaned).runs : part.cleaned.runs
+                })
             }
         }
     }
 
-    /// What the menu bar's Copy Transcript and Show Original act on.
-    private var commands: TranscriptDocumentCommands? {
-        guard stretch != nil, !parts.isEmpty else { return nil }
-        return TranscriptDocumentCommands(
-            text: plainText,
-            hasOriginal: hasOriginals,
-            showingOriginal: displayingOriginal,
-            toggleOriginal: { toggleOriginal() })
+    private struct ReaderState: Equatable {
+        let parts: [Part]
+        let original: Bool
     }
 
     // MARK: loading
@@ -569,8 +558,7 @@ struct TranscriptDocumentPane: View {
             // (a chunk landed while reading) keeps what is on screen.
             if loadedFor.first != wanted.first {
                 parts = []
-                showOriginal = false
-                showMarkdown = false
+                reader.reset()
             }
             loadFailed = false
         }
@@ -605,7 +593,7 @@ struct TranscriptDocumentPane: View {
     // MARK: content
 
     private var hasOriginals: Bool { parts.contains { $0.original != nil } }
-    private var displayingOriginal: Bool { hasOriginals && (showOriginal || previewShowsOriginal) }
+    private var displayingOriginal: Bool { hasOriginals && (reader.showOriginal || previewShowsOriginal) }
 
     private func shown(_ part: Part) -> TranscriptDocument {
         displayingOriginal ? (part.original ?? part.cleaned) : part.cleaned
@@ -627,7 +615,7 @@ struct TranscriptDocumentPane: View {
                 PaneScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         header(stretch)
-                        if showMarkdown {
+                        if reader.showMarkdown {
                             markdown
                         } else {
                             runs
@@ -669,7 +657,7 @@ struct TranscriptDocumentPane: View {
                         .font(.ui(12))
                         .foregroundStyle(Theme.ink3)
                     Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
-                        toggleOriginal()
+                        reader.toggleOriginal()
                     }
                     .buttonStyle(LinkButtonStyle(fontSize: 12))
                     .help(displayingOriginal
@@ -768,61 +756,14 @@ struct TranscriptDocumentPane: View {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
                     IconButton(
-                        symbol: copied ? "checkmark" : "doc.on.doc",
+                        symbol: reader.copied ? "checkmark" : "doc.on.doc",
                         help: "Copy the text"
-                    ) { copyText() }
-                    moreMenu
+                    ) { reader.copy() }
+                    EllipsisStandIn()
                 }
                 .padding(.horizontal, 3)
                 .glassCapsule()
             }
-        }
-    }
-
-    private func toggleOriginal() {
-        guard hasOriginals else { return }
-        withMotion(Theme.ease) { showOriginal = !displayingOriginal }
-    }
-
-    @ViewBuilder
-    private var moreMenu: some View {
-        if screenRendering {
-            EllipsisStandIn()
-        } else {
-            moreMenuBody
-        }
-    }
-
-    private var moreMenuBody: some View {
-        Menu {
-            Toggle("Show Markdown", isOn: $showMarkdown)
-            Divider()
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(parts.map(\.url))
-            }
-            Button("Open in Default Editor") {
-                parts.forEach { NSWorkspace.shared.open($0.url) }
-            }
-        } label: {
-            Label("More", systemImage: "ellipsis")
-        }
-        .menuIndicator(.hidden)
-        .help("More")
-    }
-
-    /// The text on screen (original or cleaned), as Copy puts it.
-    private var plainText: String {
-        TranscriptCopy.plainText(parts.flatMap { shown($0).runs })
-    }
-
-    private func copyText() {
-        TranscriptPasteboard.copy(plainText)
-        copied = true
-        copyReset?.cancel()
-        copyReset = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard !Task.isCancelled else { return }
-            copied = false
         }
     }
 
@@ -905,34 +846,6 @@ struct EllipsisStandIn: View {
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Theme.ink2)
             .frame(width: 28, height: 28)
-    }
-}
-
-/// Ellipsis menu with the same hover wash as `IconButton`.
-private struct TranscriptListMoreMenu<Items: View>: View {
-    @ViewBuilder var items: Items
-    @State private var hovering = false
-
-    var body: some View {
-        Menu {
-            items
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
-                        .fill(hovering ? Theme.selection : Color.clear)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .pointingCursor(hovering: $hovering)
-        .motion(Theme.easeFast, value: hovering)
-        .help("Transcripts folder")
     }
 }
 

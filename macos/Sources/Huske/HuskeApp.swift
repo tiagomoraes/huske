@@ -32,9 +32,9 @@ struct HuskeApp: App {
                     await model.bootstrapFromWindow()
                 }
         }
-        // A unified toolbar with no title: the sidebar names where you are,
-        // and the toolbar carries the one control that matters (Record).
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // A unified toolbar: the pane's title and subtitle at its leading
+        // edge, the pane's controls and Record at its trailing one.
+        .windowToolbarStyle(.unified)
         .defaultSize(width: 1080, height: 720)
         .commands {
             // Where macOS users look for it, right under About.

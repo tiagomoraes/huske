@@ -9,8 +9,11 @@
 // time, Pause and Stop. The live mark proves audio is arriving, which a
 // pulsing dot alone never did.
 //
-// On macOS 26 the toolbar draws the glass capsule around this; before 26 the
-// control brings a material capsule of its own (Glass.swift).
+// On macOS 26 the control draws its own glass (its toolbar item hides the
+// toolbar's): one shape that morphs, Record tinted red and the transport
+// plain, so Record becomes the transport instead of being replaced by it.
+// Before 26, Record is the system's prominent button and the transport
+// brings a material capsule (Glass.swift).
 
 import HuskeKit
 import SwiftUI
@@ -26,13 +29,18 @@ struct RecordControl: View {
     /// stay single-action: going there is intent enough.
     @State private var stopArmed = false
     @State private var disarmTask: Task<Void, Never>?
+    /// Every state's glass shares one id in here, so each morphs into the next.
+    @Namespace private var glass
+    private static let glassID = "record-control"
 
     private var isStopArmed: Bool { stopArmed || previewStopArmed }
 
     private static let armedSeconds: UInt64 = 3
 
     var body: some View {
-        content
+        GlassGroup(spacing: 8) {
+            content
+        }
             .motion(Theme.morph, value: status)
             .motion(Theme.ease, value: isStopArmed)
             .onChange(of: status) { _, new in
@@ -46,21 +54,8 @@ struct RecordControl: View {
 
     // MARK: state
 
-    private enum Status: Equatable {
-        case idle, starting, connecting, recording, paused, finishing, failed
-    }
-
-    private var status: Status {
-        switch model.session.phase {
-        case .idle: return .idle
-        case .launching: return .starting
-        case .failed: return .failed
-        case .active:
-            guard let snapshot = model.session.snapshot else { return .connecting }
-            if snapshot.stopping { return .finishing }
-            if snapshot.paused { return .paused }
-            return snapshot.recording ? .recording : .connecting
-        }
+    private var status: TransportStatus {
+        TransportStatus(phase: model.session.phase, snapshot: model.session.snapshot)
     }
 
     @ViewBuilder
@@ -110,6 +105,9 @@ struct RecordControl: View {
         .labelStyle(.titleAndIcon)
         .recordButtonStyle()
         .disabled(!model.engineReady)
+        .controlGlass(
+            tint: model.engineReady ? Theme.signal : Theme.signal.opacity(0.45),
+            id: Self.glassID, in: glass)
         .help(model.engineReady ? "Start recording (⌘R)" : blockedReason)
     }
 
@@ -185,6 +183,7 @@ struct RecordControl: View {
         .padding(.trailing, 4)
         .frame(height: 28)
         .toolbarCapsuleBeforeGlass()
+        .controlGlass(id: Self.glassID, in: glass)
     }
 
     private func clockReadout(_ snapshot: ControlSnapshot) -> some View {
@@ -260,6 +259,7 @@ struct RecordControl: View {
         .frame(height: 28)
         .help(help)
         .toolbarCapsuleBeforeGlass()
+        .controlGlass(id: Self.glassID, in: glass)
     }
 
     private func failed(_ message: String) -> some View {
@@ -290,6 +290,7 @@ struct RecordControl: View {
         .padding(.horizontal, 3)
         .frame(height: 28)
         .toolbarCapsuleBeforeGlass()
+        .controlGlass(id: Self.glassID, in: glass)
     }
 
     // MARK: two-step stop
@@ -314,7 +315,7 @@ struct RecordControl: View {
 
     /// Without this a VoiceOver user gets no signal that recording started or
     /// stopped.
-    private func announce(_ status: Status) {
+    private func announce(_ status: TransportStatus) {
         guard !screenRendering else { return }
         let message: String
         switch status {
@@ -454,19 +455,48 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// The Record button: the system's prominent button lit with the signal
-    /// red — Liquid Glass on macOS 26, the bordered prominent push button
-    /// before it.
+    /// The Record button. On macOS 26 only its words: the signal-tinted glass
+    /// around them is the control's own (`controlGlass`), the shape the
+    /// transport grows from. Before 26, the bordered prominent push button
+    /// lit with the signal red.
     @ViewBuilder
     func recordButtonStyle() -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            buttonStyle(.glassProminent).tint(Theme.signal)
+            buttonStyle(RecordLabelButtonStyle())
         } else {
             buttonStyle(.borderedProminent).tint(Theme.signal)
         }
         #else
         buttonStyle(.borderedProminent).tint(Theme.signal)
         #endif
+    }
+}
+
+/// Record's words on its red glass: white, the toolbar's type, the row
+/// height the transport has. In a window in the background macOS draws the
+/// glass without its tint, as it does every prominent button, so the words
+/// take the ink.
+private struct RecordLabelButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration)
+    }
+
+    private struct StyledBody: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlActiveState) private var activeState
+
+        var body: some View {
+            configuration.label
+                .font(.ui(13, .medium))
+                .foregroundStyle(
+                    activeState == .inactive ? Theme.ink : Theme.onSignal.opacity(isEnabled ? 1 : 0.7))
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .contentShape(Capsule())
+                .opacity(configuration.isPressed ? 0.85 : 1)
+                .pointingCursor()
+        }
     }
 }

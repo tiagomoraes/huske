@@ -333,7 +333,7 @@ enum ScreenRenderer {
     ) -> Bool {
         let style: NSWindow.StyleMask =
             windowed ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
-        let window = NSWindow(
+        let window = RenderWindow(
             contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
             styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -343,6 +343,9 @@ enum ScreenRenderer {
         // a sheet, a page or a popover on the system's window background.
         let framed = view
             .environment(\.colorScheme, dark ? .dark : .light)
+            // Drawn as in the window in front, without taking focus from
+            // the app that has it (AppKit's own chrome stays inactive).
+            .environment(\.controlActiveState, .key)
             .frame(width: size.width, height: size.height)
         let host = NSHostingView(
             rootView: windowed
@@ -351,8 +354,7 @@ enum ScreenRenderer {
         if windowed {
             // The window's own chrome, as the app's `Window` scene gets it:
             // titles and toolbars bridged from SwiftUI, nothing painted.
-            host.sceneBridgingOptions = [.toolbars]
-            window.titleVisibility = .hidden
+            host.sceneBridgingOptions = [.toolbars, .title]
             window.toolbarStyle = .unified
             window.toolbar = NSToolbar(identifier: "render")
         }
@@ -1072,4 +1074,12 @@ enum ScreenRenderer {
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.md"] = TranscriptParser.parse(cleaned)
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.asr.txt"] = TranscriptParser.parse(raw)
     }
+}
+
+/// A capture window that draws as the one in front (title bar, toolbar and
+/// its edge as in the key window) without taking focus from the app that has
+/// it: the harness never activates.
+private final class RenderWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }

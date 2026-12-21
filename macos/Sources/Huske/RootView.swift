@@ -38,7 +38,7 @@ enum Pane: String, CaseIterable, Identifiable {
 /// The window is the system's own: a `NavigationSplitView` whose sidebar is
 /// a real sidebar `List` (on macOS 26 the floating Liquid Glass panel, with
 /// row heights that follow the person's sidebar size setting), and a unified
-/// toolbar that carries one thing, the record control.
+/// toolbar that each pane fills: its title, its controls, and Record last.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -63,10 +63,11 @@ struct RootView: View {
                     // it runs under the toolbar, whose glass and scroll edge
                     // are the system's, while the sidebar and title bar keep
                     // the system's own material.
+                    // Each pane brings the toolbar (PaneToolbar.swift): its
+                    // own controls, then Record at the trailing edge.
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
-                        .modifier(RecordToolbar())
                 }
                 .overlay { CommandPaletteOverlay() }
             }
@@ -124,31 +125,6 @@ struct RootView: View {
     }
 }
 
-/// The window toolbar's one standing control, Record, at the detail's
-/// leading edge. Whatever a pane adds (a document's controls, search) goes
-/// to the trailing edge: the window shows no title, so without a flexible
-/// space every item would pack in behind Record.
-private struct RecordToolbar: ViewModifier {
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            content.toolbar {
-                ToolbarItem(placement: .navigation) { RecordControl() }
-                ToolbarSpacer(.flexible)
-            }
-        } else {
-            content.toolbar {
-                ToolbarItem(placement: .navigation) { RecordControl() }
-            }
-        }
-        #else
-        content.toolbar {
-            ToolbarItem(placement: .navigation) { RecordControl() }
-        }
-        #endif
-    }
-}
-
 /// The window frame for offscreen renders: the sidebar rows and the toolbar
 /// record control drawn in SwiftUI, around the real detail.
 private struct StaticShell<Detail: View>: View {
@@ -176,18 +152,33 @@ private struct StaticShell<Detail: View>: View {
             .padding(.top, 52)
             .frame(width: 204)
             .background(Theme.well)
-            VStack(spacing: 0) {
-                HStack {
-                    RecordControl()
-                    Spacer()
+            detail
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .padding(.top, 52)
+                // The toolbar as the window draws it: the pane's title at the
+                // leading edge, Record at the trailing one.
+                .overlayPreferenceValue(PaneTitleKey.self, alignment: .top) { pane in
+                    HStack(spacing: 12) {
+                        if let pane {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(pane.title)
+                                    .font(.ui(15, .semibold))
+                                    .foregroundStyle(Theme.ink)
+                                if !pane.subtitle.isEmpty {
+                                    Text(pane.subtitle)
+                                        .font(.ui(11))
+                                        .foregroundStyle(Theme.ink2)
+                                }
+                            }
+                        }
+                        Spacer()
+                        RecordControl()
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 52)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 52)
-                detail
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .clipped()
-            }
-            .background(Theme.canvas)
+                .background(Theme.canvas)
         }
     }
 }

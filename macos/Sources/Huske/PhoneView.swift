@@ -33,15 +33,6 @@ struct PhoneView: View {
         let receivingNeedsAttention = !phone.enabled || phone.reachability.tone == .problem
         PaneScroll {
             VStack(alignment: .leading, spacing: 30) {
-                PageTitle(
-                    "iPhone",
-                    subtitle: "Recordings from your iPhone arrive here and become transcripts."
-                ) {
-                    if !phone.pairedDevices.isEmpty {
-                        PairPhoneButton()
-                    }
-                }
-
                 if !model.isDemo, model.engineReady, !phone.engineCanTakeRecordings {
                     engineNotice
                 }
@@ -66,6 +57,11 @@ struct PhoneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
+        .paneTitle("iPhone", subtitle: "Recordings from your iPhone become transcripts")
+        // Pairing another iPhone; the first is paired from the empty state.
+        .paneToolbar(showsItems: !phone.pairedDevices.isEmpty) {
+            PairPhoneButton(inToolbar: true)
+        }
         .motion(Theme.ease, value: receivingNeedsAttention)
         // Looking at the pane is a reason to check now, not at the next
         // backoff step (e.g. back from System Settings › Local Network).
@@ -279,11 +275,21 @@ private struct RowMoreMenu<Items: View>: View {
 /// The one primary action of the pane.
 struct PairPhoneButton: View {
     @Environment(AppModel.self) private var model
+    /// The toolbar's version: a plus, named for VoiceOver and the tooltip.
+    var inToolbar = false
 
     var body: some View {
         let phone = model.phoneSync
-        Button("Pair iPhone") { phone.beginPairing() }
-            .buttonStyle(PrimaryButtonStyle())
+        Group {
+            if inToolbar {
+                Button { phone.beginPairing() } label: {
+                    Label("Pair iPhone", systemImage: "plus")
+                }
+            } else {
+                Button("Pair iPhone") { phone.beginPairing() }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+        }
             .disabled(!phone.enabled || !phone.isListening)
             .help(
                 phone.isListening

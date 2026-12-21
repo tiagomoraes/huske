@@ -15,35 +15,71 @@ import SwiftUI
 
 struct RecordView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("now.showsDetails") private var showsDetails = false
 
     var body: some View {
-        let session = model.session
         Group {
-            if model.engineUnusable {
-                EngineUnusableView()
-            } else if model.engineOutdated {
-                EngineOutdatedView()
-            } else if model.engineProbing, case .idle = session.phase {
-                LaunchingView(title: "Checking the engine", status: "Making sure Huske can run it.", cancellable: false)
+            if let snapshot = liveSnapshot, case .active(let attached) = model.session.phase,
+                !model.engineUnusable, !model.engineOutdated
+            {
+                ActiveSessionView(snapshot: snapshot, attached: attached)
             } else {
-                switch session.phase {
-                case .idle:
-                    IdleView()
-                case .launching(let status):
-                    LaunchingView(title: "Starting to record", status: status)
-                case .active(let attached):
-                    if let snapshot = session.snapshot {
-                        ActiveSessionView(snapshot: snapshot, attached: attached)
-                    } else {
-                        LaunchingView(title: "Starting to record", status: "Connecting to the session…")
-                    }
-                case .failed(let message):
-                    FailedView(message: message)
-                }
+                // Scrolls like the live stage does, so the toolbar meets it
+                // with the same soft edge instead of a hard line, and a short
+                // window can still reach the bottom.
+                FillingScroll { still }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
+        .paneTitle("Now", subtitle: subtitle)
+        // While a session runs: the microphone and the inspector, as icons,
+        // left of the transport.
+        .paneToolbar(showsItems: liveSnapshot != nil) {
+            if let snapshot = liveSnapshot {
+                MicrophoneMenu(snapshot: snapshot)
+                Toggle(isOn: $showsDetails) {
+                    Label("Session Details", systemImage: "info.circle")
+                }
+                .help(showsDetails ? "Hide session details" : "Show session details")
+            }
+        }
+    }
+
+    /// Every state but a running session: one quiet message in the middle.
+    @ViewBuilder private var still: some View {
+        let session = model.session
+        if model.engineUnusable {
+            EngineUnusableView()
+        } else if model.engineOutdated {
+            EngineOutdatedView()
+        } else if model.engineProbing, case .idle = session.phase {
+            LaunchingView(title: "Checking the engine", status: "Making sure Huske can run it.", cancellable: false)
+        } else {
+            switch session.phase {
+            case .idle:
+                IdleView()
+            case .launching(let status):
+                LaunchingView(title: "Starting to record", status: status)
+            case .active:
+                LaunchingView(title: "Starting to record", status: "Connecting to the session…")
+            case .failed(let message):
+                FailedView(message: message)
+            }
+        }
+    }
+
+    /// The session the stage shows, when one is running and has reported.
+    private var liveSnapshot: ControlSnapshot? {
+        guard case .active = model.session.phase else { return nil }
+        return model.session.snapshot
+    }
+
+    private var subtitle: String {
+        if case .idle = model.session.phase, !model.engineUnusable, !model.engineOutdated {
+            return "Nothing is recording"
+        }
+        return ""
     }
 }
 
@@ -179,8 +215,6 @@ struct IdleView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitle("Now", subtitle: "Nothing is recording")
-                .padding(.top, 14)
             Spacer(minLength: 24)
             VStack(spacing: 0) {
                 QuietMark()
@@ -406,19 +440,10 @@ struct ActiveSessionView: View {
     private var stage: some View {
         FillingScroll {
             VStack(spacing: 0) {
-                PageTitle(title, subtitle: meta) {
-                    HStack(spacing: 6) {
-                        MicrophoneMenu(snapshot: snapshot)
-                        IconButton(
-                            symbol: "info.circle",
-                            help: showsDetails ? "Hide session details" : "Show session details",
-                            active: showsDetails || previewShowsDetails
-                        ) {
-                            showsDetails.toggle()
-                        }
-                    }
-                }
-                .padding(.top, 14)
+                // What is being recorded heads the stage; the pane's name is
+                // the toolbar's.
+                PageTitle(title, subtitle: meta)
+                    .padding(.top, 14)
 
                 if !snapshot.warnings.isEmpty {
                     SessionNotices(warnings: snapshot.warnings)
@@ -506,9 +531,11 @@ struct ActiveSessionView: View {
         if snapshot.stopping { return "Finishing. Transcribing what's left." }
         if snapshot.paused { return "Paused. Nothing is being recorded." }
         guard snapshot.recording else { return "Connecting…" }
+        // The microphone by name: the toolbar's menu for it is only an icon.
+        let mic = snapshot.inputDeviceName ?? "your microphone"
         return snapshot.warnings["system_audio"] != nil
-            ? "Recording your microphone"
-            : "Recording your microphone and what your Mac plays"
+            ? "Recording \(mic)"
+            : "Recording \(mic) and what your Mac plays"
     }
 
     private var stateColor: Color {
@@ -524,17 +551,20 @@ struct ActiveSessionView: View {
 private struct FillingScroll<Content: View>: View {
     @Environment(\.screenRendering) private var rendering
     @ViewBuilder var content: Content
+    @State private var height: CGFloat = 0
 
     var body: some View {
         if rendering {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            GeometryReader { geo in
-                ScrollView {
-                    content.frame(minHeight: geo.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+            // The scroll view itself is the pane's root (no GeometryReader
+            // around it), so it runs under the toolbar and the system meets
+            // it with its soft scroll edge rather than an opaque bar.
+            ScrollView {
+                content.frame(minHeight: height)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
     }
 }
@@ -935,64 +965,38 @@ struct SessionNotices: View {
 
 // MARK: - microphone
 
+/// The microphone, switchable mid-session: the toolbar's menu button, only
+/// the symbol (the stage's state line names the microphone).
 struct MicrophoneMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
     let snapshot: ControlSnapshot
-    @State private var hovering = false
 
     var body: some View {
-        if rendering {
-            label
-        } else {
-            Menu {
-                if let devices = model.session.devices {
-                    ForEach(devices.devices) { device in
-                        Button {
-                            model.session.selectInputDevice(named: device.name)
-                        } label: {
-                            if device.index == devices.currentIndex {
-                                Label(device.name, systemImage: "checkmark")
-                            } else {
-                                Text(device.name)
-                            }
+        Menu {
+            if let devices = model.session.devices {
+                ForEach(devices.devices) { device in
+                    Button {
+                        model.session.selectInputDevice(named: device.name)
+                    } label: {
+                        if device.index == devices.currentIndex {
+                            Label(device.name, systemImage: "checkmark")
+                        } else {
+                            Text(device.name)
                         }
                     }
-                    Divider()
                 }
-                Button("Refresh Devices") { model.session.refreshDevices() }
-            } label: {
-                label
+                Divider()
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .pointingCursor(hovering: $hovering)
-            .motion(Theme.easeFast, value: hovering)
-            .onAppear { model.session.refreshDevices() }
-            .help("Switch the microphone. Takes effect right away.")
+            Button("Refresh Devices") { model.session.refreshDevices() }
+        } label: {
+            Label("Microphone", systemImage: "mic")
+                .labelStyle(.iconOnly)
         }
-    }
-
-    private var label: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "mic")
-                .font(.system(size: 11.5))
-            Text(snapshot.inputDeviceName ?? "Microphone")
-                .font(.ui(12.5))
-                .lineLimit(1)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(Theme.ink3)
-        }
-        .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
-        .padding(.horizontal, 9)
-        .frame(height: 28)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous)
-                .fill(hovering ? Theme.selection : Color.clear)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM + 1, style: .continuous))
+        .menuIndicator(.hidden)
+        .onAppear { if !rendering { model.session.refreshDevices() } }
+        .help("Microphone: \(snapshot.inputDeviceName ?? "the default"). Switching takes effect right away.")
+        .accessibilityValue(snapshot.inputDeviceName ?? "Default")
     }
 }
 

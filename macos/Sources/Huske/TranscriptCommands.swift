@@ -2,27 +2,76 @@ import AppKit
 import HuskeKit
 import SwiftUI
 
-/// The conversation on screen in Transcripts, as the menu bar's commands
-/// see it: Edit › Copy Transcript and View › Show Original. The document
-/// publishes it (`focusedSceneValue`) while it has text to offer.
-struct TranscriptDocumentCommands {
-    /// The conversation as plain text, as Copy Transcript puts it on the
-    /// pasteboard.
-    var text: String
+/// The conversation open in Transcripts, as everything outside the document
+/// sees it: the toolbar's Copy and More, ⌘C on the list, and the menu bar's
+/// Copy Transcript and Show Original. The document fills it in as it loads;
+/// Transcripts owns it, so the toolbar can sit before search and Record.
+@MainActor
+@Observable
+final class TranscriptReader {
+    /// What the transcriber heard instead of the cleaned-up text.
+    var showOriginal = false
+    var showMarkdown = false
     /// Whether the cleanup kept an original to show.
-    var hasOriginal: Bool
-    var showingOriginal: Bool
-    var toggleOriginal: @MainActor () -> Void
+    private(set) var hasOriginal = false
+    /// The files on screen; empty while nothing is loaded.
+    private(set) var urls: [URL] = []
+    /// A moment of "copied" on the toolbar's Copy.
+    private(set) var copied = false
+
+    @ObservationIgnored private var text: () -> String = { "" }
+    @ObservationIgnored private var copyReset: Task<Void, Never>?
+
+    var hasDocument: Bool { !urls.isEmpty }
+
+    /// The document as loaded: its files, whether it has an original, and
+    /// how to put the text on screen into words (read when copied, not
+    /// before: a long conversation is a long string).
+    func show(urls: [URL], hasOriginal: Bool, text: @escaping () -> String) {
+        if self.urls != urls { self.urls = urls }
+        if self.hasOriginal != hasOriginal { self.hasOriginal = hasOriginal }
+        self.text = text
+    }
+
+    /// A different conversation starts on its cleaned text, as itself.
+    func reset() {
+        showOriginal = false
+        showMarkdown = false
+    }
+
+    func clear() {
+        show(urls: [], hasOriginal: false) { "" }
+    }
+
+    var plainText: String { text() }
+
+    func copy() {
+        guard hasDocument else { return }
+        TranscriptPasteboard.copy(text())
+        copied = true
+        copyReset?.cancel()
+        copyReset = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled else { return }
+            self?.copied = false
+        }
+    }
+
+    func toggleOriginal() {
+        guard hasOriginal else { return }
+        withMotion(Theme.ease) { showOriginal.toggle() }
+    }
 }
 
-private struct TranscriptDocumentKey: FocusedValueKey {
-    typealias Value = TranscriptDocumentCommands
+private struct TranscriptReaderKey: FocusedValueKey {
+    typealias Value = TranscriptReader
 }
 
 extension FocusedValues {
-    var transcriptDocument: TranscriptDocumentCommands? {
-        get { self[TranscriptDocumentKey.self] }
-        set { self[TranscriptDocumentKey.self] = newValue }
+    /// The open conversation, for the menu bar's commands.
+    var transcriptReader: TranscriptReader? {
+        get { self[TranscriptReaderKey.self] }
+        set { self[TranscriptReaderKey.self] = newValue }
     }
 }
 
@@ -38,21 +87,19 @@ enum TranscriptPasteboard {
 /// Every control in the Transcripts toolbar has a menu command too (HIG,
 /// Toolbars): Copy Transcript under Edit, Show Original under View.
 struct TranscriptMenuCommands: Commands {
-    @FocusedValue(\.transcriptDocument) private var document
+    @FocusedValue(\.transcriptReader) private var reader
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
-            Button("Copy Transcript") {
-                if let document { TranscriptPasteboard.copy(document.text) }
-            }
-            .keyboardShortcut("c", modifiers: [.command, .shift])
-            .disabled(document == nil)
+            Button("Copy Transcript") { reader?.copy() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(reader?.hasDocument != true)
         }
         CommandGroup(before: .toolbar) {
-            Button(document?.showingOriginal == true ? "Show Cleaned" : "Show Original") {
-                document?.toggleOriginal()
+            Button(reader?.showOriginal == true ? "Show Cleaned" : "Show Original") {
+                reader?.toggleOriginal()
             }
-            .disabled(document?.hasOriginal != true)
+            .disabled(reader?.hasOriginal != true)
             Divider()
         }
     }

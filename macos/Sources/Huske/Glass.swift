@@ -118,6 +118,45 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
+extension View {
+    /// The record control's own glass, in a toolbar item whose shared glass
+    /// is hidden: Record tinted with the signal, the transport plain, every
+    /// state with the same `id` inside one `GlassGroup`, so a change of state
+    /// morphs one shape into the next on macOS 26. Four points of glass
+    /// around a 28-point row, the height of the toolbar's own groups.
+    /// Before 26 it adds nothing: there the control is a system button or
+    /// brings a material capsule (`toolbarCapsuleBeforeGlass`).
+    func controlGlass(tint: Color? = nil, id: String, in namespace: Namespace.ID) -> some View {
+        modifier(ControlGlass(tint: tint, id: id, namespace: namespace))
+    }
+}
+
+private struct ControlGlass: ViewModifier {
+    let tint: Color?
+    let id: String
+    let namespace: Namespace.ID
+    @Environment(\.screenRendering) private var rendering
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.padding(4).glassSurface(in: Capsule(), tint: tint)
+        } else {
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                content
+                    .padding(4)
+                    .glassEffect(GlassStyle.make(interactive: true, tint: tint), in: Capsule())
+                    .glassEffectID(id, in: namespace)
+            } else {
+                content
+            }
+            #else
+            content
+            #endif
+        }
+    }
+}
+
 /// Shapes inside glass or near a window's corner: concentric with what holds
 /// them, so an inner corner follows the outer one at every inset.
 enum Concentric {
