@@ -50,10 +50,16 @@ struct HuskeApp: App {
                 Button("Start Recording") { model.startRecording() }
                     .keyboardShortcut("r", modifiers: [.command])
                     .disabled(model.session.isBusy || !model.engineReady)
+                Button(model.session.snapshot?.paused == true ? "Resume Recording" : "Pause Recording") {
+                    model.session.pauseResume()
+                }
+                .disabled(!model.session.isBusy || model.session.snapshot == nil
+                    || model.session.snapshot?.stopping == true)
                 Button("Stop Recording") { model.session.requestStop() }
                     .keyboardShortcut(".", modifiers: [.command])
                     .disabled(!model.session.isBusy)
             }
+            TranscriptMenuCommands()
             CommandGroup(after: .sidebar) {
                 ForEach(Pane.allCases) { pane in
                     Button(pane.title) {

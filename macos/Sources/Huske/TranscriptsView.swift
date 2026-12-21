@@ -67,6 +67,7 @@ enum TranscriptStretches {
 struct TranscriptsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var screenRendering
+    @FocusedValue(\.transcriptDocument) private var document
 
     @State private var selection: URL?
     @State private var query = ""
@@ -98,6 +99,11 @@ struct TranscriptsView: View {
         }
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .modifier(TranscriptSearch(query: $query, focused: $searchFocused, enabled: !screenRendering))
+        // ⌘C with the list focused copies the selected conversation; text
+        // selected in the document copies itself first.
+        .onCopyCommand {
+            document.map { [NSItemProvider(object: $0.text as NSString)] } ?? []
+        }
         .onChange(of: query) { _, newValue in
             visibleLimit = Self.pageSize
             scheduleSearch(newValue)
@@ -513,13 +519,11 @@ struct TranscriptDocumentPane: View {
         .task(id: stretch?.entries.map(\.url) ?? []) {
             await load()
         }
+        .focusedSceneValue(\.transcriptDocument, commands)
         .toolbar {
             // The document's controls sit in the window toolbar, in its glass.
             if !screenRendering, stretch != nil, !parts.isEmpty {
                 ToolbarItemGroup(placement: .automatic) {
-                    if hasOriginals {
-                        versionPicker
-                    }
                     Button {
                         copyText()
                     } label: {
@@ -530,6 +534,16 @@ struct TranscriptDocumentPane: View {
                 }
             }
         }
+    }
+
+    /// What the menu bar's Copy Transcript and Show Original act on.
+    private var commands: TranscriptDocumentCommands? {
+        guard stretch != nil, !parts.isEmpty else { return nil }
+        return TranscriptDocumentCommands(
+            text: plainText,
+            hasOriginal: hasOriginals,
+            showingOriginal: displayingOriginal,
+            toggleOriginal: { toggleOriginal() })
     }
 
     // MARK: loading
@@ -648,10 +662,21 @@ struct TranscriptDocumentPane: View {
                 .font(.ui(13))
                 .foregroundStyle(Theme.ink2)
             if let note = provenance {
-                Text(note)
-                    .font(.ui(12))
-                    .foregroundStyle(Theme.ink3)
-                    .padding(.top, 2)
+                // The switch between the two texts lives where the cleanup
+                // is named, not in the toolbar (and in View › Show Original).
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(note)
+                        .font(.ui(12))
+                        .foregroundStyle(Theme.ink3)
+                    Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
+                        toggleOriginal()
+                    }
+                    .buttonStyle(LinkButtonStyle(fontSize: 12))
+                    .help(displayingOriginal
+                        ? "Show the cleaned-up text"
+                        : "Show what the transcriber heard, before cleanup")
+                }
+                .padding(.top, 2)
             }
         }
         .padding(.bottom, 26)
@@ -741,9 +766,6 @@ struct TranscriptDocumentPane: View {
     private var controls: some View {
         GlassGroup(spacing: 8) {
             HStack(spacing: 8) {
-                if hasOriginals {
-                    SegmentedStandIn(options: ["Original", "Cleaned"], selected: displayingOriginal ? 0 : 1)
-                }
                 HStack(spacing: 0) {
                     IconButton(
                         symbol: copied ? "checkmark" : "doc.on.doc",
@@ -757,19 +779,9 @@ struct TranscriptDocumentPane: View {
         }
     }
 
-    /// Original first: the order things happened, heard then cleaned.
-    private var versionPicker: some View {
-        Picker("Version", selection: Binding(
-            get: { displayingOriginal },
-            set: { showOriginal = $0 })
-        ) {
-            Text("Original").tag(true)
-            Text("Cleaned").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .help("Switch between what the transcriber heard and the cleaned-up text")
+    private func toggleOriginal() {
+        guard hasOriginals else { return }
+        withMotion(Theme.ease) { showOriginal = !displayingOriginal }
     }
 
     @ViewBuilder
@@ -798,13 +810,13 @@ struct TranscriptDocumentPane: View {
         .help("More")
     }
 
+    /// The text on screen (original or cleaned), as Copy puts it.
+    private var plainText: String {
+        TranscriptCopy.plainText(parts.flatMap { shown($0).runs })
+    }
+
     private func copyText() {
-        let text = parts.flatMap { shown($0).runs }.map { run in
-            let who = TranscriptRunView.speakerLabel(run)
-            return who.isEmpty ? run.text : "\(who): \(run.text)"
-        }.joined(separator: "\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        TranscriptPasteboard.copy(plainText)
         copied = true
         copyReset?.cancel()
         copyReset = Task {
@@ -840,7 +852,7 @@ struct TranscriptRunView: View {
                 .frame(width: 42, alignment: .trailing)
                 .help(run.time)
             VStack(alignment: .leading, spacing: 4) {
-                let who = Self.speakerLabel(run)
+                let who = TranscriptCopy.speakerLabel(run)
                 if !who.isEmpty {
                     Text(who)
                         .font(.ui(12, .semibold))
@@ -884,17 +896,6 @@ struct TranscriptRunView: View {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }
 
-    /// The name the call app showed; "You" for the microphone; "Echo" for a
-    /// line the speakers played back into the mic.
-    static func speakerLabel(_ run: TranscriptRun) -> String {
-        if let speaker = run.speaker { return speaker }
-        switch run.source {
-        case .mic: return "You"
-        case .system: return "Remote"
-        case .micEcho: return "Echo"
-        case .unknown: return ""
-        }
-    }
 }
 
 /// An ellipsis menu as ImageRenderer can draw it (menus are AppKit).
@@ -932,29 +933,6 @@ private struct TranscriptListMoreMenu<Items: View>: View {
         .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
         .help("Transcripts folder")
-    }
-}
-
-/// A two-way segmented control as ImageRenderer can draw it.
-struct SegmentedStandIn: View {
-    let options: [String]
-    let selected: Int
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                Text(option)
-                    .font(.ui(12, .medium))
-                    .foregroundStyle(index == selected ? Theme.ink : Theme.ink2)
-                    .padding(.horizontal, 10)
-                    .frame(height: 22)
-                    .background(
-                        Capsule().fill(index == selected ? Theme.raised : Color.clear)
-                            .shadow(color: .black.opacity(index == selected ? 0.08 : 0), radius: 1, y: 0.5))
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Theme.well))
     }
 }
 
