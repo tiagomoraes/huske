@@ -1,5 +1,6 @@
-// Settings building blocks: every Settings tab is the system's grouped Form
-// on the canvas, and every row in it is built from the pieces below.
+// Settings building blocks: every Settings tab is the system's grouped Form,
+// on the system's own ground, and every row in it is built from the pieces
+// below.
 //
 // - A row is a title in plain words, an optional secondary line, and one
 //   trailing control (switch, pop-up menu, field or button).
@@ -14,7 +15,9 @@ import SwiftUI
 
 // MARK: - the page
 
-/// A Settings tab: the system's grouped Form on the shared canvas.
+/// A Settings tab: the system's grouped Form, untouched. Its ground, its
+/// controls' shapes and sizes are the system's, so the window follows the
+/// person's transparency and contrast settings like any other.
 struct SettingsForm<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -25,9 +28,6 @@ struct SettingsForm<Content: View>: View {
     var body: some View {
         Form { content }
             .formStyle(.grouped)
-            .buttonBorderShape(.capsule)
-            .scrollContentBackground(.hidden)
-            .background(Theme.canvas, ignoresSafeAreaEdges: .all)
     }
 }
 

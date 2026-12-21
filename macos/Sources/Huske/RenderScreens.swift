@@ -298,11 +298,14 @@ enum ScreenRenderer {
                     }
                     continue
                 }
+                // Main-window screens draw their own grounds (StaticShell);
+                // sheets, pages and popovers sit on the window background.
                 let framed = view
                     .environment(\.screenRendering, true)
                     .environment(\.colorScheme, dark ? .dark : .light)
                     .frame(width: size.width, height: size.height)
-                    .background(Theme.canvas)
+                    .background(
+                        name.hasPrefix("root-") ? Theme.canvas : Color(nsColor: .windowBackgroundColor))
                 let renderer = ImageRenderer(content: framed)
                 renderer.scale = 2.0
                 guard let image = renderer.nsImage,

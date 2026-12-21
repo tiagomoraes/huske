@@ -85,6 +85,8 @@ struct HuskeApp: App {
             SettingsView()
                 .environment(model)
         }
+        // Fixed width, free height: the window follows the view's limits.
+        .windowResizability(.contentSize)
     }
 
     /// One compact brand signature whose trailing rune reflects session state,
