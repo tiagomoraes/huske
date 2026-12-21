@@ -162,10 +162,7 @@ struct MenuBarPopover: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.045))
-                )
+                .glassFill(Color.primary.opacity(0.045), in: Concentric.rect(minimum: Theme.radiusMD))
                 .padding(.top, 10)
                 .help("The last line Huske transcribed")
         }
@@ -181,7 +178,7 @@ struct MenuBarPopover: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(SecondaryButtonStyle(size: .large))
+            .buttonStyle(PopoverFillButtonStyle())
             .disabled(snap.stopping)
 
             Button {
@@ -194,7 +191,7 @@ struct MenuBarPopover: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(SubtleSignalButtonStyle(size: .large))
+            .buttonStyle(PopoverFillButtonStyle(kind: .signal))
             .disabled(snap.stopping)
         }
         .padding(.top, 12)
@@ -398,7 +395,8 @@ struct MenuBarPopover: View {
                     model.calendar.perform(.join, on: next)
                     close()
                 }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
+                .systemButtonStyle()
+                .controlSize(.small)
             }
         }
         .padding(.horizontal, 6)
@@ -443,29 +441,27 @@ struct MenuBarPopover: View {
         }
     }
 
-    /// Join and Record, and Join. There is no Record here: the record
-    /// control above is that button, and the engine names the recording
-    /// after the meeting it overlaps.
+    /// Join, and Join and Record: the system's small push buttons at their
+    /// own width. There is no Record here: the record control above is that
+    /// button, and the engine names the recording after the meeting it
+    /// overlaps.
     private func meetingButtons(_ meeting: MeetingEvent) -> some View {
-        HStack(spacing: 6) {
-            if model.calendar.recordingState != .recording {
-                Button {
-                    model.calendar.perform(.joinAndRecord, on: meeting)
-                    close()
-                } label: {
-                    Text("Join and Record").lineLimit(1).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondaryButtonStyle(size: .small))
-                .disabled(!model.engineReady)
-            }
-            Button {
+        HStack(spacing: 8) {
+            Button("Join") {
                 model.calendar.perform(.join, on: meeting)
                 close()
-            } label: {
-                Text("Join").frame(maxWidth: .infinity)
             }
-            .buttonStyle(SecondaryButtonStyle(size: .small))
+            if model.calendar.recordingState != .recording {
+                Button("Join and Record") {
+                    model.calendar.perform(.joinAndRecord, on: meeting)
+                    close()
+                }
+                .disabled(!model.engineReady)
+            }
         }
+        .systemButtonStyle()
+        .controlSize(.small)
+        .padding(.horizontal, 6)
     }
 
     @ViewBuilder
@@ -580,6 +576,59 @@ private struct MenuBarWindowReader: NSViewRepresentable {
 
 // MARK: - popover controls
 
+/// A control inside the popover's glass: a fill, never glass of its own and
+/// never a shadow. `signal` is Stop: the same capsule with a light wash of
+/// the recording red, and its words in that red.
+struct PopoverFillButtonStyle: ButtonStyle {
+    enum Kind { case neutral, signal }
+
+    var kind: Kind = .neutral
+
+    func makeBody(configuration: Configuration) -> some View {
+        FillBody(configuration: configuration, kind: kind)
+    }
+
+    private struct FillBody: View {
+        let configuration: Configuration
+        let kind: Kind
+
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        private var pressed: Bool { configuration.isPressed }
+
+        var body: some View {
+            configuration.label
+                .font(.ui(13, .medium))
+                .foregroundStyle(kind == .signal ? Theme.signal : Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .glassFill(fill, in: Capsule())
+                .contentShape(Capsule())
+                .opacity(isEnabled ? 1 : 0.42)
+                .pointingCursor(hovering: $hovering)
+                .motion(Theme.easeFast, value: hovering)
+                .motion(Theme.easeFast, value: pressed)
+        }
+
+        /// Deepens under the pointer and the press; never a rim.
+        private var fill: Color {
+            let dark = colorScheme == .dark
+            switch kind {
+            case .neutral:
+                if pressed { return Color.primary.opacity(dark ? 0.17 : 0.13) }
+                if hovering { return Color.primary.opacity(dark ? 0.13 : 0.10) }
+                return Color.primary.opacity(dark ? 0.10 : 0.075)
+            case .signal:
+                if pressed { return Theme.signal.opacity(dark ? 0.30 : 0.24) }
+                if hovering { return Theme.signal.opacity(dark ? 0.22 : 0.18) }
+                return Theme.signal.opacity(dark ? 0.17 : 0.13)
+            }
+        }
+    }
+}
+
 // MARK: - the record control
 
 /// The idle popover's one primary control. The shutter is the iPhone
@@ -693,7 +742,7 @@ struct PopoverRecordControl: View {
             .padding(.leading, Self.inset)
             .padding(.trailing, 16)
             .padding(.vertical, Self.inset)
-            .background(Capsule().fill(well))
+            .glassFill(well, in: Capsule())
             .contentShape(Capsule())
             .motion(Theme.easeFast, value: pressed)
         }
@@ -808,11 +857,10 @@ private struct PopoverMenuRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(hovering ? Color.primary.opacity(isDark ? 0.10 : 0.07) : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .glassFill(
+                hovering ? Color.primary.opacity(isDark ? 0.10 : 0.07) : Color.clear,
+                in: Concentric.rect(minimum: Theme.radiusMD))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .pointingCursor(hovering: $hovering)
@@ -844,11 +892,10 @@ private struct PopoverLaterLabel: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hovering ? Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06) : Color.clear)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .glassFill(
+            hovering ? Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06) : Color.clear,
+            in: Concentric.rect(minimum: Theme.radiusMD))
+        .contentShape(Rectangle())
     }
 }
 

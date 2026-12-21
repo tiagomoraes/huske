@@ -118,6 +118,45 @@ struct GlassGroup<Content: View>: View {
     }
 }
 
+/// Shapes inside glass or near a window's corner: concentric with what holds
+/// them, so an inner corner follows the outer one at every inset.
+enum Concentric {
+    /// A rounded rectangle concentric with its container (`ConcentricRectangle`
+    /// on macOS 26), never tighter than `minimum`. Before 26, and where the
+    /// container's shape is unknown, a rounded rectangle of `minimum`.
+    static func rect(minimum radius: CGFloat) -> AnyShape {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            return AnyShape(ConcentricRectangle(corners: .concentric(minimum: .fixed(radius)), isUniform: true))
+        }
+        #endif
+        return AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+extension View {
+    /// A fill for a control or well that sits on glass (a popover, the
+    /// palette): a translucent wash such as `Theme.selection`, never glass of
+    /// its own. With Reduce Transparency it lies on an opaque base, as the
+    /// glass under it does.
+    func glassFill<S: Shape>(_ color: Color, in shape: S) -> some View {
+        background { GlassFill(shape: shape, color: color) }
+    }
+}
+
+private struct GlassFill<S: Shape>: View {
+    let shape: S
+    let color: Color
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) }
+            shape.fill(color)
+        }
+    }
+}
+
 #if compiler(>=6.2)
 @available(macOS 26.0, *)
 private enum GlassStyle {

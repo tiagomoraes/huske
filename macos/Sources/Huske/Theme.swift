@@ -222,29 +222,8 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Start and confirm-stop: a solid capsule lit with the signal red.
-/// Reserved for recording, the one meaning red has.
-struct StopButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .record, size: size)
-    }
-}
-
-/// A restrained recording-red action beside neutral controls (such as Stop next
-/// to Pause in the menu bar popover): tinted frosted glass instead of red text
-/// on flat grey.
-struct SubtleSignalButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        CapsuleButtonBody(configuration: configuration, kind: .subtleSignal, size: size)
-    }
-}
-
 private struct CapsuleButtonBody: View {
-    enum Kind { case primary, secondary, record, subtleSignal }
+    enum Kind { case primary, secondary }
 
     let configuration: ButtonStyleConfiguration
     let kind: Kind
@@ -280,10 +259,6 @@ private struct CapsuleButtonBody: View {
             return Theme.canvas
         case .secondary:
             return Theme.ink
-        case .record:
-            return Theme.onSignal
-        case .subtleSignal:
-            return isDark ? Color(nsColor: NSColor(rgb: 0xFF725B)) : Theme.signal
         }
     }
 
@@ -313,36 +288,6 @@ private struct CapsuleButtonBody: View {
                     color: Color.black.opacity(isDark ? 0 : (hovering ? 0.07 : 0.045)),
                     radius: pressed ? 0.5 : 2.5,
                     y: pressed ? 0 : 1)
-        case .record:
-            Capsule()
-                .fill(Theme.signal)
-                .overlay(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(isDark ? 0.14 : 0.18), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom))
-                )
-                .overlay(
-                    Capsule()
-                        .fill(
-                            pressed
-                                ? Color.black.opacity(0.14)
-                                : (hovering ? Color.white.opacity(0.08) : Color.clear))
-                )
-                .shadow(
-                    color: Theme.signal.opacity(isDark ? 0.22 : 0.26),
-                    radius: pressed ? 1.5 : 6,
-                    y: pressed ? 0.5 : 2)
-        case .subtleSignal:
-            Capsule()
-                .fill(
-                    Theme.signal.opacity(
-                        pressed
-                            ? (isDark ? 0.28 : 0.22)
-                            : (hovering ? (isDark ? 0.21 : 0.16) : (isDark ? 0.14 : 0.10)))
-                )
         }
     }
 
@@ -390,19 +335,65 @@ private struct CapsuleButtonBody: View {
                         Color.black.opacity(hovering ? 0.14 : 0.10),
                         lineWidth: 0.5)
             }
-        case .record:
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.28), Color.white.opacity(0.04)],
-                        startPoint: .top,
-                        endPoint: .bottom),
-                    lineWidth: 0.5)
-        case .subtleSignal:
-            Capsule()
-                .strokeBorder(
-                    Theme.signal.opacity(hovering ? (isDark ? 0.42 : 0.34) : (isDark ? 0.28 : 0.22)),
-                    lineWidth: 0.5)
+        }
+    }
+}
+
+extension View {
+    /// The system's push buttons: `.borderedProminent` for the one main
+    /// action, `.bordered` for the rest. Their shape and size are the
+    /// system's (a capsule only at large sizes on macOS 26). The offscreen
+    /// renderer, which can't draw AppKit controls, gets a stand-in.
+    func systemButtonStyle(prominent: Bool = false) -> some View {
+        modifier(SystemButtonStyleModifier(prominent: prominent))
+    }
+}
+
+private struct SystemButtonStyleModifier: ViewModifier {
+    let prominent: Bool
+    @Environment(\.screenRendering) private var rendering
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.buttonStyle(SystemButtonStandIn(prominent: prominent))
+        } else if prominent {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
+/// A push button as ImageRenderer can draw it.
+private struct SystemButtonStandIn: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        StandIn(configuration: configuration, prominent: prominent)
+    }
+
+    private struct StandIn: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let height: CGFloat = controlSize == .small ? 22 : (controlSize == .large ? 30 : 24)
+            let shape = RoundedRectangle(cornerRadius: controlSize == .large ? height / 2 : 6, style: .continuous)
+            configuration.label
+                .font(.ui(controlSize == .small ? 12 : 13, prominent ? .semibold : .regular))
+                .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)
+                .padding(.horizontal, controlSize == .small ? 10 : 12)
+                .frame(height: height)
+                .background {
+                    if prominent {
+                        shape.fill(Theme.accent)
+                    } else {
+                        shape.fill(Theme.raised).overlay(shape.stroke(Theme.hairline, lineWidth: 0.5))
+                    }
+                }
+                .opacity(isEnabled ? 1 : 0.45)
         }
     }
 }
