@@ -14,6 +14,7 @@ import SwiftUI
 struct CommandPaletteOverlay: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.screenRendering) private var screenRendering
 
     @State private var query = ""
@@ -45,8 +46,10 @@ struct CommandPaletteOverlay: View {
     // MARK: chrome
 
     private var scrim: some View {
-        // Just enough to say "the window is waiting on this".
-        Color.black.opacity(0.12)
+        // Just enough to say "the window is waiting on this"; with Reduce
+        // Transparency the glass goes frosted, so the window behind steps
+        // further back instead.
+        Color.black.opacity(reduceTransparency ? 0.28 : 0.12)
             .onTapGesture { close() }
             .transition(.opacity)
             .accessibilityHidden(true)
@@ -80,6 +83,8 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
+        // Rows inside take their corners from the panel's (Concentric).
+        .containerShape(Self.panelShape)
         .clipShape(Self.panelShape)
         // A control floating over content: the one place the main window
         // gets a glass panel of its own (DESIGN.md). Applied after clipShape
@@ -148,16 +153,11 @@ struct CommandPaletteOverlay: View {
         .padding(.vertical, 14)
     }
 
+    /// The way out, as plain text like the shortcuts in the rows.
     private var escChip: some View {
         Text("esc")
-            .font(.figures(11, .medium))
+            .font(.figures(12))
             .foregroundStyle(Theme.ink3)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusXS + 1, style: .continuous)
-                    .strokeBorder(Theme.hairline, lineWidth: 1)
-            )
             .accessibilityHidden(true)
     }
 
@@ -592,8 +592,14 @@ private struct PaletteRowView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             // The neutral wash, never the accent: selection here is "this
-            // one", not "on".
-            .rowWash(selected: selected)
+            // one", not "on". A fill on the glass, its corners concentric
+            // with the panel's.
+            .background {
+                if selected {
+                    Color.clear.glassFill(Theme.selection, in: Concentric.rect(minimum: 8))
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // Hover moves the selection, so the wash follows the pointer.
