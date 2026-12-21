@@ -47,34 +47,40 @@ struct TranscriptCleanupSections: View {
         // A status about another provider (the one just switched away from)
         // describes nothing on screen.
         let status = cleanup.status.flatMap { $0.backend == backend ? $0 : nil }
+        // Off, everything cleanup needs stays in view with its values, dimmed
+        // and out of reach; the switch is the way back.
+        let on = config.bool("distill_enabled")
         Section {
             ConfigToggle(
                 key: "distill_enabled",
                 title: "Clean up transcripts",
                 detail: "Fixes punctuation, misheard words and your dictionary's spellings with "
                     + "\(Self.withPhrase(backend)). The original is always kept.")
-            providerPicker(backend)
-            CleanupStatusLine(
-                status: status,
-                error: status == nil ? cleanup.statusError : nil,
-                checking: cleanup.checking
-            ) {
-                Task { await cleanup.refreshStatus(binary: model.binaryURL) }
+            Group {
+                providerPicker(backend)
+                CleanupStatusLine(
+                    status: status,
+                    error: status == nil ? cleanup.statusError : nil,
+                    checking: cleanup.checking
+                ) {
+                    Task { await cleanup.refreshStatus(binary: model.binaryURL) }
+                }
+                // Setup order: where the server is, the key that opens it, then
+                // which of its models (the list needs the key).
+                if LLMProviderInfo.endpointProviders.contains(backend) {
+                    endpointRow(backend, status)
+                }
+                if takesKey(backend, status) {
+                    keyRow(backend, status)
+                }
+                if backend != "apple" {
+                    modelRow(backend, status)
+                }
+                if let status, status.leavesMac, let host = status.host {
+                    consentRow(status, host: host)
+                }
             }
-            // Setup order: where the server is, the key that opens it, then
-            // which of its models (the list needs the key).
-            if LLMProviderInfo.endpointProviders.contains(backend) {
-                endpointRow(backend, status)
-            }
-            if takesKey(backend, status) {
-                keyRow(backend, status)
-            }
-            if backend != "apple" {
-                modelRow(backend, status)
-            }
-            if let status, status.leavesMac, let host = status.host {
-                consentRow(status, host: host)
-            }
+            .disabled(!on)
         } header: {
             Text("Cleanup")
         }
@@ -83,6 +89,7 @@ struct TranscriptCleanupSections: View {
             instructionsRow
             tryIt(status)
         }
+        .disabled(!on)
     }
 
     /// Refresh the engine's status whenever its answer may have changed. The
@@ -260,13 +267,17 @@ struct TranscriptCleanupSections: View {
             }
         } label: {
             Text(optional ? "API key (optional)" : "API key")
-            if !showsField {
-                Text("Saved in your Keychain.")
-            } else if optional {
-                Text("Only if your server asks for one.")
-            } else {
-                Text("Kept in your Keychain, never in the settings file.")
+                .dimsWhenDisabled()
+            Group {
+                if !showsField {
+                    Text("Saved in your Keychain.")
+                } else if optional {
+                    Text("Only if your server asks for one.")
+                } else {
+                    Text("Kept in your Keychain, never in the settings file.")
+                }
             }
+            .dimsWhenDisabled()
             if let error = cleanup.keyError {
                 SettingDetail(CleanupWords.sentence(error), color: Theme.err)
             }
@@ -310,13 +321,16 @@ struct TranscriptCleanupSections: View {
             }
         } label: {
             SettingTitle("Privacy", explicit: model.config.isExplicit("distill_cloud_consent"))
-            if status.consent {
-                Text("Allowed to send transcript text to \(host). Audio never leaves this Mac.")
-            } else {
-                Text(
-                    "Cleanup with \(status.label) sends the text of every transcript to \(host). "
-                        + "Audio never leaves this Mac. Until you allow it, transcripts stay raw.")
+            Group {
+                if status.consent {
+                    Text("Allowed to send transcript text to \(host). Audio never leaves this Mac.")
+                } else {
+                    Text(
+                        "Cleanup with \(status.label) sends the text of every transcript to \(host). "
+                            + "Audio never leaves this Mac. Until you allow it, transcripts stay raw.")
+                }
             }
+            .dimsWhenDisabled()
             if let error = cleanup.consentError {
                 SettingDetail(CleanupWords.sentence(error), color: Theme.err)
             }
@@ -366,10 +380,12 @@ struct TranscriptCleanupSections: View {
             }
         } label: {
             Text("Try cleanup")
+                .dimsWhenDisabled()
             Text(
                 cleanup.testing
                     ? "Cleaning up a short sample…"
                     : "On two made-up lines, nothing from your transcripts.")
+                .dimsWhenDisabled()
         }
         if let test = cleanup.test {
             CleanupSampleView(result: test)
@@ -428,10 +444,12 @@ struct CleanupStatusLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             StateRing(kind: kind, size: 10)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                .dimsWhenDisabled()
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: CleanupWords.sentence(text))
                     .foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
+                    .dimsWhenDisabled()
                 if let hint, !hint.isEmpty {
                     FieldNote(hint)
                 }
@@ -462,6 +480,7 @@ struct CleanupSampleView: View {
             summary
                 .padding(.leading, Self.margin + 12)
         }
+        .dimsWhenDisabled()
     }
 
     private static let margin: CGFloat = 40
@@ -510,6 +529,7 @@ struct KeyField: View {
                 .foregroundStyle(Theme.ink3)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .dimsWhenDisabled()
         } else {
             SecureField("", text: $text, prompt: Text(prompt))
                 .labelsHidden()

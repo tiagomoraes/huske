@@ -166,13 +166,12 @@ struct ConfigView: View {
                         ? "Calls and videos, with echo removed from the microphone."
                         : "Calls and videos.")
             }
-            if systemAudioOn {
-                ConfigToggle(
-                    key: "echo_cancel", fallback: true,
-                    title: "Remove echo",
-                    detail: "Takes what your speakers play out of the microphone, so remote "
-                        + "voices aren't written twice. Headphones don't need it.")
-            }
+            ConfigToggle(
+                key: "echo_cancel", fallback: true,
+                title: "Remove echo",
+                detail: "Takes what your speakers play out of the microphone, so remote "
+                    + "voices aren't written twice. Headphones don't need it.")
+                .disabled(!systemAudioOn)
         } header: {
             Text("Sources")
         }
@@ -222,13 +221,12 @@ struct ConfigView: View {
                 key: "speech_gated", fallback: true,
                 title: "Skip long silences",
                 detail: "Quiet stretches aren't recorded, and a long pause ends the piece.")
-            if config.bool("speech_gated", default: true) {
-                ConfigDurationPicker(
-                    key: "silence_split_seconds", fallback: 60,
-                    title: "Pause that ends a piece",
-                    unit: .seconds,
-                    presets: [5, 10, 30, 60, 120, 300, 600])
-            }
+            ConfigDurationPicker(
+                key: "silence_split_seconds", fallback: 60,
+                title: "Pause that ends a piece",
+                unit: .seconds,
+                presets: [5, 10, 30, 60, 120, 300, 600])
+                .disabled(!config.bool("speech_gated", default: true))
             ConfigDurationPicker(
                 key: "chunk_minutes", fallback: 15,
                 title: "Longest piece",
@@ -257,16 +255,15 @@ struct ConfigView: View {
                 key: "keep_audio",
                 title: "Keep the audio",
                 detail: "A compressed copy of each piece stays next to its transcript.")
-            if config.bool("keep_audio") {
-                ConfigPicker(
-                    key: "keep_audio_format", fallback: "opus",
-                    title: "Audio format",
-                    options: [
-                        ("opus", "Opus, smallest"),
-                        ("flac", "FLAC, lossless"),
-                        ("wav", "WAV, uncompressed"),
-                    ])
-            }
+            ConfigPicker(
+                key: "keep_audio_format", fallback: "opus",
+                title: "Audio format",
+                options: [
+                    ("opus", "Opus, smallest"),
+                    ("flac", "FLAC, lossless"),
+                    ("wav", "WAV, uncompressed"),
+                ])
+                .disabled(!config.bool("keep_audio"))
         } header: {
             Text("Storage")
         }
@@ -279,13 +276,12 @@ struct ConfigView: View {
                 key: "screenshots_enabled",
                 title: "Take screenshots",
                 detail: "Every display, on an interval, kept with the transcript.")
-            if config.bool("screenshots_enabled") {
-                ConfigDurationPicker(
-                    key: "screenshots_interval_seconds", fallback: 60,
-                    title: "Every",
-                    unit: .seconds,
-                    presets: [10, 15, 30, 60, 120, 300, 600])
-            }
+            ConfigDurationPicker(
+                key: "screenshots_interval_seconds", fallback: 60,
+                title: "Every",
+                unit: .seconds,
+                presets: [10, 15, 30, 60, 120, 300, 600])
+                .disabled(!config.bool("screenshots_enabled"))
             ConfigToggle(
                 key: "menu_bar_enabled", fallback: true,
                 title: "Menu bar icon for terminal recordings",
@@ -297,6 +293,8 @@ struct ConfigView: View {
 
     private var recordingAdvancedSection: some View {
         Section {
+            // Hidden rather than dimmed: this is the switch's own key, and
+            // while the switch is off its value is "off", not a capture way.
             if systemAudioOn {
                 ConfigPicker(
                     key: "system_audio_backend", fallback: "auto",
@@ -308,20 +306,25 @@ struct ConfigView: View {
                         ("sck", "ScreenCaptureKit"),
                     ])
             }
-            ConfigToggle(
-                key: "capture_sync", fallback: true,
-                title: "Record both on one clock",
-                detail: "Keeps the microphone and your Mac's audio in step for echo removal. "
-                    + "Falls back to separate streams if a microphone can't join.")
-            ConfigPicker(
-                key: "echo_dedup", fallback: "drop",
-                title: "Lines heard twice",
-                detail: "When the microphone also caught what your Mac played.",
-                options: [
-                    ("drop", "Remove the copy"),
-                    ("annotate", "Keep, marked as echo"),
-                    ("off", "Keep both"),
-                ])
+            // Both only mean something with your Mac's audio in the
+            // recording: one clock for two streams, copies of what it played.
+            Group {
+                ConfigToggle(
+                    key: "capture_sync", fallback: true,
+                    title: "Record both on one clock",
+                    detail: "Keeps the microphone and your Mac's audio in step for echo removal. "
+                        + "Falls back to separate streams if a microphone can't join.")
+                ConfigPicker(
+                    key: "echo_dedup", fallback: "drop",
+                    title: "Lines heard twice",
+                    detail: "When the microphone also caught what your Mac played.",
+                    options: [
+                        ("drop", "Remove the copy"),
+                        ("annotate", "Keep, marked as echo"),
+                        ("off", "Keep both"),
+                    ])
+            }
+            .disabled(!systemAudioOn)
         } header: {
             Text("Advanced")
         }
@@ -518,50 +521,53 @@ struct ConfigView: View {
                 title: "Clean up transcripts",
                 detail: "With a language model, after each transcript is saved. "
                     + "The original is always kept.")
-            ConfigPicker(
-                key: "distill_backend", fallback: "mlx",
-                title: "Runs on",
-                detail: backend == "mlx"
-                    ? "Downloads on first use and runs on this Mac. Nothing to install." : nil,
-                options: [
-                    ("mlx", "Built-in model (Qwen)"),
-                    ("ollama", "Ollama"),
-                ])
-            if backend == "ollama" {
-                CuratedPicker(
-                    title: "Model",
-                    explicit: config.isExplicit("distill_model"),
+            Group {
+                ConfigPicker(
+                    key: "distill_backend", fallback: "mlx",
+                    title: "Runs on",
+                    detail: backend == "mlx"
+                        ? "Downloads on first use and runs on this Mac. Nothing to install." : nil,
                     options: [
-                        ("qwen3.5:0.8b", "Qwen3.5 0.8B, lightest"),
-                        ("qwen3.5:2b", "Qwen3.5 2B, a bit stronger"),
-                        ("qwen3.5:4b", "Qwen3.5 4B, heavier"),
-                    ],
-                    value: config.string("distill_model"),
-                    customTitle: "Model tag",
-                    customPrompt: "Any pulled Ollama tag"
-                ) { config.set("distill_model", to: .string($0)) }
-                CommittingTextField(
-                    title: "Endpoint",
-                    explicit: config.isExplicit("distill_endpoint"),
-                    value: config.string("distill_endpoint", default: "http://127.0.0.1:11434"),
-                    prompt: "http://127.0.0.1:11434",
-                    monospaced: true
-                ) { config.set("distill_endpoint", to: .string($0)) }
-            } else {
-                CuratedPicker(
-                    title: "Model",
-                    explicit: config.isExplicit("distill_model"),
-                    options: [
-                        ("mlx-community/Qwen3.5-0.8B-4bit", "Qwen3.5 0.8B, lightest"),
-                        ("mlx-community/Qwen3.5-2B-4bit", "Qwen3.5 2B, a bit stronger"),
-                        ("mlx-community/Qwen3.5-4B-4bit", "Qwen3.5 4B, heavier"),
-                    ],
-                    value: config.string(
-                        "distill_model", default: "mlx-community/Qwen3.5-0.8B-4bit"),
-                    customTitle: "Hugging Face repo",
-                    customPrompt: "mlx-community/…"
-                ) { config.set("distill_model", to: .string($0)) }
+                        ("mlx", "Built-in model (Qwen)"),
+                        ("ollama", "Ollama"),
+                    ])
+                if backend == "ollama" {
+                    CuratedPicker(
+                        title: "Model",
+                        explicit: config.isExplicit("distill_model"),
+                        options: [
+                            ("qwen3.5:0.8b", "Qwen3.5 0.8B, lightest"),
+                            ("qwen3.5:2b", "Qwen3.5 2B, a bit stronger"),
+                            ("qwen3.5:4b", "Qwen3.5 4B, heavier"),
+                        ],
+                        value: config.string("distill_model"),
+                        customTitle: "Model tag",
+                        customPrompt: "Any pulled Ollama tag"
+                    ) { config.set("distill_model", to: .string($0)) }
+                    CommittingTextField(
+                        title: "Endpoint",
+                        explicit: config.isExplicit("distill_endpoint"),
+                        value: config.string("distill_endpoint", default: "http://127.0.0.1:11434"),
+                        prompt: "http://127.0.0.1:11434",
+                        monospaced: true
+                    ) { config.set("distill_endpoint", to: .string($0)) }
+                } else {
+                    CuratedPicker(
+                        title: "Model",
+                        explicit: config.isExplicit("distill_model"),
+                        options: [
+                            ("mlx-community/Qwen3.5-0.8B-4bit", "Qwen3.5 0.8B, lightest"),
+                            ("mlx-community/Qwen3.5-2B-4bit", "Qwen3.5 2B, a bit stronger"),
+                            ("mlx-community/Qwen3.5-4B-4bit", "Qwen3.5 4B, heavier"),
+                        ],
+                        value: config.string(
+                            "distill_model", default: "mlx-community/Qwen3.5-0.8B-4bit"),
+                        customTitle: "Hugging Face repo",
+                        customPrompt: "mlx-community/…"
+                    ) { config.set("distill_model", to: .string($0)) }
+                }
             }
+            .disabled(!config.bool("distill_enabled"))
         } header: {
             Text("Cleanup")
         } footer: {

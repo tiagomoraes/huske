@@ -19,16 +19,19 @@ struct CallNamesSection: View {
                 title: "Names from calls",
                 detail: "Meet, Teams and Discord tell Huske who is talking. A line stays "
                     + "unnamed when that isn't clear.")
-            if config.bool("call_names", default: true) {
+            // Off, the permission and your names stay in view, dimmed.
+            Group {
                 LabeledContent {
                     if model.accessibility.trusted {
                         Text("Allowed")
+                            .dimsWhenDisabled()
                     } else {
                         Button("Allow…") { model.accessibility.showGuide() }
                     }
                 } label: {
-                    Text("Accessibility")
-                    Text("Huske reads names from the call window. It never clicks or changes anything there.")
+                    SettingTitle("Accessibility")
+                    SettingDetail(
+                        "Huske reads names from the call window. It never clicks or changes anything there.")
                 }
                 CommittingTextField(
                     title: "Your names",
@@ -40,6 +43,7 @@ struct CallNamesSection: View {
                     width: 220
                 ) { commitNames($0) }
             }
+            .disabled(!config.bool("call_names", default: true))
         } header: {
             Text("Calls")
         }

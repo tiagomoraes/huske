@@ -94,7 +94,9 @@ struct GeneralSettings: View {
                         set: { model.setOpenAtLogin($0) }
                     )
                 ) {
-                    Text("Open Huske at login")
+                    // The title fades with the switch; the reason it can't be
+                    // used stays readable.
+                    SettingTitle("Open Huske at login")
                     if !model.canManageLoginItem {
                         Text("Available in the packaged Huske.app.")
                     }

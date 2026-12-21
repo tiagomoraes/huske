@@ -30,9 +30,14 @@ struct CalendarSettingsSection: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await recheck() }
         }
-        if calendar.enabled && calendar.access.canRead {
+        // Until a calendar is connected, what it would drive stays in view
+        // with its values, dimmed: connecting is the way in.
+        if calendar.supported {
+            let connected = calendar.enabled && calendar.access.canRead
             Section { meetingOptions } header: { Text("Meetings") }
+                .disabled(!connected)
             Section { transcriptOptions } header: { Text("Transcripts") }
+                .disabled(!connected)
         }
     }
 
@@ -169,13 +174,18 @@ struct CalendarSettingsSection: View {
             detail: "Click a reminder to join the call. Huske records only when you choose Join "
                 + "and record or Record only from its Options.",
             isOn: $calendar.remindersEnabled)
-        if calendar.remindersEnabled {
-            Picker("When", selection: $calendar.reminderLeadMinutes) {
-                ForEach(MeetingReminderPlanner.leadChoices, id: \.self) { minutes in
-                    Text(MeetingReminderPlanner.leadLabel(minutes)).tag(minutes)
-                }
+        Picker(selection: $calendar.reminderLeadMinutes) {
+            ForEach(MeetingReminderPlanner.leadChoices, id: \.self) { minutes in
+                Text(MeetingReminderPlanner.leadLabel(minutes)).tag(minutes)
             }
-            .pickerStyle(.menu)
+        } label: {
+            SettingTitle("When")
+        }
+        .pickerStyle(.menu)
+        .disabled(!calendar.remindersEnabled)
+        // What stands between a reminder and the screen: only worth saying
+        // while reminders are on.
+        if calendar.remindersEnabled {
             if notifications == .denied {
                 SettingsNoticeRow(
                     kind: .error,
@@ -216,11 +226,13 @@ struct CalendarSettingsSection: View {
                         + (metadataBinding.wrappedValue == "attendees" ? " or who was in it" : "")
                         + ". It syncs with your transcripts. E-mail addresses and call links are "
                         + "never written.")
+                    .dimsWhenDisabled()
             }
             .pickerStyle(.menu)
         } else {
             Text("Naming meetings in transcripts needs a newer engine. Update huske to turn it on.")
                 .foregroundStyle(Theme.ink2)
+                .dimsWhenDisabled()
         }
     }
 

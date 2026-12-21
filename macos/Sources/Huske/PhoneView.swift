@@ -334,8 +334,12 @@ struct PhoneReceivingGroup: View {
                     PhoneHairline()
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         PhoneRowGlyph(symbol: "power")
+                            .dimsWhenDisabled()
                         LoginOfferRow()
                     }
+                    // Opening at login is for receiving: with receiving off
+                    // the offer waits, dimmed, until it is on again.
+                    .disabled(!phone.enabled)
                     .padding(.vertical, PhoneMetrics.rowPadding)
                     .padding(.horizontal, 2)
                 }
@@ -424,6 +428,7 @@ struct LoginOfferRow: View {
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .dimsWhenDisabled()
             HStack(spacing: 8) {
                 Button("Open at Login") { phone.acceptOpenAtLogin() }
                     .buttonStyle(SecondaryButtonStyle())

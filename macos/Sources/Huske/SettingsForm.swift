@@ -48,6 +48,7 @@ struct SettingsSectionHeader: View {
                         .fontWeight(.regular)
                         .foregroundStyle(Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .dimsWhenDisabled()
                 }
             }
             Spacer(minLength: 8)
@@ -56,8 +57,36 @@ struct SettingsSectionHeader: View {
                     .font(.figures(11.5))
                     .fontWeight(.regular)
                     .foregroundStyle(Theme.ink2)
+                    .dimsWhenDisabled()
             }
         }
+    }
+}
+
+// MARK: - a setting that depends on a switch
+
+/// Words in a setting dim with it. SwiftUI greys a disabled control but not
+/// the text beside it: in a grouped Form a disabled row's title and line stay
+/// at full strength, so a switched-off group would still read as live. The
+/// settings pieces below apply this to their own words, so one
+/// `.disabled(!parentOn)` over a group of rows dims all of it alike.
+struct DimsWhenDisabled: ViewModifier {
+    /// How far a switched-off setting's words fade.
+    static let opacity = 0.45
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isEnabled ? 1 : Self.opacity)
+            .motion(Theme.easeFast, value: isEnabled)
+    }
+}
+
+extension View {
+    /// Fades these words while the setting they belong to is disabled.
+    func dimsWhenDisabled() -> some View {
+        modifier(DimsWhenDisabled())
     }
 }
 
@@ -75,6 +104,7 @@ struct SettingTitle: View {
 
     var body: some View {
         Text(title)
+            .dimsWhenDisabled()
     }
 }
 
@@ -90,11 +120,14 @@ struct SettingDetail: View {
     }
 
     var body: some View {
-        if let color {
-            Text(.init(text)).foregroundStyle(color)
-        } else {
-            Text(.init(text))
+        Group {
+            if let color {
+                Text(.init(text)).foregroundStyle(color)
+            } else {
+                Text(.init(text))
+            }
         }
+        .dimsWhenDisabled()
     }
 }
 
@@ -322,6 +355,7 @@ struct CommittingTextField: View {
                 .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .dimsWhenDisabled()
         } else {
             TextField("", text: $draft, prompt: Text(prompt))
                 .labelsHidden()
@@ -359,13 +393,18 @@ struct CommittingTextEditor: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
     @Environment(\.screenRendering) private var rendering
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// SwiftUI's `TextEditor` stays editable under `.disabled` (its text view
+    /// ignores it), so a disabled editor shows its words instead.
+    private var showsText: Bool { rendering || !isEnabled }
 
     /// One line of 13 pt system text with the editor's line spacing.
     private static let lineHeight: CGFloat = 19
     private static let verticalInset: CGFloat = 12
 
     private var height: CGFloat {
-        let text = rendering ? value : draft
+        let text = showsText ? value : draft
         let lines = max(
             text.components(separatedBy: "\n").count,
             text.isEmpty ? placeholder.components(separatedBy: "\n").count : 1)
@@ -380,13 +419,18 @@ struct CommittingTextEditor: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if rendering {
+            if showsText {
                 Text(value.isEmpty ? placeholder : value)
                     .font(.ui(13))
                     .foregroundStyle(value.isEmpty ? Theme.ink3 : Theme.ink)
                     .lineSpacing(2)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
+                    .dimsWhenDisabled()
+                    // Still a text field to VoiceOver, announced as dimmed.
+                    .accessibilityRepresentation {
+                        TextField(placeholder, text: .constant(value))
+                    }
             } else {
                 TextEditor(text: $draft)
                     .font(.ui(13))
@@ -532,11 +576,13 @@ struct SettingsNoticeRow: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
+                .dimsWhenDisabled()
             Text(.init(text))
                 .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .dimsWhenDisabled()
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
             }
@@ -607,6 +653,7 @@ struct FieldNote: View {
             .foregroundStyle(color)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
+            .dimsWhenDisabled()
     }
 }
 

@@ -246,8 +246,10 @@ struct FormToggle: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             Text(title)
+                .dimsWhenDisabled()
             if let detail {
                 Text(detail)
+                    .dimsWhenDisabled()
             }
         }
     }
@@ -269,5 +271,6 @@ struct FormNote: View {
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .dimsWhenDisabled()
     }
 }
