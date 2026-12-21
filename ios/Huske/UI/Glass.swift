@@ -214,8 +214,8 @@ enum GlassShape {
 
 extension View {
     /// A bar the content scrolls under. iOS 26: `safeAreaBar`, so the scroll
-    /// edge is the system's. Before: a plain inset on the system bar
-    /// material, never a painted gradient.
+    /// edge is the system's. Before: a plain inset; floating panels bring
+    /// their own material, and a docked row draws the system `.bar` itself.
     func bottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
         modifier(BottomBar(bar: bar()))
     }
@@ -250,12 +250,7 @@ private struct BottomBar<Bar: View>: ViewModifier {
 
     private func fallback(_ content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            bar
-                .frame(maxWidth: .infinity)
-                .background(.bar, ignoresSafeAreaEdges: .bottom)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Brand.hairline).frame(height: 0.5)
-                }
+            bar.frame(maxWidth: .infinity)
         }
     }
 }

@@ -138,6 +138,10 @@ struct RootView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
+        .background(.bar, ignoresSafeAreaEdges: .bottom)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Brand.hairline).frame(height: 0.5)
+        }
     }
 
     /// Where recordings go, in a few words under the title. The system draws
