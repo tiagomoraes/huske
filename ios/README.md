@@ -85,7 +85,8 @@ crypto library is ever added. The plan for TestFlight and the App Store is in
 | `HuskeUITests` | `HuskeScreenshots` scheme: screenshot tour for design review, Action button tests, pairing-link feedback |
 
 Fonts (IBM Plex) are bundled directly from `macos/Sources/Huske/Resources/Fonts`.
-The app icon is rendered by `scripts/generate-icon.swift`.
+The app icon is `design/icon/Huske.icon` (Icon Composer), shared with the Mac;
+building it needs Xcode 26 or newer. `design/icon/export.sh` renders every appearance.
 
 ## Shortcuts
 
