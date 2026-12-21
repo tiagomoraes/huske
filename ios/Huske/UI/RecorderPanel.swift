@@ -206,7 +206,7 @@ struct RecorderPanel: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .controlSize(.extraLarge)
-        .tint(.primary)
+        .tint(Color.primary)
         .accessibilityLabel(paused ? "Resume recording" : "Pause recording")
     }
 

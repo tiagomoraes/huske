@@ -74,6 +74,7 @@ struct RecordingDetailView: View {
             .padding(.bottom, 28)
             .motion(Brand.easeFast, value: copiedWithTimestamps)
         }
+        .softBottomScrollEdge()
         .onScrollGeometryChange(for: Bool.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top > 76
         } action: { _, scrolledPastHeader in
