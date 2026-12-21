@@ -32,7 +32,6 @@ struct MacSettingsView: View {
                 .motion(Brand.ease, value: app.pendingInvite)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Brand.canvas.ignoresSafeArea())
             .navigationTitle("Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -42,8 +41,6 @@ struct MacSettingsView: View {
                 }
             }
         }
-        .presentationBackground(Brand.canvas)
-        .tint(Brand.ink)
     }
 }
 

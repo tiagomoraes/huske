@@ -122,7 +122,6 @@ struct RecordingDetailView: View {
                 .accessibilityLabel("More")
             }
         }
-        .tint(Brand.ink)
         .alert("Rename recording", isPresented: $renaming) {
             TextField("Title", text: $draftTitle)
             Button("Cancel", role: .cancel) {}

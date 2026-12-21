@@ -9,8 +9,9 @@ struct HuskeApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // The brick AccentColor tints what the system would tint blue
+            // (links, form buttons, the text cursor). Red stays recording's.
             RootView(app: app)
-                .tint(Brand.ink)
         }
     }
 }
