@@ -36,6 +36,8 @@ This project uses semantic versioning after the first public release.
   elapsed time, the live level as a single line, and the last lines
   transcribed. Levels in dB, the chunk and queue, memory, the activity log,
   and the screenshot and cleanup switches moved behind the **ⓘ** button.
+  The live line keeps going while you are on another page: coming back to
+  Now shows what was heard meanwhile, instead of starting flat again.
 - **Transcripts lists conversations, not chunks.** The pieces of one
   recording read as one document, set in New York with speaker names and
   times from the start. Search, **Original / Cleaned**, **Copy Text** and the

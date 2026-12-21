@@ -814,7 +814,7 @@ private struct SaidLine: View {
 struct LiveTrace: View {
     let snapshot: ControlSnapshot
 
-    @State private var buffer = TraceBuffer()
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.screenRendering) private var rendering
 
@@ -824,11 +824,9 @@ struct LiveTrace: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving || reduceMotion || rendering)) { context in
-            let trace: TraceBuffer.Trace = rendering
-                ? TraceBuffer.preview
-                : buffer.advance(
-                    to: context.date,
-                    db: moving ? max(snapshot.peakMicDb, snapshot.peakSystemDb) : -120)
+            let trace: LevelTrace.Trace = rendering
+                ? LevelTrace.preview
+                : model.session.levelTrace.advance(to: context.date)
             let flat = !moving || (reduceMotion && !rendering)
             let lit = moving
             Canvas { context, size in
@@ -843,7 +841,7 @@ struct LiveTrace: View {
 
 private enum TraceDrawing {
     @MainActor
-    static func draw(_ trace: TraceBuffer.Trace, flat: Bool, lit: Bool, in context: inout GraphicsContext, size: CGSize) {
+    static func draw(_ trace: LevelTrace.Trace, flat: Bool, lit: Bool, in context: inout GraphicsContext, size: CGSize) {
         let mid = size.height / 2
         let right = size.width - 4
         let step: CGFloat = 2.2
@@ -893,57 +891,6 @@ private enum TraceDrawing {
         let dot = Path(ellipseIn: CGRect(x: now.x - 3.6, y: now.y - 3.6, width: 7.2, height: 7.2))
         context.fill(dot, with: .color(lit ? Theme.signal : Theme.ink3))
     }
-}
-
-/// The trace's memory: the smoothed level, sampled 30 times a second. Lives
-/// outside SwiftUI state, like `MeterEngine`: the timeline drives redraws and
-/// this only advances on demand.
-final class TraceBuffer {
-    struct Trace: Sendable {
-        let samples: [Double]
-        /// How many samples were ever taken, so the shape travels with them.
-        let seq: Int
-    }
-
-    static let capacity = 320
-    private static let rate = 30.0
-
-    /// Starts full and silent, so the line spans the width from the first
-    /// frame instead of growing in from the right.
-    private var samples = [Double](repeating: 0, count: capacity)
-    private var seq = 0
-    private var meter = SmoothedMeter(attackTau: 0.05, releaseTau: 0.22)
-    private var last: Date?
-
-    func advance(to now: Date, db: Double) -> Trace {
-        meter.step(targetDb: db, now: now)
-        guard let last else {
-            self.last = now
-            return Trace(samples: samples, seq: seq)
-        }
-        let due = Int(now.timeIntervalSince(last) * Self.rate)
-        if due > 0 {
-            for _ in 0..<min(due, Self.capacity) {
-                samples.append(meter.level)
-                seq += 1
-            }
-            if samples.count > Self.capacity {
-                samples.removeFirst(samples.count - Self.capacity)
-            }
-            self.last = due > Self.capacity ? now : last.addingTimeInterval(Double(due) / Self.rate)
-        }
-        return Trace(samples: samples, seq: seq)
-    }
-
-    /// Someone talking, for the offscreen renderer.
-    static let preview: Trace = {
-        let samples = (0..<capacity).map { i -> Double in
-            let t = Double(i)
-            let phrase = max(0, sin(t * 0.045) * 0.8 + sin(t * 0.13) * 0.35)
-            return min(1, 0.18 + phrase * 0.62)
-        }
-        return Trace(samples: samples, seq: capacity)
-    }()
 }
 
 // MARK: - notices
