@@ -305,43 +305,52 @@ struct TranscriptsView: View {
         }
     }
 
-    /// The system's list: its selection, arrow keys, type-to-select and
-    /// context menus, with a section per day whose header stays pinned under
-    /// the toolbar's hard edge.
+    /// The conversations, a section per day. The selection is a neutral
+    /// wash drawn by the row, never the system's accent fill: like the
+    /// sidebar, the place you're in shows by contrast, not colour. Arrow keys
+    /// move it and the list follows.
     private var list: some View {
-        List(selection: $selection) {
-            ForEach(groups, id: \.day) { group in
-                Section(Self.dayTitle(group.day)) {
-                    ForEach(group.stretches) { stretch in
-                        TranscriptRowLabel(stretch: stretch, glance: glance)
-                            .padding(.vertical, 4)
-                            .listRowSeparator(.hidden)
+        let stretches = allStretches
+        return ScrollViewReader { proxy in
+            PaneScroll {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(groups, id: \.day) { group in
+                        ListHeader(Self.dayTitle(group.day))
+                            .padding(.horizontal, 22)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                        ForEach(group.stretches) { stretch in
+                            TranscriptListRow(
+                                stretch: stretch,
+                                glance: glance,
+                                selected: selectedStretch?.id == stretch.id
+                            ) {
+                                selection = stretch.id
+                            }
+                            .padding(.horizontal, 12)
+                            .id(stretch.id)
+                        }
+                    }
+                    if hiddenCount > 0 {
+                        loadMoreRow
                     }
                 }
-                .listSectionSeparator(.hidden)
+                .padding(.bottom, 16)
             }
-            if hiddenCount > 0 {
-                loadMoreRow
-            }
-        }
-        .listStyle(.inset)
-        // One ground for the pane: the canvas runs under list and document.
-        .scrollContentBackground(.hidden)
-        .scrollEdge(.hard)
-        .contextMenu(forSelectionType: URL.self) { ids in
-            let urls = allStretches.filter { ids.contains($0.id) }.flatMap { $0.entries.map(\.url) }
-            if !urls.isEmpty {
-                Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting(urls)
+            .scrollEdge(.hard)
+            .focusable()
+            .focusEffectDisabled()
+            .onMoveCommand { direction in
+                guard !stretches.isEmpty else { return }
+                let current = selectedStretch.flatMap { s in stretches.firstIndex { $0.id == s.id } }
+                let next: Int
+                switch direction {
+                case .down: next = current.map { min($0 + 1, stretches.count - 1) } ?? 0
+                case .up: next = current.map { max($0 - 1, 0) } ?? 0
+                default: return
                 }
-                Button("Open in Default Editor") {
-                    urls.forEach { NSWorkspace.shared.open($0) }
-                }
-                Divider()
-                Button("Copy Path") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
-                }
+                selection = stretches[next].id
+                withMotion(Theme.easeFast) { proxy.scrollTo(stretches[next].id, anchor: .center) }
             }
         }
     }
@@ -349,14 +358,11 @@ struct TranscriptsView: View {
     /// Bottom sentinel: opens the next page as it scrolls into view, and stays
     /// clickable so the window can still be opened without a trackpad.
     private var loadMoreRow: some View {
-        Button("Show Older") {
+        ShowOlderRow {
             visibleLimit += Self.pageSize
         }
-        .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.ink3, hoverTint: Theme.ink2))
+        .padding(.horizontal, 12)
         .help("Show older transcripts")
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .listRowSeparator(.hidden)
         // Recreated on each bump so the sentinel re-fires while it stays in
         // view.
         .id(visibleLimit)
@@ -415,14 +421,70 @@ struct TranscriptsView: View {
 
 // MARK: - row
 
-/// A conversation in the list: its title and length, then the first thing
-/// said in the reading face. On the system's selection (focused, in the
-/// accent) it takes the selection's text colours.
+/// "Show Older" at the foot of the list, washed under the pointer like a
+/// row. Its hover lives here, so the row recreated on each page starts clean.
+private struct ShowOlderRow: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("Show Older")
+                .font(.ui(12))
+                .foregroundStyle(hovering ? Theme.ink2 : Theme.ink3)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .rowWash(selected: false, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .pointingCursor(hovering: $hovering)
+        .motion(Theme.easeFast, value: hovering)
+    }
+}
+
+/// A conversation in the list, as a button with its own neutral wash.
+struct TranscriptListRow: View {
+    let stretch: TranscriptStretch
+    let glance: (URL) -> TranscriptGlance?
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            TranscriptRowLabel(stretch: stretch, glance: glance)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .rowWash(selected: selected, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .pointingCursor(hovering: $hovering)
+        .motion(Theme.easeFast, value: hovering)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .contextMenu {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(stretch.entries.map(\.url))
+            }
+            Button("Open in Default Editor") {
+                stretch.entries.forEach { NSWorkspace.shared.open($0.url) }
+            }
+            Divider()
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(
+                    stretch.entries.map(\.url.path).joined(separator: "\n"), forType: .string)
+            }
+        }
+    }
+}
+
+/// A conversation's title and length, then the first thing said in the
+/// reading face.
 struct TranscriptRowLabel: View {
     let stretch: TranscriptStretch
     let glance: (URL) -> TranscriptGlance?
-
-    @Environment(\.backgroundProminence) private var prominence
 
     private var duration: Int {
         stretch.entries.reduce(0) { $0 + (glance($1.url)?.durationSeconds ?? 0) }
@@ -433,28 +495,27 @@ struct TranscriptRowLabel: View {
     }
 
     var body: some View {
-        let onAccent = prominence == .increased
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(stretch.title)
                     .font(.ui(13, .medium))
-                    .foregroundStyle(onAccent ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.ink))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Spacer(minLength: 6)
                 Text(TranscriptsView.durationLabel(duration))
                     .font(.figures(11.5))
-                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3))
+                    .foregroundStyle(Theme.ink3)
             }
             if let excerpt {
                 Text("“\(excerpt)”")
                     .font(.reading(13))
-                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink2))
+                    .foregroundStyle(Theme.ink2)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
                 Text(stretch.startTime)
                     .font(.figures(12))
-                    .foregroundStyle(onAccent ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3))
+                    .foregroundStyle(Theme.ink3)
             }
         }
         .accessibilityElement(children: .combine)
