@@ -113,6 +113,14 @@ struct HuskeApp: App {
                     model.windowOpener = { openWindow(id: "main") }
                 }
             }
+            // The Dock's recording light follows the session from here, the
+            // one view that lives as long as the app does.
+            .onChange(
+                of: RecordingLight(busy: model.session.isBusy, snapshot: model.session.snapshot),
+                initial: true
+            ) { _, light in
+                DockTile.show(light)
+            }
     }
 
     private var menuBarState: HuskeMenuBarState {

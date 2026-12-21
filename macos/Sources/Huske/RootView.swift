@@ -103,15 +103,6 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.accessibility.refresh()
         }
-        .onChange(of: model.session.snapshot?.recording) { _, recording in
-            // Recording state at a glance from the Dock, matching the menu bar.
-            NSApp.dockTile.badgeLabel = recording == true ? "REC" : nil
-        }
-        .onChange(of: model.session.isBusy) { _, busy in
-            if !busy {
-                NSApp.dockTile.badgeLabel = nil
-            }
-        }
     }
 
     /// The engine can name speakers, the person hasn't turned that off, and
@@ -275,17 +266,17 @@ struct SidebarRow: View {
                 Text(pane.title)
                     .foregroundStyle(ink)
                 Spacer(minLength: 4)
-                if pane == .record, isRecording {
+                if pane == .record, light != .off {
                     // The recording light: red while it records, dimmed
-                    // while paused, like the toolbar mark.
+                    // while paused, as on the Dock icon.
                     Circle()
-                        .fill(isPaused ? Theme.ink3 : Theme.signal)
+                        .fill(light == .dimmed ? Theme.ink3 : Theme.signal)
                         .frame(width: 7, height: 7)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityHidden(true)
                 }
             }
-            .motion(Theme.settle, value: isRecording)
+            .motion(Theme.settle, value: light)
         } icon: {
             // The words' colour, always, so macOS 27's accent-tinted sidebar
             // symbols don't apply: the symbol never changes on its own.
@@ -311,12 +302,8 @@ struct SidebarRow: View {
     /// `ink2` at rest, `ink` under the pointer and where you are.
     private var ink: Color { isSelected || hovering ? Theme.ink : Theme.ink2 }
 
-    private var isRecording: Bool {
-        model.session.isBusy && model.session.snapshot?.recording == true
-    }
-
-    private var isPaused: Bool {
-        model.session.snapshot?.paused == true
+    private var light: RecordingLight {
+        RecordingLight(busy: model.session.isBusy, snapshot: model.session.snapshot)
     }
 
     /// iPhone recordings that have left the phone but aren't transcripts yet.
@@ -326,7 +313,7 @@ struct SidebarRow: View {
 
     private var accessibilityLabel: String {
         switch pane {
-        case .record where isRecording: return isPaused ? "Now, paused" : "Now, recording"
+        case .record where light != .off: return light == .dimmed ? "Now, paused" : "Now, recording"
         case .phone where phoneOnTheWay > 0:
             return "iPhone, \(phoneOnTheWay) recording\(phoneOnTheWay == 1 ? "" : "s") on the way"
         default: return pane.title
