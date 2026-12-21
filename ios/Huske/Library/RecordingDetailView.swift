@@ -20,6 +20,7 @@ struct RecordingDetailView: View {
     @State private var confirmingDelete = false
     @State private var showNavTitle = false
     @State private var copiedWithTimestamps = false
+    @State private var copiedTranscript = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -94,11 +95,16 @@ struct RecordingDetailView: View {
             try? await Task.sleep(for: .seconds(1.8))
             copiedWithTimestamps = false
         }
+        .task(id: copiedTranscript) {
+            guard copiedTranscript else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            copiedTranscript = false
+        }
         .toolbar {
             // One group, icons only: on iOS 26 it shares one glass capsule.
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let text = copyableText(recording) {
-                    CopyTranscriptButton(text: text)
+                    CopyTranscriptButton(text: text, copied: $copiedTranscript)
                 }
                 if recording.capture == .complete {
                     ShareLink(
@@ -201,10 +207,11 @@ struct RecordingDetailView: View {
 }
 
 /// One tap puts the whole transcript on the clipboard; the glyph answers in
-/// place with a check (and a tap), then goes back.
+/// place with a check (and a tap), then goes back. The state lives with the
+/// screen: a toolbar item's own state doesn't reliably redraw the bar.
 private struct CopyTranscriptButton: View {
     let text: String
-    @State private var copied = false
+    @Binding var copied: Bool
 
     var body: some View {
         Button {
@@ -217,11 +224,6 @@ private struct CopyTranscriptButton: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .accessibilityLabel(copied ? "Transcript copied" : "Copy transcript")
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2.5))
-            copied = false
-        }
     }
 }
 
@@ -511,14 +513,11 @@ struct TranscriptView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// One element to VoiceOver; with a playable time it is a button that
+    /// says "Play from 21 seconds" before the words.
     private func runView(time: MarginTime?, source: String, text: String) -> some View {
         runLayout(time: time, source: source, text: text)
             .accessibilityElement(children: .combine)
-            .accessibilityActions {
-                if let seconds = time?.seconds, let onPlayFrom {
-                    Button("Play from \(Format.spokenDuration(seconds))") { onPlayFrom(seconds) }
-                }
-            }
     }
 
     @ViewBuilder
@@ -563,7 +562,7 @@ struct TranscriptView: View {
                     .padding(.vertical, -8)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: time.label))
+            .accessibilityLabel("Play from \(Format.spokenDuration(seconds))")
         } else {
             label
         }

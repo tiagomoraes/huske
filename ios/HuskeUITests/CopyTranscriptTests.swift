@@ -37,7 +37,7 @@ final class CopyTranscriptTests: XCTestCase {
         app.launch()
 
         let copy = app.buttons["Copy transcript"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 15), "a transcribed recording offers Copy above its text")
+        XCTAssertTrue(copy.waitForExistence(timeout: 15), "a transcribed recording offers Copy in the navigation bar")
         XCTAssertTrue(copy.isHittable)
         save("copy-01-before")
 
