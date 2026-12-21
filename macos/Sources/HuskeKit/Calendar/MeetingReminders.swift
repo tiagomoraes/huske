@@ -45,11 +45,11 @@ public enum ReminderAction: String, Sendable, CaseIterable {
 /// button, while two or more fold into a single "Options" menu, listed in this
 /// order; the expanded notification (its chevron) lists them as full-width
 /// buttons, also in this order. There is no way to mark one as the primary.
-/// So "Join and record" always comes first, and a plain click on a reminder
+/// So "Join and Record" always comes first, and a plain click on a reminder
 /// with a call link joins it (never records). A reminder for a meeting Huske
 /// is already recording offers only Join, as a direct button.
 public enum ReminderCategory: String, Sendable, CaseIterable {
-    /// A call link, Huske not recording: Join and record, Record only, Join only.
+    /// A call link, Huske not recording: Join and Record, Record Only, Join Only.
     case linkIdle = "huske.meeting.link.idle"
     /// A call link, Huske recording: Join.
     case linkRecording = "huske.meeting.link.recording"
@@ -73,9 +73,9 @@ public enum ReminderCategory: String, Sendable, CaseIterable {
     public func title(of action: ReminderAction) -> String {
         let alongside = actions.count > 1
         switch action {
-        case .joinAndRecord: return "Join and record"
-        case .record: return alongside ? "Record only" : "Record"
-        case .join: return alongside ? "Join only" : "Join"
+        case .joinAndRecord: return "Join and Record"
+        case .record: return alongside ? "Record Only" : "Record"
+        case .join: return alongside ? "Join Only" : "Join"
         }
     }
 }
@@ -143,7 +143,7 @@ public struct ReminderTarget: Equatable, Sendable {
 /// so that a reminder shows once. Without it, a reminder clicked or closed
 /// (and so gone from Notification Center) whose meeting is still planned —
 /// before its start, or within `startedGrace` after — would show again at the
-/// next re-plan, and a re-plan follows right after "Join and record" starts a
+/// next re-plan, and a re-plan follows right after "Join and Record" starts a
 /// recording. Codable: the app keeps it across launches, so relaunching Huske
 /// doesn't repeat a reminder either.
 public struct ReminderLedger: Codable, Equatable, Sendable {

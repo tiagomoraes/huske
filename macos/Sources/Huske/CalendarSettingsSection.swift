@@ -172,7 +172,7 @@ struct CalendarSettingsSection: View {
         FormToggle(
             "Remind me about meetings",
             detail: "Click a reminder to join the call. Huske records only when you choose Join "
-                + "and record or Record only from its Options.",
+                + "and Record or Record Only from its Options.",
             isOn: $calendar.remindersEnabled)
         Picker(selection: $calendar.reminderLeadMinutes) {
             ForEach(MeetingReminderPlanner.leadChoices, id: \.self) { minutes in
