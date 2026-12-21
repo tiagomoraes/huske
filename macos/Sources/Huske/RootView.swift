@@ -236,10 +236,14 @@ private struct SidebarListRow: View {
 struct SidebarSelectionPill: View {
     let selected: Bool
     var hovering = false
+    /// In a window behind others the pill fades, as the system's does.
+    @WindowActive private var windowActive
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-            .fill(selected ? Theme.sidebarSelection : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
+            .fill(selected
+                ? Theme.sidebarSelection.opacity(windowActive ? 1 : 0.6)
+                : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
             .padding(.horizontal, 10)
             .motion(Theme.easeFast, value: selected)
             .motion(Theme.easeFast, value: hovering)

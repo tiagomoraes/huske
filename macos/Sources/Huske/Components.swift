@@ -128,6 +128,46 @@ extension View {
     }
 }
 
+// MARK: - window state
+
+/// Whether the window draws as the one in front. Hand-drawn washes and
+/// highlights fade with it, as the system's own selection does; state (the
+/// recording red) stays. `appearsActive` from the macOS 27 SDK on, AppKit's
+/// control-active state before.
+@propertyWrapper
+struct WindowActive: DynamicProperty {
+    #if compiler(>=6.4)
+    @Environment(\.appearsActive) private var appearsActive
+    var wrappedValue: Bool { appearsActive }
+    #else
+    @Environment(\.controlActiveState) private var state
+    var wrappedValue: Bool { state != .inactive }
+    #endif
+
+    init() {}
+}
+
+// MARK: - clocks
+
+/// A running clock: each second the digits that change roll over instead
+/// of swapping (a plain swap with Reduce Motion).
+private struct TickingDigits: ViewModifier {
+    let value: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.numericText(countsDown: false))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: value)
+    }
+}
+
+extension View {
+    func tickingDigits(_ value: String) -> some View {
+        modifier(TickingDigits(value: value))
+    }
+}
+
 // MARK: - notices and empty states
 
 /// A quiet sentence about something that needs attention, with the way to

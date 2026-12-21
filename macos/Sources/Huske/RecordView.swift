@@ -610,8 +610,10 @@ struct SessionClock: View {
     }
 
     private func clockText(at date: Date, startedAt: Date) -> some View {
-        Text(Self.format(date.timeIntervalSince(startedAt)))
+        let text = Self.format(date.timeIntervalSince(startedAt))
+        return Text(text)
             .font(font)
+            .tickingDigits(text)
             .kerning(kerning)
             .foregroundStyle(tint)
             .help(showsHelp ? (endedAt == nil ? "Session duration" : "Recorded duration") : "")

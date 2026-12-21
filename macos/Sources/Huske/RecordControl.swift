@@ -485,13 +485,13 @@ private struct RecordLabelButtonStyle: ButtonStyle {
     private struct StyledBody: View {
         let configuration: Configuration
         @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.controlActiveState) private var activeState
+        @WindowActive private var windowActive
 
         var body: some View {
             configuration.label
                 .font(.ui(13, .medium))
                 .foregroundStyle(
-                    activeState == .inactive ? Theme.ink : Theme.onSignal.opacity(isEnabled ? 1 : 0.7))
+                    windowActive ? Theme.onSignal.opacity(isEnabled ? 1 : 0.7) : Theme.ink)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .contentShape(Capsule())

@@ -345,7 +345,7 @@ enum ScreenRenderer {
             .environment(\.colorScheme, dark ? .dark : .light)
             // Drawn as in the window in front, without taking focus from
             // the app that has it (AppKit's own chrome stays inactive).
-            .environment(\.controlActiveState, .key)
+            .modifier(DrawnAsKeyWindow())
             .frame(width: size.width, height: size.height)
         let host = NSHostingView(
             rootView: windowed
@@ -1073,6 +1073,17 @@ enum ScreenRenderer {
         TranscriptDocumentPane.previewDocuments[dir + "100200_a1c4e7f2_001.md"] = TranscriptParser.parse(first)
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.md"] = TranscriptParser.parse(cleaned)
         TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.asr.txt"] = TranscriptParser.parse(raw)
+    }
+}
+
+/// SwiftUI's side of drawing as the window in front (see `WindowActive`).
+private struct DrawnAsKeyWindow: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        content.environment(\.appearsActive, true)
+        #else
+        content.environment(\.controlActiveState, .key)
+        #endif
     }
 }
 

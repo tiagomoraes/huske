@@ -295,6 +295,7 @@ struct MenuBarPopover: View {
     private func clockText(_ interval: TimeInterval, dimmed: Bool) -> some View {
         Text(Self.format(interval))
             .font(.figures(36, .light))
+            .tickingDigits(Self.format(interval))
             .kerning(-1.2)
             .foregroundStyle(dimmed ? Theme.ink3 : Theme.ink)
             .accessibilityLabel("Recording for \(Self.format(interval))")
