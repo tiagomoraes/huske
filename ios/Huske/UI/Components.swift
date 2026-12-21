@@ -284,8 +284,12 @@ enum Format {
     }
 
     static func relative(_ date: Date, now: Date = Date()) -> String {
-        if now.timeIntervalSince(date) < 45 { return "just now" }
-        return date.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        // Non-breaking spaces: "25 minutes ago" wraps as one piece, never
+        // as "25" at the end of a line and "minutes ago" on the next.
+        let text = now.timeIntervalSince(date) < 45
+            ? "just now"
+            : date.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        return text.replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
     /// Shared deletion warning across Library and Detail screens.
