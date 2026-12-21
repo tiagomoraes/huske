@@ -179,6 +179,7 @@ private struct StaticShell<Detail: View>: View {
                 Spacer()
                 SidebarFooter()
                     .padding(.horizontal, -10)
+                    .padding(.bottom, -10)
             }
             .padding(.horizontal, 10)
             .padding(.top, 52)
@@ -202,10 +203,11 @@ private struct StaticShell<Detail: View>: View {
 
 // MARK: - sidebar
 
-/// Three places and a way to Settings. No wordmark, no version, no boxes:
-/// the window already says it is Huske, and the sidebar's job is to say where
-/// you are. State shows only when it matters — a red dot on Now while
-/// recording, a count on iPhone while recordings are on their way.
+/// Three places. No wordmark, no version, no boxes, and no Settings (it is
+/// ⌘, and the app menu, as in every Mac app): the window already says it is
+/// Huske, and the sidebar's job is to say where you are. State shows only
+/// when it matters — a red dot on Now while recording, a count on iPhone
+/// while recordings are on their way. The dot is the sidebar's one colour.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
@@ -228,20 +230,27 @@ struct SidebarView: View {
 
 /// A sidebar row with its pill: the row says where it goes, the pill shows
 /// the place you're in and, fainter, the one under the pointer.
+///
+/// Selection is contrast only, as in Linear: at rest the words and the
+/// symbol are `ink2`; under the pointer and selected both are `ink`. The
+/// weight, the symbol's variant and width never change, and nothing is
+/// tinted. A hand-drawn pill rather than `List(selection:)`, which paints a
+/// focused list's row solid in the accent.
 private struct SidebarListRow: View {
     @Environment(AppModel.self) private var model
     let pane: Pane
     @State private var hovering = false
 
     var body: some View {
-        SidebarRow(pane: pane)
+        SidebarRow(pane: pane, hovering: hovering)
             .pointingCursor(hovering: $hovering)
             .listRowBackground(SidebarSelectionPill(selected: model.pane == pane, hovering: hovering))
     }
 }
 
-/// The place you're in: a neutral pill, inset like the system's own sidebar
-/// selection, never coloured. Under the pointer, the footer's fainter wash.
+/// The place you're in: a neutral pill (`sidebarSelection`), inset like the
+/// system's own sidebar selection, never coloured. Under the pointer, the
+/// same wash at 60%.
 struct SidebarSelectionPill: View {
     let selected: Bool
     var hovering = false
@@ -258,11 +267,13 @@ struct SidebarSelectionPill: View {
 struct SidebarRow: View {
     @Environment(AppModel.self) private var model
     let pane: Pane
+    var hovering = false
 
     var body: some View {
         Label {
             HStack(spacing: 6) {
                 Text(pane.title)
+                    .foregroundStyle(ink)
                 Spacer(minLength: 4)
                 if pane == .record, isRecording {
                     // The recording light: red while it records, dimmed
@@ -276,11 +287,12 @@ struct SidebarRow: View {
             }
             .motion(Theme.settle, value: isRecording)
         } icon: {
+            // The words' colour, always, so macOS 27's accent-tinted sidebar
+            // symbols don't apply: the symbol never changes on its own.
             Image(systemName: pane.symbol)
-                // The place you're in takes the accent on its symbol alone,
-                // like Apple's sidebars; the others stay quiet chrome.
-                .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+                .foregroundStyle(ink)
         }
+        .motion(Theme.easeFast, value: isSelected || hovering)
         .badge(pane == .phone ? phoneOnTheWay : 0)
         // The full height of the row, so clicks and hover land anywhere on
         // the pill, not only on the words (a row's ideal height is unchanged).
@@ -295,6 +307,9 @@ struct SidebarRow: View {
     }
 
     private var isSelected: Bool { model.pane == pane }
+
+    /// `ink2` at rest, `ink` under the pointer and where you are.
+    private var ink: Color { isSelected || hovering ? Theme.ink : Theme.ink2 }
 
     private var isRecording: Bool {
         model.session.isBusy && model.session.snapshot?.recording == true
@@ -319,73 +334,24 @@ struct SidebarRow: View {
     }
 }
 
-/// Pinned to the sidebar's floor, set apart by space alone: Settings, and a
-/// quiet note when a newer Huske.app exists.
+/// The sidebar's floor: empty, except for a quiet note when a newer
+/// Huske.app exists. Settings is not here (⌘, and the app menu have it).
 struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let update = model.appUpdate {
-                UpdateChip(release: update)
-            }
-            SettingsLink {
-                Label("Settings", systemImage: "gearshape")
-            }
-            .buttonStyle(SidebarFooterButtonStyle())
-            .help("Settings (⌘,)")
-        }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 10)
-    }
-}
-
-/// A footer action drawn like a sidebar row, so it reads as one of them.
-struct SidebarFooterButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .labelStyle(SidebarFooterLabelStyle())
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(
-                            configuration.isPressed
-                                ? Theme.selection
-                                : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-                .pointingCursor(hovering: $hovering)
-                .motion(Theme.easeFast, value: hovering)
-        }
-    }
-}
-
-private struct SidebarFooterLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 7) {
-            configuration.icon
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.ink2)
-                .frame(width: 20)
-            configuration.title
-                .font(.ui(13))
-                .foregroundStyle(Theme.ink)
+        if let update = model.appUpdate {
+            UpdateChip(release: update)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
         }
     }
 }
 
 /// A newer Huske.app exists. Deliberately quiet: it sits on the sidebar's
 /// floor, never in front of a session, and it links out rather than
-/// pretending the app can replace itself.
+/// pretending the app can replace itself. It follows the rows' rule: `ink2`
+/// at rest, `ink` and the faint pill under the pointer, never the accent.
 struct UpdateChip: View {
     let release: AppRelease
     @State private var hovering = false
@@ -397,9 +363,9 @@ struct UpdateChip: View {
                     .font(.system(size: 14))
                     .frame(width: 20)
                 Text("Huske \(release.tag) is out")
-                    .font(.ui(12.5, .medium))
+                    .font(.ui(12.5))
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .background(
