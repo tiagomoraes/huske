@@ -113,6 +113,7 @@ struct LibraryView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.bottom, 16, for: .scrollContent)
+                .softBottomScrollEdge()
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting { onUserScroll() }
                 }

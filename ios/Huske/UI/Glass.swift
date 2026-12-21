@@ -376,3 +376,28 @@ private struct SheetCloseButton: ViewModifier {
         }
     }
 }
+
+// MARK: - scroll edge
+
+extension View {
+    /// iOS 26: the soft scroll edge under the bottom bars, asked for
+    /// explicitly so it holds while the recorder's bar replaces the toolbar.
+    func softBottomScrollEdge() -> some View {
+        modifier(SoftBottomScrollEdge())
+    }
+}
+
+private struct SoftBottomScrollEdge: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .bottom)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

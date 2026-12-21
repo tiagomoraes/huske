@@ -6,6 +6,10 @@
 // container), never two layers.
 //
 // Idle, the shutter lives in the library's bottom bar (RootView).
+//
+// Words and glyphs on the glass use the hierarchical styles (.primary,
+// .secondary, .tertiary), never a fixed ink: the glass picks their vibrancy
+// for whatever is beneath it, tinted or clear.
 
 import SwiftUI
 
@@ -69,11 +73,11 @@ struct RecorderPanel: View {
                 HStack(spacing: 6) {
                     Text(recorder.title)
                         .font(.ui(.headline, .semibold))
-                        .foregroundStyle(Brand.ink)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Image(systemName: "pencil")
                         .font(.ui(.footnote, .semibold))
-                        .foregroundStyle(Brand.ink2)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
@@ -118,7 +122,7 @@ struct RecorderPanel: View {
             setExpanded(false)
         } label: {
             Capsule()
-                .fill(Brand.ink3.opacity(0.45))
+                .fill(.tertiary)
                 .frame(width: 36, height: 5)
                 .frame(width: 72, height: 20)
                 .contentShape(Rectangle())
@@ -137,7 +141,7 @@ struct RecorderPanel: View {
             VStack(spacing: 4) {
                 phaseBadge
                 Text(recorder.notice ?? recorder.inputName)
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .font(.ui(.caption, .medium))
@@ -145,9 +149,9 @@ struct RecorderPanel: View {
         } else {
             HStack(spacing: 6) {
                 phaseBadge
-                Text("·").foregroundStyle(Brand.ink3)
+                Text("·").foregroundStyle(.tertiary)
                 Text(recorder.notice ?? recorder.inputName)
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .font(.ui(.caption, .medium))
@@ -162,7 +166,7 @@ struct RecorderPanel: View {
             case .recording:
                 StatusDot(color: Brand.signal, size: 7, pulsing: true)
                 Text("Recording")
-                    .foregroundStyle(Brand.ink)
+                    .foregroundStyle(.primary)
             case .paused(.interruption):
                 StatusDot(color: Brand.warn, size: 7, pulsing: false)
                 Text("Paused by a call")
@@ -170,7 +174,7 @@ struct RecorderPanel: View {
             case .paused:
                 StatusDot(color: Brand.ink3, size: 7, pulsing: false)
                 Text("Paused")
-                    .foregroundStyle(Brand.ink2)
+                    .foregroundStyle(.secondary)
             case .idle:
                 EmptyView()
             }
@@ -202,7 +206,7 @@ struct RecorderPanel: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .controlSize(.extraLarge)
-        .tint(Brand.ink)
+        .tint(.primary)
         .accessibilityLabel(paused ? "Resume recording" : "Pause recording")
     }
 
@@ -220,12 +224,13 @@ struct RecorderPanel: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(recorder.title)
                             .font(.ui(.subheadline, .semibold))
-                            .foregroundStyle(Brand.ink)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                         Text(paused ? "Paused · \(Format.duration(recorder.elapsed))" : Format.duration(recorder.elapsed))
                             .font(.figures(.footnote))
-                            .foregroundStyle(Brand.ink2)
-                            .contentTransition(.numericText())
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText(value: recorder.elapsed))
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: Int(recorder.elapsed))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -243,7 +248,8 @@ struct RecorderPanel: View {
             } label: {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
                     .font(.ui(.body, .semibold))
-                    .foregroundStyle(Brand.ink)
+                    .foregroundStyle(.primary)
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -285,7 +291,7 @@ struct RecorderPanel: View {
 }
 
 /// The elapsed time — the largest thing on screen, in light tabular SF numerals,
-/// tenths in quiet tertiary ink. Scales with Dynamic Type while keeping clean
+/// tenths in the tertiary style. Scales with Dynamic Type while keeping clean
 /// deck proportions even past the hour mark (`1:02:34.5`).
 struct ElapsedReadout: View {
     let elapsed: TimeInterval
@@ -293,21 +299,26 @@ struct ElapsedReadout: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var mainSize: CGFloat = 58
     @ScaledMetric(relativeTo: .title2) private var tenthsSize: CGFloat = 26
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let tenths = Int((elapsed * 10).rounded(.down)) % 10
         HStack(alignment: .firstTextBaseline, spacing: 0) {
+            // Whole seconds roll over; tenths change in place (10 Hz would
+            // be a blur). Reduce Motion: every digit changes in place.
             Text(Format.duration(elapsed))
                 .font(.fixedFigures(min(mainSize, 70), .light))
-                .foregroundStyle(paused ? Brand.ink2 : Brand.ink)
+                .foregroundStyle(paused ? .secondary : .primary)
+                .contentTransition(reduceMotion ? .identity : .numericText(value: elapsed))
+                .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: Int(elapsed))
             Text(".\(tenths)")
                 .font(.fixedFigures(min(tenthsSize, 30), .light))
-                .foregroundStyle(Brand.ink3)
+                .foregroundStyle(.tertiary)
+                .contentTransition(.identity)
         }
         .kerning(-1.4)
         .lineLimit(1)
         .minimumScaleFactor(0.72)
-        .contentTransition(.identity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(paused ? "Paused at" : "Elapsed")
         .accessibilityValue(Format.spokenDuration(elapsed))
@@ -374,7 +385,7 @@ struct LiveTraceView: View {
             var base = Path()
             base.move(to: CGPoint(x: 0, y: mid))
             base.addLine(to: CGPoint(x: size.width, y: mid))
-            context.stroke(base, with: .color(Brand.hairline), lineWidth: 1)
+            context.stroke(base, with: .style(.quaternary), lineWidth: 1)
 
             let flat = !active || reduceMotion || levels.isEmpty
             let samples = levels
@@ -417,12 +428,12 @@ struct LiveTraceView: View {
             }
             context.stroke(
                 path,
-                with: .color(active ? Brand.ink : Brand.ink3),
+                with: active ? .style(.primary) : .style(.tertiary),
                 style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
 
             let tip = points.last ?? CGPoint(x: right, y: mid)
             let dotRect = CGRect(x: tip.x - 3.8, y: tip.y - 3.8, width: 7.6, height: 7.6)
-            context.fill(Path(ellipseIn: dotRect), with: .color(active ? Brand.signal : Brand.ink3))
+            context.fill(Path(ellipseIn: dotRect), with: active ? .color(Brand.signal) : .style(.tertiary))
         }
     }
 }
