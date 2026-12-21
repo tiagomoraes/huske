@@ -16,6 +16,15 @@ This project uses semantic versioning after the first public release.
   compact in `models_root`. It refuses the model in use and never deletes a
   folder you pointed it at. `huske models --json` reports `removable` and
   `disk_mb` for each model.
+- **A meeting reminder when the meeting starts, with three choices.** With a
+  calendar connected, Huske.app reminds you as a meeting begins. This is the
+  new default; a lead of 1–10 minutes you chose before is kept. When Huske
+  isn't recording, the reminder offers **Join and record**, **Record only** or
+  **Join only**, with Join and record first in the notification's Options
+  menu. When Huske is already recording it offers just **Join**. The buttons
+  follow recording as soon as it starts or stops, a meeting found just after
+  it began (the Mac woke, Huske launched) still gets its reminder, and a
+  reminder no longer shows a second time after you click it.
 
 ### Changed
 

@@ -162,14 +162,17 @@ struct CalendarSettingsSection: View {
     @ViewBuilder
     private var meetingOptions: some View {
         @Bindable var calendar = model.calendar
+        // macOS folds a reminder's buttons into its Options menu, so the
+        // detail says where recording lives.
         FormToggle(
-            "Remind me before meetings",
-            detail: "Click a reminder to join the call. Only its Join and record button starts recording.",
+            "Remind me about meetings",
+            detail: "Click a reminder to join the call. Huske records only when you choose Join "
+                + "and record or Record only from its Options.",
             isOn: $calendar.remindersEnabled)
         if calendar.remindersEnabled {
             Picker("When", selection: $calendar.reminderLeadMinutes) {
                 ForEach(MeetingReminderPlanner.leadChoices, id: \.self) { minutes in
-                    Text(minutes == 1 ? "1 minute before" : "\(minutes) minutes before").tag(minutes)
+                    Text(MeetingReminderPlanner.leadLabel(minutes)).tag(minutes)
                 }
             }
             .pickerStyle(.menu)
