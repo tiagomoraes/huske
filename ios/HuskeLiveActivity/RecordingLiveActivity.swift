@@ -287,19 +287,14 @@ private struct PauseResumeFace: View {
     }
 }
 
+/// The app's Stop: the shutter's ring around the same rounded square.
 private struct StopFace: View {
     let diameter: CGFloat
 
     var body: some View {
-        ZStack {
-            Circle()
-                .strokeBorder(Brand.Live.ink.opacity(0.32), lineWidth: 1.5)
-            RoundedRectangle(cornerRadius: diameter * 0.09, style: .continuous)
-                .fill(Brand.Live.signal)
-                .frame(width: diameter * 0.38, height: diameter * 0.38)
-        }
-        .frame(width: diameter, height: diameter)
-        .contentShape(Circle())
+        ShutterFace(
+            diameter: diameter, closed: true,
+            ringColor: Brand.Live.ink.opacity(0.32), signal: Brand.Live.signal)
     }
 }
 

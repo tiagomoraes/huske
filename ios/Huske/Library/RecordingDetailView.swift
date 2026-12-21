@@ -271,7 +271,7 @@ private struct PlayerBar: View {
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 4)
-        .glassSurface(in: GlassShape.floating(minimum: 26, fallback: Brand.radiusXL))
+        .glassSurface(in: GlassShape.floating(minimum: 28, fallback: Brand.radiusXL))
         .padding(.horizontal, 10)
         .padding(.bottom, 2)
         .sensoryFeedback(.impact(weight: .light), trigger: transportTick)
