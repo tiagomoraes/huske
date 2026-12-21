@@ -608,8 +608,10 @@ struct PopoverRecordControl: View {
         }
         .buttonStyle(FaceStyle(
             phase: phase, title: title, detail: detail, hovering: hovering && phase == .ready))
+        .pointingCursor(hovering: $hovering)
+        // Outside the cursor modifier, so it reads the disabled state: no
+        // hand while the engine starts or can't.
         .disabled(phase != .ready)
-        .hoverTracking($hovering)
         .motion(Theme.easeFast, value: hovering)
         .motion(Theme.morph, value: phase)
         .help(help)
@@ -813,7 +815,7 @@ private struct PopoverMenuRow: View {
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
-        .hoverTracking($hovering)
+        .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
     }
 }
@@ -864,7 +866,7 @@ private struct PopoverLaterRow<MenuItems: View>: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .hoverTracking($hovering)
+        .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
     }
 }

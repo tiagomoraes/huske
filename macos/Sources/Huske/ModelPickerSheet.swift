@@ -288,7 +288,7 @@ private struct ModelRow: View {
                     deleteAction
                 }
             }
-            .buttonStyle(.link)
+            .buttonStyle(.pointingLink)
             .font(.ui(12))
             .padding(.top, 3)
         }
@@ -360,7 +360,7 @@ private struct ModelRow: View {
                     .font(.ui(12))
                     .foregroundStyle(Theme.ink2)
                 Button("Stop") { store.cancelTry() }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pointingLink)
                     .font(.ui(12))
             }
             .padding(.top, 6)
@@ -395,7 +395,7 @@ private struct ModelRow: View {
                         .foregroundStyle(Theme.ink)
                 }
                 Button("Stop") { store.cancelDownload(compactID) }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pointingLink)
                     .font(.ui(12))
                     .help("Stop downloading and keep the current model.")
             }
@@ -421,7 +421,7 @@ private struct ModelRow: View {
                         .foregroundStyle(Theme.ink2)
                 }
                 Button("Stop") { store.cancelCompact() }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pointingLink)
                     .font(.ui(12))
             }
             .padding(.top, 6)
@@ -503,7 +503,7 @@ private struct ModelRow: View {
                 .padding(.vertical, 3)
                 .help(choosing ? "Downloading. Huske switches to it when it's done." : "Downloading.")
                 Button("Cancel") { store.cancelDownload(item.id) }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pointingLink)
                     .font(.ui(12))
                     .help(
                         choosing

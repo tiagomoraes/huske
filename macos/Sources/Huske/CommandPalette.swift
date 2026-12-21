@@ -596,8 +596,8 @@ private struct PaletteRowView: View {
             .rowWash(selected: selected)
         }
         .buttonStyle(.plain)
-        // A list, not links: the arrow stays an arrow.
-        .hoverTracking($hovering)
+        // Hover moves the selection, so the wash follows the pointer.
+        .pointingCursor(hovering: $hovering)
         .onChange(of: hovering) { _, isOver in
             if isOver { select() }
         }

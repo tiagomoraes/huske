@@ -256,7 +256,7 @@ private struct RowMoreMenu<Items: View>: View {
             .buttonStyle(.borderless)
             .menuIndicator(.hidden)
             .fixedSize()
-            .hoverTracking($hovering)
+            .pointingCursor(hovering: $hovering)
             .motion(Theme.easeFast, value: hovering)
             .help("More")
             .accessibilityLabel(accessibilityName)

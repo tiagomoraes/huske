@@ -250,8 +250,7 @@ struct SidebarView: View {
         // panes from the keyboard.
         List {
             ForEach(Pane.allCases) { pane in
-                SidebarRow(pane: pane)
-                    .listRowBackground(SidebarSelectionPill(selected: model.pane == pane))
+                SidebarListRow(pane: pane)
             }
         }
         .listStyle(.sidebar)
@@ -261,16 +260,32 @@ struct SidebarView: View {
     }
 }
 
+/// A sidebar row with its pill: the row says where it goes, the pill shows
+/// the place you're in and, fainter, the one under the pointer.
+private struct SidebarListRow: View {
+    @Environment(AppModel.self) private var model
+    let pane: Pane
+    @State private var hovering = false
+
+    var body: some View {
+        SidebarRow(pane: pane)
+            .pointingCursor(hovering: $hovering)
+            .listRowBackground(SidebarSelectionPill(selected: model.pane == pane, hovering: hovering))
+    }
+}
+
 /// The place you're in: a neutral pill, inset like the system's own sidebar
-/// selection, never coloured.
+/// selection, never coloured. Under the pointer, the footer's fainter wash.
 struct SidebarSelectionPill: View {
     let selected: Bool
+    var hovering = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-            .fill(selected ? Theme.sidebarSelection : Color.clear)
+            .fill(selected ? Theme.sidebarSelection : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
             .padding(.horizontal, 10)
             .motion(Theme.easeFast, value: selected)
+            .motion(Theme.easeFast, value: hovering)
     }
 }
 
@@ -301,7 +316,9 @@ struct SidebarRow: View {
                 .foregroundStyle(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
         }
         .badge(pane == .phone ? phoneOnTheWay : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The full height of the row, so clicks and hover land anywhere on
+        // the pill, not only on the words (a row's ideal height is unchanged).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { model.pane = pane }
         .accessibilityElement(children: .combine)
@@ -380,7 +397,7 @@ struct SidebarFooterButtonStyle: ButtonStyle {
                                 : (hovering ? Theme.selection.opacity(0.6) : Color.clear))
                 )
                 .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
-                .hoverTracking($hovering)
+                .pointingCursor(hovering: $hovering)
                 .motion(Theme.easeFast, value: hovering)
         }
     }

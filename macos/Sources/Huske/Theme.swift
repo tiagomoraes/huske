@@ -255,7 +255,7 @@ private struct CapsuleButtonBody: View {
             .contentShape(Capsule())
             .scaleEffect(!reduceMotion && pressed ? 0.98 : 1)
             .opacity(isEnabled ? 1 : 0.42)
-            .hoverTracking($hovering)
+            .pointingCursor(hovering: $hovering)
             .motion(Theme.easeFast, value: hovering)
             .motion(Theme.easeFast, value: pressed)
     }
@@ -448,6 +448,22 @@ struct LinkButtonStyle: ButtonStyle {
     }
 }
 
+/// The system's link button (`.link`) with the pointing hand of a link:
+/// SwiftUI draws the link but leaves the arrow. For links among the system's
+/// own controls (Settings, the model sheet), where Huske's `LinkButtonStyle`
+/// would read as a different control. Disabled, the arrow stays.
+struct PointingLinkButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(.link)
+            .pointingCursor()
+    }
+}
+
+extension PrimitiveButtonStyle where Self == PointingLinkButtonStyle {
+    static var pointingLink: PointingLinkButtonStyle { PointingLinkButtonStyle() }
+}
+
 /// Every on/off setting: the words on the left, the switch pinned to the
 /// row's trailing edge. AppKit's own `.switch` style hugs its label, so each
 /// switch in a card used to land wherever its subtitle happened to end.
@@ -520,15 +536,22 @@ enum ControlSizeVariant {
 }
 
 extension View {
-    /// Pointing-hand cursor over clickable custom controls. Pass a binding to
-    /// also receive hover — tracked by AppKit, so it stays correct while
-    /// scrolling and is never blocked by overlays (unlike `.onHover`).
+    /// Pointing-hand cursor over clickable controls Huske draws itself
+    /// (capsules, icon buttons, rows, chips, sidebar rows, popover rows,
+    /// links). Pass a binding to also receive hover — tracked by AppKit, so it
+    /// stays correct while scrolling and is never blocked by overlays (unlike
+    /// `.onHover`). Controls macOS draws (switches, pop-up menus, segmented
+    /// controls, push buttons, toolbar items, fields) keep the system's arrow.
+    ///
+    /// Disabled means the arrow and no hover, read from `isEnabled` where this
+    /// is applied: put `.disabled` outside it (or inside a button style's
+    /// body), never between the control and this modifier.
     func pointingCursor(hovering: Binding<Bool>? = nil) -> some View {
         modifier(PointerHoverModifier(hovering: hovering, pointingHand: true))
     }
 
-    /// Hover tracking with the arrow cursor kept: for native-feeling chrome
-    /// (sidebar rows, toolbar controls) where a pointing hand would be wrong.
+    /// Hover tracking with the arrow cursor kept: for hover that is not a
+    /// click target (a reveal on a row that does nothing itself).
     func hoverTracking(_ hovering: Binding<Bool>) -> some View {
         modifier(PointerHoverModifier(hovering: hovering, pointingHand: false))
     }

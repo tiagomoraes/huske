@@ -137,7 +137,7 @@ struct ConnectView: View {
             Button("Use an SSH Key Instead") {
                 manualRequested = true
             }
-            .buttonStyle(.link)
+            .buttonStyle(.pointingLink)
         }
     }
 
@@ -254,7 +254,7 @@ struct ConnectView: View {
         HStack(spacing: 8) {
             if choosingRepository {
                 Button("Keep the Current Repository") { choosingRepository = false }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pointingLink)
             }
             Spacer()
             if github.loadingShared || github.working {
@@ -313,7 +313,7 @@ struct ConnectView: View {
                     manualRequested = false
                     model.github.connect(binary: model.binaryURL)
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.pointingLink)
             }
             Spacer()
             Button("Create a Private Repository…") { openURL(Self.newRepositoryURL) }

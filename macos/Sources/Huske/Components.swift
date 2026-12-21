@@ -98,7 +98,7 @@ struct IconButton: View {
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.4)
-        .hoverTracking($hovering)
+        .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
         .help(help)
         .accessibilityLabel(help)

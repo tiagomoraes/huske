@@ -301,17 +301,10 @@ struct TranscriptsView: View {
     /// Bottom sentinel: opens the next page as it scrolls into view, and stays
     /// clickable so the window can still be opened without a trackpad.
     private var loadMoreRow: some View {
-        Button {
+        ShowOlderRow {
             visibleLimit += Self.pageSize
-        } label: {
-            Text("Show Older")
-                .font(.ui(12))
-                .foregroundStyle(Theme.ink3)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
         .help("Show older transcripts")
         // Recreated on each bump so the sentinel re-fires while it stays in
         // view; skipped under ImageRenderer, where every row lays out at once.
@@ -373,6 +366,27 @@ private struct TranscriptSearch: ViewModifier {
 
 // MARK: - row
 
+/// "Show Older" at the foot of the list, washed under the pointer like a
+/// row. Its hover lives here, so the row recreated on each page starts clean.
+private struct ShowOlderRow: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("Show Older")
+                .font(.ui(12))
+                .foregroundStyle(hovering ? Theme.ink2 : Theme.ink3)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .rowWash(selected: false, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .pointingCursor(hovering: $hovering)
+        .motion(Theme.easeFast, value: hovering)
+    }
+}
+
 struct TranscriptListRow: View {
     let stretch: TranscriptStretch
     let glance: (URL) -> TranscriptGlance?
@@ -419,7 +433,7 @@ struct TranscriptListRow: View {
             .rowWash(selected: selected, hovering: hovering)
         }
         .buttonStyle(.plain)
-        .hoverTracking($hovering)
+        .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
@@ -915,7 +929,7 @@ private struct TranscriptListMoreMenu<Items: View>: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .hoverTracking($hovering)
+        .pointingCursor(hovering: $hovering)
         .motion(Theme.easeFast, value: hovering)
         .help("Transcripts folder")
     }

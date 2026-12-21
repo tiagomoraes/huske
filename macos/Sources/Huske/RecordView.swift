@@ -968,7 +968,7 @@ struct MicrophoneMenu: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .hoverTracking($hovering)
+            .pointingCursor(hovering: $hovering)
             .motion(Theme.easeFast, value: hovering)
             .onAppear { model.session.refreshDevices() }
             .help("Switch the microphone. Takes effect right away.")

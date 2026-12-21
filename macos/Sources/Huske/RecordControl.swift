@@ -434,7 +434,9 @@ struct TransportButtonStyle: ButtonStyle {
                 }
                 .contentShape(Capsule())
                 .opacity(isEnabled ? 1 : 0.4)
-                .hoverTracking($hovering)
+                // Huske draws these (the toolbar only lends its glass), so
+                // they take the hand like every other control Huske draws.
+                .pointingCursor(hovering: $hovering)
                 .motion(Theme.easeFast, value: hovering)
         }
     }
