@@ -620,7 +620,7 @@ const SettingsBody = ({ tab }) => {
             <Row t={<span className="check"><i style={{ background: "#2B7A52" }}/>Personal</span>} c={<Toggle on={false} label="Personal calendar"/>}/>
           </Group>
           <Group h="Meetings">
-            <Row t="Remind me about meetings" d="Click a reminder to join the call. Huske records only when you choose Join and record or Record only from its Options." c={<Toggle label="Remind me about meetings"/>}/>
+            <Row t="Remind me about meetings" d="Click a reminder to join the call. Huske records only when you choose Join and Record or Record Only from its Options." c={<Toggle label="Remind me about meetings"/>}/>
             <Row t="When" c={<Popup>At the start</Popup>}/>
             <Row t="Show the next meeting in the menu bar" d="From 15 minutes before it starts, next to the Huske mark." c={<Toggle on={false} label="Show the next meeting in the menu bar"/>}/>
           </Group>

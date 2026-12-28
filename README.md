@@ -52,7 +52,7 @@ it about your day.
   word boosting) and transcript cleanup.
 - **Calendar (Huske.app)** — reads the calendars already on your Mac (iCloud,
   Google, Exchange — no sign-in). The menu bar shows your next meeting, a
-  notification a few minutes before offers **Join and record**, and each
+  notification when it starts offers **Join and Record**, and each
   transcript names the meeting it belongs to (`meeting_title`, optionally
   `meeting_attendees`), so search finds "the weekly with Ana".
 - **Transcript cleanup (opt-in)** — a language model fixes punctuation and

@@ -11,7 +11,7 @@ This project uses semantic versioning after the first public release.
 - **Meeting reminders when the meeting starts.** With a calendar connected,
   Huske.app reminds you as a meeting begins (a lead of 1–10 minutes you chose
   before is kept). When Huske isn't recording, the reminder's Options offer
-  **Join and Record**, **Record only** and **Join only**; while recording it
+  **Join and Record**, **Record Only** and **Join Only**; while recording it
   offers **Join**. A meeting found just after it began still gets its
   reminder, and none shows twice.
 - **Delete a transcription model from this Mac.** A downloaded model's row

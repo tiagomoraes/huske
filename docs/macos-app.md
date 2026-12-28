@@ -91,9 +91,9 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   - **Reminders** are notifications at the start of a meeting (the default)
     or 1–10 minutes before it. A meeting Huske finds just after it started,
     because the Mac woke or Huske launched, gets its reminder at once. When
-    Huske isn't recording, a reminder for a call offers **Join and record**,
-    **Record only** and **Join only**. macOS gathers them in the
-    notification's **Options** menu, shown on hover, with Join and record
+    Huske isn't recording, a reminder for a call offers **Join and Record**,
+    **Record Only** and **Join Only**. macOS gathers them in the
+    notification's **Options** menu, shown on hover, with Join and Record
     first. When Huske is already recording, it offers just **Join**. Without
     a call link it offers **Record**, or nothing while recording. Only an
     action that says record starts a recording. Clicking the notification
