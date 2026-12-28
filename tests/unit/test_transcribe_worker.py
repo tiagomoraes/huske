@@ -369,3 +369,182 @@ def test_job_frontmatter_never_overrides_job_keys(tmp_path: Path) -> None:
     # A job from an older engine (no calendar fields) is unchanged.
     assert worker._job_frontmatter({"extra_frontmatter": {"title": "t"}}, start, start) == {"title": "t"}
     assert worker._job_frontmatter({}, start, start) is None
+
+
+def test_worker_skips_aec_when_system_channel_is_silent(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A silent system channel carries no echo, so WebRTC AEC3 must not run."""
+    from datetime import datetime
+
+    from tests.unit._inbox_fakes import FakeEngine, InlineWorker, install_fake_asr, silence, tone
+
+    engine = FakeEngine()
+    install_fake_asr(monkeypatch, engine)
+
+    aec_calls: list[int] = []
+    import huske.transcribe.aec as aec_mod
+
+    monkeypatch.setattr(
+        aec_mod,
+        "remove_echo",
+        lambda mic, sys_, **kw: (aec_calls.append(1), (mic, "stub"))[1],
+    )
+
+    mic_wav = tmp_path / "mic.wav"
+    sys_wav = tmp_path / "sys.wav"
+    sf.write(str(mic_wav), tone(2.0), 16_000, subtype="PCM_16")
+    sf.write(str(sys_wav), silence(2.0), 16_000, subtype="PCM_16")
+
+    now = datetime(2026, 6, 3, 12, 0, 0).astimezone()
+    job = {
+        "chunk_seq": 1,
+        "session_id": "20260603T120000_abcd1234",
+        "audio_paths": {"microphone": str(mic_wav), "system": str(sys_wav)},
+        "audio_sources": ["microphone", "system"],
+        "start_time": now.isoformat(),
+        "end_time": now.isoformat(),
+        "expected_duration_seconds": 2.0,
+        "actual_duration_seconds": 2.0,
+        "gap_seconds": 0.0,
+        "incomplete": False,
+        "output_root": str(tmp_path / "transcripts"),
+        "asr_engine": "cohere",
+        "asr_repo": "fake/repo",
+        "asr_label": "fake:test",
+        "language": None,
+        "keep_audio": False,
+        "skip_silence": True,
+        "echo_cancel": True,
+    }
+    w = InlineWorker()
+    w.start()
+    try:
+        w.submit(job)
+        res = w.poll_result(timeout=10.0)
+    finally:
+        w.stop()
+
+    assert res is not None and res["ok"] is True
+    assert aec_calls == []
+    assert engine.calls == 1  # only mic transcribed; silent system skipped
+
+
+def test_worker_keeps_aec_when_system_has_loud_non_speech_audio(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Loud non-speech speaker audio still needs AEC on the mic, even though system skips ASR."""
+    from datetime import datetime
+
+    from tests.unit._inbox_fakes import FakeEngine, InlineWorker, install_fake_asr, tone
+
+    engine = FakeEngine()
+    install_fake_asr(monkeypatch, engine)
+
+    aec_calls: list[int] = []
+    import huske.transcribe.aec as aec_mod
+
+    monkeypatch.setattr(
+        aec_mod,
+        "remove_echo",
+        lambda mic, sys_, **kw: (aec_calls.append(1), (mic, "stub"))[1],
+    )
+
+    rng = np.random.default_rng(3)
+    loud_noise = (rng.standard_normal(16_000 * 2) * 10 ** (-25.0 / 20.0)).astype(np.float32)
+    mic_wav = tmp_path / "mic.wav"
+    sys_wav = tmp_path / "sys.wav"
+    sf.write(str(mic_wav), tone(2.0), 16_000, subtype="PCM_16")
+    sf.write(str(sys_wav), loud_noise, 16_000, subtype="PCM_16")
+
+    now = datetime(2026, 6, 3, 12, 0, 0).astimezone()
+    job = {
+        "chunk_seq": 1,
+        "session_id": "20260603T120000_abcd1234",
+        "audio_paths": {"microphone": str(mic_wav), "system": str(sys_wav)},
+        "audio_sources": ["microphone", "system"],
+        "start_time": now.isoformat(),
+        "end_time": now.isoformat(),
+        "expected_duration_seconds": 2.0,
+        "actual_duration_seconds": 2.0,
+        "gap_seconds": 0.0,
+        "incomplete": False,
+        "output_root": str(tmp_path / "transcripts"),
+        "asr_engine": "cohere",
+        "asr_repo": "fake/repo",
+        "asr_label": "fake:test",
+        "language": None,
+        "keep_audio": False,
+        "skip_silence": True,
+        "echo_cancel": True,
+    }
+    w = InlineWorker()
+    w.start()
+    try:
+        w.submit(job)
+        res = w.poll_result(timeout=10.0)
+    finally:
+        w.stop()
+
+    assert res is not None and res["ok"] is True
+    assert aec_calls == [1]  # AEC still ran to clean speaker bleed from mic
+    assert engine.calls == 1  # system white noise still skipped for ASR
+
+
+def test_worker_does_not_load_model_or_arm_idle_on_silent_chunk(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """An all-silent chunk skips transcription and leaves model_resident False."""
+    from datetime import datetime
+
+    from tests.unit._inbox_fakes import FakeEngine, InlineWorker, install_fake_asr, silence
+
+    engine = FakeEngine()
+    install_fake_asr(monkeypatch, engine)
+
+    seen_resident: list[bool] = []
+    real_next = worker._next_message
+
+    def spy_next(in_q: Any, model_resident: bool, idle_unload: bool, secs: float) -> Any:
+        seen_resident.append(model_resident)
+        return real_next(in_q, model_resident, idle_unload, secs)
+
+    monkeypatch.setattr(worker, "_next_message", spy_next)
+
+    mic_wav = tmp_path / "silent.wav"
+    sf.write(str(mic_wav), silence(3.0), 16_000, subtype="PCM_16")
+    now = datetime(2026, 6, 3, 12, 0, 0).astimezone()
+    job = {
+        "chunk_seq": 1,
+        "session_id": "20260603T120000_abcd1234",
+        "audio_paths": {"microphone": str(mic_wav)},
+        "audio_sources": ["microphone"],
+        "start_time": now.isoformat(),
+        "end_time": now.isoformat(),
+        "expected_duration_seconds": 3.0,
+        "actual_duration_seconds": 3.0,
+        "gap_seconds": 0.0,
+        "incomplete": False,
+        "output_root": str(tmp_path / "transcripts"),
+        "asr_engine": "cohere",
+        "asr_repo": "fake/repo",
+        "asr_label": "fake:test",
+        "language": None,
+        "keep_audio": False,
+        "skip_silence": True,
+        "whisper_idle_unload": True,
+        "whisper_idle_unload_seconds": 10.0,
+    }
+    w = InlineWorker()
+    w.start()
+    try:
+        w.submit(job)
+        res = w.poll_result(timeout=10.0)
+    finally:
+        w.stop()
+
+    assert res is not None and res["ok"] is True
+    assert res["skipped_empty"] is True
+    assert engine.calls == 0
+    assert not mic_wav.exists()
+    assert seen_resident == [False, False]  # never armed idle-unload for an unloaded model

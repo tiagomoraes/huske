@@ -8,95 +8,59 @@ This project uses semantic versioning after the first public release.
 
 ### Added
 
-- **Delete a transcription model from this Mac.** In Huske.app, a downloaded
-  model's row offers **Delete (size)**, after a confirmation, everywhere
-  except on the model in use and during a recording. On the command line it is
-  `huske models delete <model>`. Huske deletes only what it put there itself:
-  its download in the Hugging Face cache, or a copy it converted or made
-  compact in `models_root`. It refuses the model in use and never deletes a
-  folder you pointed it at. `huske models --json` reports `removable` and
-  `disk_mb` for each model.
-- **A meeting reminder when the meeting starts, with three choices.** With a
-  calendar connected, Huske.app reminds you as a meeting begins. This is the
-  new default; a lead of 1–10 minutes you chose before is kept. When Huske
-  isn't recording, the reminder offers **Join and record**, **Record only** or
-  **Join only**, with Join and record first in the notification's Options
-  menu. When Huske is already recording it offers just **Join**. The buttons
-  follow recording as soon as it starts or stops, a meeting found just after
-  it began (the Mac woke, Huske launched) still gets its reminder, and a
-  reminder no longer shows a second time after you click it.
+- **Meeting reminders when the meeting starts.** With a calendar connected,
+  Huske.app reminds you as a meeting begins (a lead of 1–10 minutes you chose
+  before is kept). When Huske isn't recording, the reminder's Options offer
+  **Join and Record**, **Record only** and **Join only**; while recording it
+  offers **Join**. A meeting found just after it began still gets its
+  reminder, and none shows twice.
+- **Delete a transcription model from this Mac.** A downloaded model's row
+  offers **Delete**, with the space it frees, except for the model in use and
+  during a recording. On the command line: `huske models delete MODEL`. Huske
+  deletes only what it downloaded or converted itself, never a folder you
+  pointed it at.
+- **Search on the iPhone** finds recordings by title and by what was said.
+- **Dictionary as word pills.** Settings shows your words as pills, and you
+  add or fix a correction in place.
 
 ### Changed
 
-- **Huske.app has a calmer, lighter design.** System type replaces IBM Plex:
-  SF Pro for the interface, New York for transcripts, and SF Mono only for
-  commands and paths. A quieter palette keeps red for recording alone, and
-  the sidebar and toolbar are the system's own, so they pick up Liquid Glass
-  on macOS 26.
-- **Switches, the selected tab and links take a muted brick red** instead of
-  the system blue: Huske.app now declares its own accent colour, darker and
-  quieter than the recording red. A macOS accent colour you picked yourself
-  still wins. Information notices are neutral grey, on the Mac and the iPhone.
-- **The record control lives in the toolbar, on every page.** It shows Record
-  when idle. While recording it shows the Huske mark moving with the levels,
-  the elapsed time, pause, and a two-step stop. Clicking the time opens Now.
-- **Every setting is in one Settings window (⌘,)**, in six tabs: General,
-  Recording, Transcription, Sync, Calendar and Engine. Configuration, Cloud
-  sync and Doctor left the sidebar, which now holds Now, Transcripts and
-  iPhone (⌘1–3). Doctor is now **Settings → Engine → Check setup**, next to
-  the engine picker.
-- **Now is one quiet page.** It shows the meeting and who is in it, the
-  elapsed time, the live level as a single line, and the last lines
-  transcribed. Levels in dB, the chunk and queue, memory, the activity log,
-  and the screenshot and cleanup switches moved behind the **ⓘ** button.
-  The live line keeps going while you are on another page: coming back to
-  Now shows what was heard meanwhile, instead of starting flat again.
-- **Transcripts lists conversations, not chunks.** The pieces of one
-  recording read as one document, set in New York with speaker names and
-  times from the start. Search, **Original / Cleaned**, **Copy Text** and the
-  **⋯** menu are in the window toolbar. In a cleaned transcript, a dotted
-  underline marks each word cleanup changed; hover it to see what was heard.
-- **The iPhone pane is plain rows**, not boxes: paired iPhones, recordings on
-  the way and recent ones. A recording that couldn't be transcribed says so in
-  a sentence, with **Try Again**; the engine's own error is behind **Copy
-  Details**.
-- **The menu bar extra is a small glass window.** When idle it leads with
-  the record shutter (the iPhone's ring and red disc, in a capsule that names
-  the microphone it will use) and today's meetings; while recording it shows the
-  meeting's title, clock, last line transcribed, frosted Pause and ruby-tinted
-  Stop capsules, and Control Center–style footer rows.
-- **Authorial Capsule buttons and seamless chrome across macOS.** Buttons
-  across the app use a unified top-lit Capsule family, the titlebar blends
-  seamlessly into the window canvas with no grey band, and the live toolbar
-  capsule keeps symmetric concentric padding around the armed Stop state.
-- **Settings tabs are native grouped forms**, with one row per setting and
-  its explanation under it. Silence and chunk lengths are now menus of preset
-  durations.
-- **Huske for iPhone and Live Activity share the same "Still water" design.**
-  Cool porcelain/obsidian surfaces with Increase Contrast support, native
-  Apple typography (SF Pro, New York serif transcripts, SF tabular figures)
-  scaling cleanly through Accessibility Dynamic Type sizes, floating Liquid
-  Glass header pill and recording deck, the Mac's record shutter (a thin ring
-  around a solid red disc, with no glow) that closes into Stop, flat pause
-  and play buttons with no drop shadow, a flowing
-  100-sample live
-  trace, a live-scrubbing audio player with haptics, dark-enforced QR scanner
-  chrome, sanitized failure messages, and Dynamic Island / Lock Screen fixes
-  (saved-state controls, hour-long durations, camera-safe paused label, and
-  deep linking back to the active recording).
-- **Updated app icons and `DESIGN.md`** for both macOS and iOS on the unified
-  48-unit Still Water pill grid.
+- **A new design for Huske.app: quieter, and native to macOS 26.** System type
+  replaces IBM Plex (SF Pro, with New York for transcripts), the sidebar,
+  toolbar and buttons are the system's own, so they pick up Liquid Glass, and
+  red is kept for recording. Switches and links take a muted brick accent
+  instead of the system blue; an accent colour you picked yourself still wins.
+- **Three places and one Settings window.** The sidebar holds Now, Transcripts
+  and iPhone (⌘1–3), with Settings at its foot (⌘,) in six tabs. Doctor is now
+  **Settings → Engine → Check setup**.
+- **Record lives in the toolbar.** While recording it becomes the transport:
+  the Huske mark moving with the levels, the time, pause and a two-step stop.
+  The Dock icon shows a red dot.
+- **Now is one quiet page**: the meeting and who is in it, the elapsed time,
+  the live level as one line (it keeps going while you're on another page) and
+  the last lines transcribed. Levels in dB, chunks, memory and the activity log
+  are behind **ⓘ**.
+- **Transcripts lists conversations, not chunks.** The pieces of a recording
+  read as one document with speaker names. **Show Original** reveals the
+  version before cleanup, and dotted underlines mark each word it changed.
+- **A lighter menu bar window**, leading with the record button and today's
+  meetings.
+- **Pointer and hover on what you can click**, and settings that depend on a
+  switch that is off are shown dimmed instead of hidden.
+- **Huske for iPhone and the Live Activity** share the same design: system
+  navigation, a recorder that folds like a mini player, the transcript with its
+  actions in the bar and the player on glass, and a solid red record button.
+- **New app icon** on the Mac and the iPhone, made with Liquid Glass.
+- **Less work spent on silence and steady noise.** The speech detector checks
+  the voice band for the microphone and the system audio separately, keeps half
+  a second before speech starts, and doesn't wake the transcription model for a
+  piece with no speech. Audio inside a piece always stays on disk.
 
 ### Fixed
 
-- **Choosing a transcription model that isn't on this Mac downloads it
-  first.** Its row offers **Download and Use** instead of Use: the progress
-  shows in the row, and Huske switches only when the download finishes, so
-  the next recording no longer stalls, or fails, fetching the model. Cancel
-  keeps the current model. **Use the 4-bit build** and **Another model** work
-  the same way, and the separate Download link is left only on the model in
-  use. `huske models download --json` now marks a fine-tune that needs
-  converting with `code: "needs_conversion"`, as `huske models use` does.
+- **Choosing a model that isn't on this Mac downloads it first.** Its row
+  offers **Download and Use**, shows the progress, and switches only when the
+  download finishes, so the next recording no longer stalls fetching it.
 
 ## 0.18.0 - 2026-12-14
 

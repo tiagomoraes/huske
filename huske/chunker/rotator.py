@@ -16,6 +16,7 @@ thread — implementations must be thread-safe.
 from __future__ import annotations
 
 import threading
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,14 @@ from huske import paths
 from huske.config import RuntimeConfig
 from huske.models import AudioChunk, ChunkState
 
+#: Seconds of pre-speech audio buffered while idle so a chunk never clips the
+#: opening syllable when speech-gating triggers after onset debounce.
+DEFAULT_PRE_ROLL_SECONDS = 0.5
+#: Slack on top of the pre-roll window before a buffered block counts as stale
+#: (mixer jitter). A source that stopped writing — mic lost, system audio
+#: failed — must not backdate the next chunk with minutes-old audio.
+_PRE_ROLL_STALE_SLACK_SECONDS = 0.25
+
 
 class ChunkRotator:
     """Owns the current per-source WAV writers and the current chunk metadata."""
@@ -39,6 +48,8 @@ class ChunkRotator:
         on_finalized: Callable[[AudioChunk], None],
         on_event: Callable[[str, str], None] | None = None,
         default_audio_sources: list[str] | None = None,
+        *,
+        pre_roll_seconds: float = DEFAULT_PRE_ROLL_SECONDS,
     ) -> None:
         self._cfg = cfg
         self._session_id = session_id
@@ -58,6 +69,12 @@ class ChunkRotator:
         self._speech_gated = bool(cfg.speech_gated)
         self._silence_split_seconds = float(cfg.silence_split_seconds)
         self._last_speech_at: datetime | None = None
+        self._pre_roll_max_frames = max(0, round(pre_roll_seconds * cfg.sample_rate))
+        self._pre_roll_max_age = timedelta(
+            seconds=max(0.0, pre_roll_seconds) + _PRE_ROLL_STALE_SLACK_SECONDS
+        )
+        self._pre_roll: dict[str, deque[tuple[datetime, npt.NDArray[np.float32]]]] = {}
+        self._pre_roll_frames: dict[str, int] = {}
 
     @property
     def current_chunk_seq(self) -> int:
@@ -82,8 +99,8 @@ class ChunkRotator:
     ) -> None:
         """Append ``block`` (mono float32) to the writer for ``source``.
 
-        With ``speech_gated`` on, ``is_speech`` (computed once per mixer tick on
-        the combined signal) drives segmentation: a chunk opens on the first
+        With ``speech_gated`` on, ``is_speech`` (computed once per mixer tick:
+        speech on any source) drives segmentation: a chunk opens on the first
         speech block, stays open across short gaps, and closes after
         ``silence_split_seconds`` of continuous silence — so a long quiet period
         produces no file and a conversation isn't cut at a fixed clock tick.
@@ -124,11 +141,12 @@ class ChunkRotator:
         is_speech: bool,
     ) -> None:
         if self._chunk_started_at is None:
-            # Idle: don't record silence. Open only when speech arrives — the
-            # triggering block already contains the onset, so nothing is lost.
+            # Idle: don't record silence to disk, but keep a tiny pre-roll
+            # buffer so the opening syllable isn't clipped by onset debounce.
             if not is_speech:
+                self._push_pre_roll(source, when, block)
                 return
-            self._open_new_chunk(when)  # sets _last_speech_at = when
+            self._open_new_chunk_with_pre_roll(when)
         else:
             silence = (
                 (when - self._last_speech_at).total_seconds()
@@ -138,15 +156,25 @@ class ChunkRotator:
             elapsed = (when - self._chunk_started_at).total_seconds()
             if silence >= self._silence_split_seconds:
                 # A real pause in speech: finalize and go idle. The next speech
-                # block starts a fresh chunk; the silent gap is never recorded.
+                # block starts a fresh chunk. Everything up to here stays on
+                # disk: the capture VAD only decides where chunks open and
+                # close, never which recorded audio is thrown away — the worker's
+                # speech crop (and the run loop's silent-chunk skip) handle that.
                 self._close_current(when)
                 if not is_speech:
+                    self._push_pre_roll(source, when, block)
                     return
                 self._open_new_chunk(when)
             elif elapsed >= self._cfg.chunk_seconds:
-                # Safety cap on an unbroken monologue: rotate seamlessly.
+                # Safety cap on an unbroken monologue: rotate seamlessly. Keep
+                # the silence timer, so a cap reached during a pause rotates
+                # into a chunk that closes when that pause's window ends —
+                # quiet speech the VAD missed inside the window is still kept.
+                last_speech_at = self._last_speech_at
                 self._close_current(when)
-                self._open_new_chunk(when)
+                self._open_new_chunk(
+                    when, last_speech_at=when if is_speech else last_speech_at
+                )
             elif is_speech:
                 self._last_speech_at = when
 
@@ -159,11 +187,59 @@ class ChunkRotator:
         writer.write(block)
         self._frames_written[source] = self._frames_written.get(source, 0) + block.shape[0]
 
+    def _push_pre_roll(
+        self, source: str, when: datetime, block: npt.NDArray[np.float32]
+    ) -> None:
+        if self._pre_roll_max_frames <= 0 or block.shape[0] == 0:
+            return
+        q = self._pre_roll.get(source)
+        if q is None:
+            q = deque()
+            self._pre_roll[source] = q
+            self._pre_roll_frames[source] = 0
+        q.append((when, block.copy()))
+        self._pre_roll_frames[source] += int(block.shape[0])
+        while len(q) > 1 and self._pre_roll_frames[source] > self._pre_roll_max_frames:
+            _, dropped = q.popleft()
+            self._pre_roll_frames[source] -= int(dropped.shape[0])
+
+    def _clear_pre_roll(self) -> None:
+        self._pre_roll.clear()
+        self._pre_roll_frames.clear()
+
+    def _open_new_chunk_with_pre_roll(self, when: datetime) -> None:
+        # Only blocks from the last pre-roll window count: a source that went
+        # quiet long ago (mic unplugged, system audio failed) would otherwise
+        # backdate the chunk start and prepend stale audio.
+        cutoff = when - self._pre_roll_max_age
+        buffered: list[tuple[str, list[npt.NDArray[np.float32]], int]] = []
+        pre_starts: list[datetime] = []
+        for src, q in self._pre_roll.items():
+            fresh = [(ts, blk) for ts, blk in q if ts >= cutoff]
+            if not fresh:
+                continue
+            pre_starts.append(fresh[0][0])
+            blocks = [blk for _, blk in fresh]
+            buffered.append((src, blocks, sum(int(b.shape[0]) for b in blocks)))
+        self._clear_pre_roll()
+        chunk_start = min(pre_starts) if pre_starts else when
+        self._open_new_chunk(chunk_start, last_speech_at=when)
+        max_pre_frames = max((frames for _, _, frames in buffered), default=0)
+        for src, blocks, frames in buffered:
+            # Keep multi-source WAVs sample-aligned when one source activated
+            # partway through the idle pre-roll window.
+            if frames < max_pre_frames:
+                self._append(src, np.zeros(max_pre_frames - frames, dtype=np.float32))
+            for blk in blocks:
+                self._append(src, blk)
+
     def finalize_current(self, now: datetime | None = None) -> None:
         """Close the current chunk (e.g., on graceful stop). Safe to call multiple times."""
         when = now or datetime.now().astimezone()
         with self._lock:
+            self._clear_pre_roll()
             if self._chunk_started_at is None:
+                self._closed = True
                 return
             self._close_current(when)
             self._closed = True
@@ -172,6 +248,7 @@ class ChunkRotator:
         """Close the current chunk for a user pause, but allow later resume."""
         when = now or datetime.now().astimezone()
         with self._lock:
+            self._clear_pre_roll()
             if self._closed or self._chunk_started_at is None:
                 return False
             self._close_current(when)
@@ -188,12 +265,14 @@ class ChunkRotator:
 
     # ------------------------------------------------------------------ inner
 
-    def _open_new_chunk(self, when: datetime) -> None:
+    def _open_new_chunk(
+        self, when: datetime, *, last_speech_at: datetime | None = None
+    ) -> None:
         self._chunk_seq += 1
         self._chunk_started_at = when
-        # Reset the silence timer so a just-opened chunk never immediately
-        # splits (matters for the max-cap seamless-rotation path).
-        self._last_speech_at = when
+        # The silence timer starts at the triggering speech block, or carries
+        # over from the previous chunk on a cap rotation (see write_block).
+        self._last_speech_at = last_speech_at if last_speech_at is not None else when
         self._writers = {}
         self._chunk_paths = {}
         self._frames_written = {}

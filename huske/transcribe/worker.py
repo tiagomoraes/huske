@@ -111,6 +111,24 @@ def _compress_kept_audio(wav_path: Path, fmt: str) -> None:
         out.unlink(missing_ok=True)  # drop any half-written file; keep the WAV
 
 
+def cleanup_chunk_audio(
+    audio_paths: dict[str, str] | dict[str, Path],
+    *,
+    keep_audio: bool,
+    keep_audio_format: str = "wav",
+) -> None:
+    """Drop or compress per-source WAVs once a chunk is done (or skipped as silence)."""
+    if not keep_audio:
+        for p in audio_paths.values():
+            try:
+                Path(p).unlink(missing_ok=True)
+            except OSError:
+                pass
+    elif keep_audio_format != "wav":
+        for p in audio_paths.values():
+            _compress_kept_audio(Path(p), keep_audio_format)
+
+
 _SENTINEL = "__STOP__"
 _READY_MSG = "__READY__"
 
@@ -236,8 +254,16 @@ def _mark_echoes(
     )
 
 
+_UNSET = object()
+
+
 def _transcribe_source(
-    engine: Any, audio: Any, source: str, skip_silence: bool
+    engine: Any,
+    audio: Any,
+    source: str,
+    skip_silence: bool,
+    *,
+    plan: Any = _UNSET,
 ) -> list[Any]:
     """Transcribe one source, feeding the engine only its voiced stretches.
 
@@ -246,12 +272,13 @@ def _transcribe_source(
     source with no speech at all is not transcribed (nor is the model loaded
     for it). Without, or when there is little to cut, the whole source goes in.
     """
-    plan = None
-    if skip_silence:
-        from huske.transcribe.engines.base import TARGET_SAMPLE_RATE
-        from huske.transcribe.speech_crop import plan_speech_crop
+    if plan is _UNSET:
+        plan = None
+        if skip_silence:
+            from huske.transcribe.engines.base import TARGET_SAMPLE_RATE
+            from huske.transcribe.speech_crop import plan_speech_crop
 
-        plan = plan_speech_crop(audio, TARGET_SAMPLE_RATE)
+            plan = plan_speech_crop(audio, TARGET_SAMPLE_RATE)
     if plan is not None and not plan.spans:
         return []
     segments = list(engine.transcribe(plan.compact(audio) if plan is not None else audio))
@@ -517,6 +544,26 @@ def _worker_main(
             # can cancel echo before transcription).
             arrays = {src: load_mono_16k(audio_paths[src]) for src in sources}
 
+            # Pre-plan speech cropping for ``system`` and check whether the
+            # far-end carries any acoustic energy at all. When ``system`` is
+            # genuinely silent (RMS < -55 dBFS), skip WebRTC AEC3 — there is no
+            # speaker output to echo. When ``system`` carries loud non-speech
+            # audio (e.g. ambient noise on speakers), AEC still cleans the mic
+            # even though ``system`` itself is skipped for ASR.
+            skip_silence = bool(job_data.get("skip_silence", True))
+            plans: dict[str, Any] = {}
+            sys_has_aec_signal = False
+            if "system" in arrays and arrays["system"].size:
+                import numpy as np
+
+                sys_rms = float(np.sqrt(np.mean(np.square(arrays["system"], dtype=np.float64))))
+                sys_has_aec_signal = sys_rms >= 10 ** (-55.0 / 20.0)
+                if skip_silence:
+                    from huske.transcribe.engines.base import TARGET_SAMPLE_RATE
+                    from huske.transcribe.speech_crop import plan_speech_crop
+
+                    plans["system"] = plan_speech_crop(arrays["system"], TARGET_SAMPLE_RATE)
+
             # Acoustic echo cancellation: remove the system audio that bled into
             # the mic over speakers, using the clean system channel as the
             # far-end reference, *before* transcription. WebRTC AEC3 by default
@@ -527,6 +574,7 @@ def _worker_main(
             cleaned_mic = None
             if (
                 job_data.get("echo_cancel", True)
+                and (sys_has_aec_signal or not skip_silence)
                 and "microphone" in arrays
                 and "system" in arrays
                 and arrays["microphone"].size
@@ -541,13 +589,36 @@ def _worker_main(
                 )
                 cleaned_mic = arrays["microphone"]
 
-            # Arm idle-unload *before* the first transcribe loads weights, so a
-            # mid-job throw still reaches the unload path next iteration.
-            model_resident = True
+            if skip_silence:
+                from huske.transcribe.engines.base import TARGET_SAMPLE_RATE
+                from huske.transcribe.speech_crop import plan_speech_crop
+
+                for source in sources:
+                    if source not in plans:
+                        plans[source] = plan_speech_crop(arrays[source], TARGET_SAMPLE_RATE)
+
+            # Arm idle-unload only when at least one source actually has audio
+            # to transcribe (before the first transcribe loads weights, so a
+            # mid-job throw still reaches the unload path next iteration).
+            any_to_transcribe = any(
+                not (plans.get(source) is not None and not plans[source].spans)
+                and arrays[source].size > 0
+                for source in sources
+            )
+            if any_to_transcribe:
+                model_resident = True
+
             merged: list[Segment] = []
-            skip_silence = bool(job_data.get("skip_silence", True))
             for source in sources:
-                merged.extend(_transcribe_source(engine, arrays[source], source, skip_silence))
+                merged.extend(
+                    _transcribe_source(
+                        engine,
+                        arrays[source],
+                        source,
+                        skip_silence,
+                        plan=plans[source] if skip_silence else None,
+                    )
+                )
 
             # Stable sort: ties (same start) preserve source order.
             merged.sort(key=lambda s: (s.start, s.source))
@@ -623,17 +694,11 @@ def _worker_main(
             # Audio cleanup. Without --keep-audio, drop the per-source WAVs.
             # With it, transcode each WAV to the configured (compressed) format
             # and remove the WAV so retained audio stays small.
-            if not job_data.get("keep_audio", False):
-                for p in audio_paths.values():
-                    try:
-                        _Path(p).unlink(missing_ok=True)
-                    except OSError:
-                        pass
-            else:
-                keep_format = job_data.get("keep_audio_format", "wav")
-                if keep_format != "wav":
-                    for p in audio_paths.values():
-                        _compress_kept_audio(_Path(p), keep_format)
+            cleanup_chunk_audio(
+                audio_paths,
+                keep_audio=bool(job_data.get("keep_audio", False)),
+                keep_audio_format=str(job_data.get("keep_audio_format", "wav")),
+            )
 
             mem = mlx_memory_mb()
             out_q.put(
