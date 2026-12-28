@@ -409,7 +409,6 @@ const NowPane = ({ rec }) => {
   if (state === "idle") {
     return (
       <div className="app-pane">
-        <div className="ptitle"><div><h3>Now</h3><p>Nothing is recording</p></div></div>
         <div className="idle-now">
           <Mark size={46} spine="var(--ink-3)"/>
           <h4>Ready when you are</h4>
@@ -426,16 +425,12 @@ const NowPane = ({ rec }) => {
     <div className="app-pane">
       <div className="ptitle">
         <div><h3>{session.title}</h3><p>{session.meta}</p></div>
-        <div className="trail">
-          <span className="mic">{G.mic}MacBook Pro Microphone<ChevDown/></span>
-          <span className="info" aria-label="Details">{G.info}</span>
-        </div>
       </div>
       <div className="now-stage">
         <div className={`clock ${paused ? "paused" : ""}`} role="timer" aria-label={`Elapsed ${fmtClock(elapsed)}`}>{fmtClock(elapsed)}</div>
         <div className="now-state">
           <i className={`breath ${paused ? "paused" : ""}`} aria-hidden="true"/>
-          {paused ? "Paused. Nothing is being recorded." : "Recording your microphone and what your Mac plays"}
+          {paused ? "Paused. Nothing is being recorded." : "Recording MacBook Pro Microphone and what your Mac plays"}
         </div>
         <LiveTrace live={!paused} lit={!paused}/>
       </div>
@@ -463,6 +458,8 @@ const NowPane = ({ rec }) => {
 // What the cleanup changed: [cleaned, heard]. The heard words are the
 // transcriber's own output (lowercase, no punctuation), as in the app.
 const DOC_LINES = [
+  { tc: "00:00", who: "Ana Ruiz", parts: ["Okay, I think everyone’s here. Two things today: the mobile release and the retention numbers Marta pulled on Monday."] },
+  { tc: "00:19", who: "Marta Alves", parts: ["Retention has been flat since October. Nothing alarming, but I’d rather understand it before we change onboarding again."] },
   { tc: "00:52", who: "You", parts: ["Then let’s not tie the two together. The build is ready; the review can wait a week without costing us anything."] },
   { tc: "07:18", who: "Ana Ruiz", parts: ["So we ship the mobile build on Friday and keep the retention review for next week."], raw: "so we ship the mobile build on friday and keep the retention review for next week" },
   { tc: "07:36", who: "You", parts: ["Agreed. I’ll move the ", ["Kubernetes", "cube ernetes"], " upgrade to Monday so it doesn’t collide with the release."], raw: "agreed i'll move the cube ernetes upgrade to monday so it doesn't collide with the release" },
@@ -489,7 +486,6 @@ const TranscriptsPane = () => {
   return (
     <div className="app-pane tr">
       <div className="tr-list" aria-hidden="true">
-        <div className="tr-list-head"><h3>Transcripts</h3>{G.more}</div>
         <p className="tr-day">Today</p>
         <div className="tr-row on"><div className="t">Weekly product sync<span>15 min</span></div><p className="x">“Okay, I think everyone’s here. Two things today…”</p></div>
         <div className="tr-row"><div className="t">Idea: inbox triage<span>1 min</span></div><p className="x">“Okay, quick idea before I forget it: the inbox…”</p></div>
@@ -501,16 +497,12 @@ const TranscriptsPane = () => {
       <div className="tr-doc">
         <div className="tr-doc-head">
           <h3>Weekly product sync</h3>
-          <div className="tools">
-            <div className="seg" role="group" aria-label="Transcript version">
-              <button type="button" aria-pressed={original} onClick={() => setOriginal(true)}>Original</button>
-              <button type="button" aria-pressed={!original} onClick={() => setOriginal(false)}>Cleaned</button>
-            </div>
-            <span className="pill-tools" aria-hidden="true"><span>{G.copy}</span><span>{G.more}</span></span>
-          </div>
         </div>
         <p className="tr-meta">Today, 10:02 · 15 min · Ana, Marta and you</p>
-        <p className="tr-note">{original ? "What the transcriber heard, before cleanup." : "Cleaned up with Apple Intelligence. The original is kept."}</p>
+        <p className="tr-note">
+          {original ? "What the transcriber heard, before cleanup." : "Cleaned up with Apple Intelligence."}
+          <button type="button" className="tr-show" onClick={() => setOriginal(!original)}>{original ? "Show Cleaned" : "Show Original"}</button>
+        </p>
         <div className="tr-lines">
           {DOC_LINES.map((l) => (
             <div className="tr-line" key={l.tc}>
@@ -527,10 +519,6 @@ const TranscriptsPane = () => {
 // ---- iPhone ----
 const PhonePane = () => (
   <div className="app-pane ph-pane">
-    <div className="ph-head">
-      <div><h3>iPhone</h3><p>Recordings from your iPhone arrive here and become transcripts.</p></div>
-      <button type="button" className="abtn ink lg">Pair iPhone</button>
-    </div>
     <div className="ph-sec">
       <h4>Paired</h4>
       <div className="ph-row">{G.iphone}<div className="main"><b>Work iPhone</b><span>Paired Nov 10</span></div><div className="end"><span className="seen"><i/>Last seen 4 minutes ago</span></div></div>
@@ -756,9 +744,8 @@ const MenuWindow = ({ rec, onOpen, onSettings, style, label = "Huske menu" }) =>
         <p className="pop-lab">Next meeting</p>
         <div className="pop-meet"><div><b>Weekly sync</b><span>{t.next}, in 12 min</span></div></div>
         <div className="pop-pad"><div className="pop-actions">
-          <button type="button" className="abtn" onClick={() => actions.record("Weekly sync")}>Join and Record</button>
           <button type="button" className="abtn">Join</button>
-          <button type="button" className="abtn" onClick={() => actions.record("Weekly sync")}>Record</button>
+          <button type="button" className="abtn" onClick={() => actions.record("Weekly sync")}>Join and Record</button>
         </div></div>
         <p className="pop-lab" style={{ marginTop: 12 }}>Later today</p>
         <div className="pop-later">
@@ -825,9 +812,22 @@ const MacWindow = ({ rec, pane, setPane, settings, setSettings }) => {
       </aside>
       <div className="app-main">
         <div className="app-bar">
-          <RecordControl rec={rec} onShowNow={() => setPane("now")}/>
+          <div className="bar-title">
+            {pane === "now" && <><b>Now</b>{!recording && <span>Nothing is recording</span>}</>}
+            {pane === "transcripts" && <><b>Transcripts</b><span>5 recordings</span></>}
+            {pane === "iphone" && <><b>iPhone</b><span>Recordings from your iPhone become transcripts</span></>}
+          </div>
           <div className="seg pane-switch" role="group" aria-label="Show">
             {PANES.map((p) => <button key={p.id} type="button" aria-pressed={pane === p.id} onClick={() => setPane(p.id)}>{p.label}</button>)}
+          </div>
+          <div className="bar-items">
+            {pane === "now" && recording && <span className="pill-tools" aria-hidden="true"><span>{G.mic}</span><span>{G.info}</span></span>}
+            {pane === "transcripts" && <>
+              <span className="pill-tools" aria-hidden="true"><span>{G.copy}</span><span>{G.more}</span></span>
+              <span className="bar-search" aria-hidden="true">Search</span>
+            </>}
+            {pane === "iphone" && <span className="pill-tools" aria-hidden="true"><span className="plus">+</span></span>}
+            <RecordControl rec={rec} onShowNow={() => setPane("now")}/>
           </div>
         </div>
         {pane === "now" && <NowPane rec={rec}/>}

@@ -36,9 +36,9 @@ The main window has three places in its sidebar (**Now**, **Transcripts**,
   raw-Markdown view, Show in Finder, and open-in-editor are in the **⋯** menu
   and each row's context menu. A cleaned-up transcript says which model
   cleaned it ("Cleaned up with Apple Intelligence"), marks each word cleanup
-  changed with a dotted underline (hover it to see what was heard), and has
-  an **Original / Cleaned** switch in the toolbar that shows the untouched
-  transcript from the sibling `.asr.txt`.
+  changed with a dotted underline (hover it to see what was heard), and offers
+  **Show Original** beside that note, which shows the untouched transcript from
+  the sibling `.asr.txt`.
 - **Sync** (Settings → Sync) — configures a private Git repository, branch, and automatic
   transcript publishing without requiring a terminal. **Connect GitHub** signs
   in with the Huske Sync GitHub App (a code entered on GitHub, no SSH), lists
