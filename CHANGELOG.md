@@ -25,6 +25,8 @@ This project uses semantic versioning after the first public release.
 
 ### Changed
 
+- **One button shape.** Every button on Mac, iPhone and the website is a capsule,
+  like the toolbar's.
 - **A new design for Huske.app: quieter, and native to macOS 26.** System type
   replaces IBM Plex (SF Pro, with New York for transcripts), the sidebar,
   toolbar and buttons are the system's own, so they pick up Liquid Glass, and

@@ -203,10 +203,14 @@ struct StateRing: View {
 // MARK: - buttons
 
 extension View {
+    /// One button shape everywhere: the capsule of the toolbar's glass, at
+    /// every control size. Set once at each window's root; sheets and
+    /// popovers inherit it.
+    func capsuleButtons() -> some View { buttonBorderShape(.capsule) }
+
     /// The system's push buttons: `.borderedProminent` for the one main
-    /// action, `.bordered` for the rest. Their shape and size are the
-    /// system's (a capsule only at large sizes on macOS 26). The offscreen
-    /// renderer, which can't draw AppKit controls, gets a stand-in.
+    /// action, `.bordered` for the rest, at the system's sizes. The
+    /// offscreen renderer, which can't draw AppKit controls, gets a stand-in.
     func systemButtonStyle(prominent: Bool = false) -> some View {
         modifier(SystemButtonStyleModifier(prominent: prominent))
     }
@@ -243,7 +247,7 @@ private struct SystemButtonStandIn: ButtonStyle {
 
         var body: some View {
             let height: CGFloat = controlSize == .small ? 22 : (controlSize == .large ? 30 : 24)
-            let shape = RoundedRectangle(cornerRadius: controlSize == .large ? height / 2 : 6, style: .continuous)
+            let shape = Capsule(style: .continuous)
             configuration.label
                 .font(.ui(controlSize == .small ? 12 : 13, prominent ? .semibold : .regular))
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)

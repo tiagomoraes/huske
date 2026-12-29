@@ -172,6 +172,10 @@ The authorial capsule family (Primary / Secondary / Stop / SubtleSignal,
 CompactPill, CircleIcon, `WellGroup`) is gone on both platforms. Buttons are
 the system's styles at standard sizes with Title Case labels:
 
+- **One shape: the capsule**, at every control size, as on the toolbar's glass.
+  Set once at each window's root (`capsuleButtons()` on macOS,
+  `.buttonBorderShape(.capsule)` on iOS); icon-only controls are circles.
+  Never set another border shape on a text button.
 - `.bordered` / `.borderedProminent` (on macOS through
   `systemButtonStyle(prominent:)`, which also draws a stand-in for offscreen
   renders); one prominent action per screen.

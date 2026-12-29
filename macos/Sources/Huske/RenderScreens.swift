@@ -342,6 +342,7 @@ enum ScreenRenderer {
         // and title bar, the canvas under the content); everything else is
         // a sheet, a page or a popover on the system's window background.
         let framed = view
+            .capsuleButtons()
             .environment(\.colorScheme, dark ? .dark : .light)
             // Drawn as in the window in front, without taking focus from
             // the app that has it (AppKit's own chrome stays inactive).

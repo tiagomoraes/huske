@@ -23,6 +23,7 @@ struct HuskeApp: App {
         // one main window, and a closed one must come back on Dock click.
         Window("Huske", id: "main") {
             RootView()
+                .capsuleButtons()
                 .environment(model)
                 .frame(minWidth: 880, minHeight: 580)
                 .task {
@@ -81,6 +82,7 @@ struct HuskeApp: App {
         // is being recorded, the last line written down, and its controls.
         MenuBarExtra {
             MenuBarPopover()
+                .capsuleButtons()
                 .environment(model)
         } label: {
             menuBarLabel
@@ -89,6 +91,7 @@ struct HuskeApp: App {
 
         Settings {
             SettingsView()
+                .capsuleButtons()
                 .environment(model)
         }
         // Fixed width, free height: the window follows the view's limits.

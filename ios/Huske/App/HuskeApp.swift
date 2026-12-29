@@ -11,7 +11,10 @@ struct HuskeApp: App {
         WindowGroup {
             // The brick AccentColor tints what the system would tint blue
             // (links, form buttons, the text cursor). Red stays recording's.
+            // Bordered buttons are capsules, as on the Mac; icon-only ones
+            // set their own circle.
             RootView(app: app)
+                .buttonBorderShape(.capsule)
         }
     }
 }
