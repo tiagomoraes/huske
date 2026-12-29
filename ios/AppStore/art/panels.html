@@ -5,8 +5,8 @@
     panels.html?panel=2&size=69   (69 = 6.9", 1320×2868 · 63 = 6.3", 1206×2622)
   The phone screens come from captures/<size>-<screen>.png (capture.sh), made
   in the app's demo mode: every conversation in them is made up.
-  Design: DESIGN.md "Quiet instrument". Paper and ink, Plex Sans for the
-  words we write, Plex Serif for what people said, amber only inside the app.
+  Design: DESIGN.md, "Água parada". Neutral canvas and ink, SF Pro for the
+  words we write, New York for what people said, red only for recording.
 -->
 <html lang="en">
 <head>
@@ -14,17 +14,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Huske for iPhone, App Store panels</title>
 <style>
-  @font-face { font-family: "Plex Sans"; src: url("../../../macos/Sources/Huske/Resources/Fonts/IBMPlexSans-Variable.ttf"); font-weight: 100 700; }
-  @font-face { font-family: "Plex Serif"; src: url("../../../macos/Sources/Huske/Resources/Fonts/IBMPlexSerif-Regular.ttf"); font-weight: 400; }
-  @font-face { font-family: "Plex Serif"; src: url("../../../macos/Sources/Huske/Resources/Fonts/IBMPlexSerif-Italic.ttf"); font-style: italic; }
+  @font-face { font-family: "New York"; src: url("file:///System/Library/Fonts/NewYork.ttf"); }
 
   :root {
-    --paper: #FBF8F1;
-    --ink: #0E1116;
-    --ink-600: #2A2F38;
-    --fg-muted-paper: #6B6C70;
-    --fg-muted-ink: #9CA0A8;
-    --amber: #D88A3A;
+    --canvas: #FCFCFD;
+    --ink: #1C1E22;
+    --night: #111316;
+    --night-ink: #F2F3F5;
+    --ink2: #5C6068;
+    --night-ink2: #A3A8B0;
+    --signal: #E0452B;
   }
   /* Everything is sized in rem against a 440 px wide frame (the 6.9" iPhone
      in points), so the 6.3" render (402 pt) is the same layout, scaled. */
@@ -36,45 +35,50 @@
     position: relative; width: 100%; height: 100%;
     display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr);
     padding: 6rem 3.6rem 0; overflow: hidden;
-    background: var(--paper); color: var(--ink);
-    font-family: "Plex Sans", system-ui, sans-serif;
+    background: var(--canvas); color: var(--ink);
+    font-family: -apple-system, system-ui, sans-serif;
   }
-  .panel.ink { background: var(--ink); color: #F4EFE3; }
+  .panel.ink { background: var(--night); color: var(--night-ink); }
 
   .copy { width: 100%; }
   .mark { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 2.2rem; }
   .mark svg { width: 2.4rem; height: 2.4rem; }
-  .mark span { font-family: "Plex Serif", serif; font-style: italic; font-size: 2.3rem; line-height: 1; }
+  .mark span { font-weight: 600; font-size: 2.2rem; letter-spacing: -0.02em; line-height: 1; }
 
   h1 {
     font-weight: 600; font-size: 3.6rem; line-height: 1.1; letter-spacing: -0.022em;
     text-wrap: balance;
   }
   .said {
-    font-family: "Plex Serif", serif; font-weight: 400; font-size: 3.7rem; line-height: 1.16;
+    font-family: "New York", ui-serif, serif; font-weight: 400; font-size: 3.6rem; line-height: 1.16;
     letter-spacing: -0.01em; text-wrap: balance;
     /* Hang the opening quote mark in the margin so the words align. */
     text-indent: -0.42em;
   }
   .sub {
-    margin-top: 1.4rem; font-size: 1.75rem; line-height: 1.42; color: var(--fg-muted-paper);
+    margin-top: 1.4rem; font-size: 1.75rem; line-height: 1.42; color: var(--ink2);
     max-width: 34rem; text-wrap: pretty;
   }
-  .ink .sub { color: var(--fg-muted-ink); }
+  .ink .sub { color: var(--night-ink2); }
 
-  /* The phone: an ink body, a hairline edge, the island, the real capture. */
+  /* The trace: sound arrives as a wave and settles into a line. */
+  .trace { display: block; width: 100%; height: 3.4rem; margin-top: 2.4rem; overflow: visible; }
+  .trace path { fill: none; stroke: currentColor; stroke-width: 0.22rem; stroke-linecap: round; }
+  
+
+  /* The phone: a dark body, a hairline edge, the island, the real capture. */
   .stage { align-self: end; width: 100%; display: flex; justify-content: center; padding-bottom: 3.2rem; }
   .phone {
     --w: 30rem; --bezel: 0.9rem;
     position: relative; width: var(--w);
     padding: var(--bezel); border-radius: calc(var(--w) * 0.155);
-    background: var(--ink);
+    background: var(--night);
     box-shadow:
-      0 0 0 0.12rem #3A3F48 inset,
-      0 3.2rem 5.6rem -2rem rgba(14, 17, 22, 0.34),
-      0 1.2rem 2.4rem -1.2rem rgba(14, 17, 22, 0.18);
+      0 0 0 0.12rem #3A3E45 inset,
+      0 3.2rem 5.6rem -2rem rgba(17, 19, 22, 0.30),
+      0 1.2rem 2.4rem -1.2rem rgba(17, 19, 22, 0.16);
   }
-  .ink .phone { box-shadow: 0 0 0 0.12rem var(--ink-600), 0 3.2rem 6rem -2rem rgba(0, 0, 0, 0.6); }
+  .ink .phone { box-shadow: 0 0 0 0.12rem #2A2E34, 0 3.2rem 6rem -2rem rgba(0, 0, 0, 0.6); }
   .phone img {
     display: block; width: 100%; height: auto;
     border-radius: calc((var(--w) - 2 * var(--bezel)) * 0.13);
@@ -120,7 +124,7 @@
       screen: "library",
       loupe: true,
       title: "Every recording, and where it is.",
-      sub: "Waiting for your Mac, sending, transcribing. Then the words.",
+      sub: "Waiting for your Mac, sending, transcribing. Then the words, ready to search.",
     },
   };
 
@@ -132,15 +136,26 @@
 
   const mark = p.mark ? `
     <div class="mark" aria-hidden="true">
-      <svg viewBox="0 0 64 64"><rect x="14" y="10" width="6" height="44" rx="1.2" fill="var(--amber)"/>
-        <rect x="24" y="24" width="26" height="5" rx="1.2" fill="currentColor"/>
-        <rect x="24" y="34" width="20" height="5" rx="1.2" fill="currentColor"/>
-        <rect x="24" y="44" width="14" height="5" rx="1.2" fill="currentColor"/></svg>
+      <svg viewBox="0 0 64 64"><rect x="13.25" y="9.5" width="5.5" height="44.5" rx="2.75" fill="#E0452B"/>
+        <rect x="23.75" y="27.5" width="27" height="5.5" rx="2.75" fill="currentColor"/>
+        <rect x="23.75" y="38" width="19" height="5.5" rx="2.75" fill="currentColor"/>
+        <rect x="23.75" y="48.5" width="11" height="5.5" rx="2.75" fill="currentColor"/></svg>
       <span>huske</span>
     </div>` : "";
+  // A wave that dies down into a flat line, with the recording tip in red.
+  const wave = () => {
+    let d = "M0 20";
+    for (let x = 2; x <= 372; x += 2) {
+      const calm = Math.max(0, 1 - x / 250);
+      d += ` L${x} ${(20 - Math.sin(x / 9) * Math.sin(x / 41) * 19 * calm).toFixed(2)}`;
+    }
+    return `<svg class="trace" viewBox="0 0 372 40" preserveAspectRatio="none" aria-hidden="true">
+      <path d="${d}" vector-effect="non-scaling-stroke" style="stroke-width:2px"/></svg>`;
+  };
+  const trace = p.mark ? wave() : "";
   const lead = p.said ? `<p class="said">${p.said}</p>` : `<h1>${p.title}</h1>`;
   el.innerHTML = `
-    <header class="copy">${mark}${lead}<p class="sub">${p.sub}</p></header>
+    <header class="copy">${mark}${lead}<p class="sub">${p.sub}</p>${trace}</header>
     <div class="stage${p.loupe ? " loupe" : ""}"><figure class="phone">
       <img src="captures/${size}-${p.screen}.png" alt="">
       <span class="island"></span>

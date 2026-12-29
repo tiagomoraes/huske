@@ -162,11 +162,11 @@ const Walk = ({ theme = "light" }) => (
       <div className="phones">
         <figure className="phone tilt-a">
           <img src={`assets/iphone/recording-${theme}.webp`} width="603" height="1311" loading="lazy"
-            alt="Huske for iPhone recording “Supplier call — follow-up”: a large clock, the Still Water trace with a red tip, and Pause and Stop, above recordings on their way to Studio MacBook Pro."/>
+            alt="Huske for iPhone recording “Supplier call — follow-up”: a large clock, the Still Water trace with a red tip, and Pause and Stop, below recordings on their way to Studio MacBook Pro."/>
         </figure>
         <figure className="phone tilt-b">
           <img src={`assets/iphone/transcript-${theme}.webp`} width="603" height="1311" loading="lazy"
-            alt="The transcript of “Idea: inbox triage”, transcribed on Studio MacBook Pro, with a player and a Copy button above the text."/>
+            alt="The transcript of “Idea: inbox triage”, transcribed on Studio MacBook Pro, with Copy and Share at the top and a player below the text."/>
         </figure>
       </div>
     </div>
@@ -179,15 +179,15 @@ const Walk = ({ theme = "light" }) => (
       <div className="surfaces">
         <figure>
           <div className="surface-stage">
-            <img src="assets/iphone/lock-screen.webp" width="742" height="243" loading="lazy"
-              alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 13:00, with Pause and Stop."/>
+            <img src="assets/iphone/lock-screen.webp" width="742" height="244" loading="lazy"
+              alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 12:50, with Pause and Stop."/>
           </div>
           <figcaption>On the Lock Screen.</figcaption>
         </figure>
         <figure>
           <div className="surface-stage">
-            <img src="assets/iphone/dynamic-island.webp" width="742" height="274" loading="lazy"
-              alt="The expanded Dynamic Island: Recording, 12:44, Supplier call — follow-up, with Pause and Stop."/>
+            <img src="assets/iphone/dynamic-island.webp" width="742" height="278" loading="lazy"
+              alt="The expanded Dynamic Island: Recording, 12:45, Supplier call — follow-up, with Pause and Stop."/>
           </div>
           <figcaption>In the Dynamic Island.</figcaption>
         </figure>
@@ -366,22 +366,16 @@ const RELEASES = [
   {
     ver: "0.19.0", date: "2026-12-29", tag: "latest",
     items: [
-      { kind: "added", text: <><strong>Meeting reminders when the meeting starts.</strong> With a calendar connected, Huske.app reminds you as a meeting begins (a lead of 1–10 minutes you chose before is kept). When Huske isn't recording, the reminder's Options offer <strong>Join and Record</strong>, <strong>Record Only</strong> and <strong>Join Only</strong>; while recording it offers <strong>Join</strong>. A meeting found just after it began still gets its reminder, and none shows twice.</> },
-      { kind: "added", text: <><strong>Delete a transcription model from this Mac.</strong> A downloaded model's row offers <strong>Delete</strong>, with the space it frees, except for the model in use and during a recording. On the command line: <code>huske models delete MODEL</code>. Huske deletes only what it downloaded or converted itself, never a folder you pointed it at.</> },
-      { kind: "added", text: <><strong>Search on the iPhone</strong> finds recordings by title and by what was said.</> },
-      { kind: "added", text: <><strong>Dictionary as word pills.</strong> Settings shows your words as pills, and you add or fix a correction in place.</> },
-      { kind: "changed", text: <><strong>One button shape.</strong> Every button on Mac, iPhone and the website is a capsule, like the toolbar's.</> },
-      { kind: "changed", text: <><strong>A new design for Huske.app: quieter, and native to macOS 26.</strong> System type replaces IBM Plex (SF Pro, with New York for transcripts), the sidebar, toolbar and buttons are the system's own, so they pick up Liquid Glass, and red is kept for recording. Switches and links take a muted brick accent instead of the system blue; an accent colour you picked yourself still wins.</> },
-      { kind: "changed", text: <><strong>Three places and one Settings window.</strong> The sidebar holds Now, Transcripts and iPhone (⌘1–3), with Settings at its foot (⌘,) in six tabs. Doctor is now <strong>Settings → Engine → Check setup</strong>.</> },
-      { kind: "changed", text: <><strong>Record lives in the toolbar.</strong> While recording it becomes the transport: the Huske mark moving with the levels, the time, pause and a two-step stop. The Dock icon shows a red dot.</> },
-      { kind: "changed", text: <><strong>Now is one quiet page</strong>: the meeting and who is in it, the elapsed time, the live level as one line (it keeps going while you're on another page) and the last lines transcribed. Levels in dB, chunks, memory and the activity log are behind <strong>ⓘ</strong>.</> },
-      { kind: "changed", text: <><strong>Transcripts lists conversations, not chunks.</strong> The pieces of a recording read as one document with speaker names. <strong>Show Original</strong> reveals the version before cleanup, and dotted underlines mark each word it changed.</> },
-      { kind: "changed", text: <><strong>A lighter menu bar window</strong>, leading with the record button and today's meetings.</> },
-      { kind: "changed", text: <><strong>Pointer and hover on what you can click</strong>, and settings that depend on a switch that is off are shown dimmed instead of hidden.</> },
-      { kind: "changed", text: <><strong>Huske for iPhone and the Live Activity</strong> share the same design: system navigation, a recorder that folds like a mini player, the transcript with its actions in the bar and the player on glass, and a solid red record button.</> },
-      { kind: "changed", text: <><strong>New app icon</strong> on the Mac and the iPhone, made with Liquid Glass.</> },
-      { kind: "changed", text: <><strong>Less work spent on silence and steady noise.</strong> The speech detector checks the voice band for the microphone and the system audio separately, keeps half a second before speech starts, and doesn't wake the transcription model for a piece with no speech. Audio inside a piece always stays on disk.</> },
-      { kind: "fixed", text: <><strong>Choosing a model that isn't on this Mac downloads it first.</strong> Its row offers <strong>Download and Use</strong>, shows the progress, and switches only when the download finishes, so the next recording no longer stalls fetching it.</> },
+      { kind: "changed", text: <><strong>A new design for Mac and iPhone.</strong> Quieter and native: system type and controls with Liquid Glass, one capsule button shape, red kept for recording, and a new app icon.</> },
+      { kind: "changed", text: <><strong>Huske.app is three places and one Settings window.</strong> Now, Transcripts and iPhone (⌘1–3), with Record in the toolbar and a red dot on the Dock icon while it runs.</> },
+      { kind: "changed", text: <><strong>Transcripts lists conversations, not chunks</strong>, with speaker names. <strong>Show Original</strong> reveals the text before cleanup.</> },
+      { kind: "changed", text: <><strong>Huske for iPhone and the Live Activity</strong> share the design: system navigation, a recorder that folds like a mini player, and the player on glass.</> },
+      { kind: "added", text: <><strong>Meeting reminders when the meeting starts</strong>, with Join and Record, Record Only and Join Only.</> },
+      { kind: "added", text: <><strong>Search on the iPhone</strong>, by title and by what was said.</> },
+      { kind: "added", text: <><strong>Delete a downloaded model</strong> from Huske.app or with <code>huske models delete MODEL</code>.</> },
+      { kind: "added", text: <><strong>Dictionary as word pills</strong> in Settings.</> },
+      { kind: "changed", text: <><strong>Less work on silence and steady noise</strong>: a piece with no speech no longer wakes the transcription model.</> },
+      { kind: "fixed", text: <><strong>Choosing a model that isn't on this Mac downloads it first.</strong></> },
     ],
   },
   {
