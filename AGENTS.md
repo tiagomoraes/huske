@@ -180,8 +180,12 @@ or release-prep work. Releases are sensitive because they move code from
 `develop` to `main`, create public release tags, and publish GitHub release
 notes.
 
-The full maintainer playbook is [docs/releasing.md](docs/releasing.md). Follow
-that document as the source of truth.
+The operational checklist is
+[docs/RELEASE_PLAYBOOK.md](docs/RELEASE_PLAYBOOK.md); the deep reference is
+[docs/releasing.md](docs/releasing.md). A release is one command,
+`uv run scripts/ship.py X.Y.Z`, and the workflows publish everything after the
+tag (PyPI, the app, the Homebrew tap, the App Store submission, the
+back-merge). The steps below are what it does, and the fallback by hand.
 
 Release branch model:
 
@@ -226,7 +230,8 @@ Agent-safe release workflow:
 10. Let `.github/workflows/release.yml` publish GitHub assets and PyPI through
     trusted publishing. Pushing the release commit to `main` also redeploys
     the website via `.github/workflows/pages.yml` when `website/` changes.
-11. Update the Homebrew tap at `tiagomoraes/homebrew-huske` after PyPI is live.
+11. The `homebrew` job of `release.yml` updates the tap at
+    `tiagomoraes/homebrew-huske` once PyPI is live.
 
 Important guardrails:
 
@@ -245,10 +250,9 @@ Important guardrails:
   `virtualenv_install_with_resources`. The tap intentionally pins platform
   wheels and builds PyAV (`av`) from sdist against Homebrew `ffmpeg`.
 - Validate Homebrew changes with `brew style`, `brew audit --strict --online`,
-  `brew install --build-from-source`, and `brew test`. These only touch the
-  local tap clone, so an agent may run them automatically (use `brew reinstall
-  --build-from-source` if a prior version is installed); only the tap `git push`
-  publishes and requires a human.
+  `brew install --build-from-source`, and `brew test`. The `homebrew` job
+  runs the last two before it pushes; by hand, only the push publishes, so it
+  follows an explicit release request.
 
 Reference commands:
 

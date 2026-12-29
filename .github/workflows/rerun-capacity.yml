@@ -1,0 +1,64 @@
+name: Rerun jobs that got no runner
+
+# GitHub drops macOS arm64 jobs when it has no capacity ("The job was not
+# acquired by Runner of type hosted"). That is not a failure of the code, and it
+# used to stall releases until someone clicked "Re-run failed jobs". This does
+# the clicking — only when every failed job says exactly that.
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Release
+      - iPhone app to App Store Connect
+    types:
+      - completed
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: rerun-capacity-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+
+    steps:
+      - name: Rerun while the only problem is capacity
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 10); do
+            # A newer run of this workflow on the branch replaces this one, and
+            # rerunning the old one would cancel it.
+            newest=$(gh run list --workflow "$WORKFLOW" --branch "$BRANCH" --limit 1 \
+              --json databaseId --jq '.[0].databaseId')
+            [[ "$newest" == "$RUN" ]] || { echo "run $newest is newer; leaving this one"; exit 0; }
+
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')
+            [[ -n "$jobs" ]] || { echo "nothing left to rerun"; exit 0; }
+            for job in $jobs; do
+              notes=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')
+              [[ "$notes" == *"not acquired by Runner"* ]] \
+                || { echo "job $job failed for another reason"; exit 0; }
+            done
+
+            echo "no runner for $jobs; rerun $attempt"
+            gh run rerun "$RUN" --failed
+            sleep 60
+            while [[ "$(gh run view "$RUN" --json status --jq .status)" != completed ]]; do
+              sleep 60
+            done
+          done
+          echo "::warning::still no runner after 10 reruns"

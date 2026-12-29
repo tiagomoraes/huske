@@ -201,6 +201,9 @@ def update_readme_pin(new_version: str) -> None:
     README.write_text(new_text, encoding="utf-8")
 
 
+_JSX_ESCAPES = str.maketrans({"{": "&#123;", "}": "&#125;", "<": "&lt;", ">": "&gt;"})
+
+
 def _markdown_text_to_jsx(line: str) -> str:
     """Convert a single CHANGELOG line (markdown) into a JSX expression body
     suitable to drop inside ``<>...</>``.
@@ -211,9 +214,9 @@ def _markdown_text_to_jsx(line: str) -> str:
         (every CHANGELOG bullet opens with a bold lede, and leaving the
         asterisks in renders them literally on the site — the bug 0.9.1's
         release notes had to apologize for)
-      - curly braces → entity-escape (so JSX doesn't read them as expressions)
-    Other characters pass through. ``<``/``>`` outside backticks are left
-    alone — none appear in our CHANGELOG text in practice.
+      - ``{ } < >`` → entity-escape, so JSX reads neither an expression nor a
+        tag (a ``<placeholder>`` in a bullet once blanked the whole site)
+    Other characters pass through.
     """
     out: list[str] = []
     i = 0
@@ -226,9 +229,8 @@ def _markdown_text_to_jsx(line: str) -> str:
                 i += 1
                 continue
             code = line[i + 1 : end]
-            # Inside <code>, escape braces too (JSX still parses).
-            code_escaped = code.replace("{", "&#123;").replace("}", "&#125;")
-            out.append(f"<code>{code_escaped}</code>")
+            # Inside <code>, JSX still parses.
+            out.append(f"<code>{code.translate(_JSX_ESCAPES)}</code>")
             i = end + 1
         elif ch == "*":
             # Emphasis spans may themselves contain code, so recurse on the
@@ -244,14 +246,8 @@ def _markdown_text_to_jsx(line: str) -> str:
             tag = "strong" if wide else "em"
             out.append(f"<{tag}>{inner}</{tag}>")
             i = end + len(marker)
-        elif ch == "{":
-            out.append("&#123;")
-            i += 1
-        elif ch == "}":
-            out.append("&#125;")
-            i += 1
         else:
-            out.append(ch)
+            out.append(ch.translate(_JSX_ESCAPES))
             i += 1
     return "".join(out)
 
@@ -530,7 +526,13 @@ def commit_and_push(branch: str, new_version: str, force: bool) -> None:
     run("git", "push", "-u", "origin", branch, *(["--force-with-lease"] if force else []))
 
 
-def open_pr(branch: str, new_version: str) -> str:
+def open_pr(branch: str, new_version: str, *, tested: bool = True) -> str:
+    tests = (
+        "- [x] `pytest tests/unit` + smoke integration suite pass\n"
+        "- [x] `git diff --check` clean\n"
+        if tested
+        else "- [ ] CI on this PR runs the tests (skipped locally)\n"
+    )
     body = (
         f"Prepares huske v{new_version} for release.\n\n"
         f"- Bumps `pyproject.toml` (and `huske/__init__.py` reads it dynamically).\n"
@@ -539,12 +541,10 @@ def open_pr(branch: str, new_version: str) -> str:
         f"version source (Nav, Footer, hero, sample transcript all read it), and the "
         f"README install-pin.\n\n"
         f"## Test plan\n\n"
-        f"- [x] `pytest tests/unit` + smoke integration suite pass\n"
-        f"- [x] `git diff --check` clean\n\n"
+        f"{tests}\n"
         f"## Next steps\n\n"
-        f"After this merges, run `python scripts/release-finalize.py {new_version}` to:\n"
-        f"open the promotion PR `develop -> main`, then (once merged) tag the\n"
-        f"main commit, create the GitHub release, and open the back-merge PR.\n"
+        f"`uv run scripts/ship.py {new_version}` merges this once CI passes and\n"
+        f"carries the release to the end. See `docs/RELEASE_PLAYBOOK.md`.\n"
     )
     result = run(
         "gh",
@@ -633,14 +633,13 @@ def main() -> int:
         return 0
 
     commit_and_push(branch, new_version, args.force)
-    pr_url = open_pr(branch, new_version)
+    pr_url = open_pr(branch, new_version, tested=not args.skip_tests)
 
     print(f"\n✓ Release-prep PR opened: {pr_url}")
     print(
-        f"\nReview the website JSX entry — the script's CHANGELOG-to-JSX conversion\n"
-        f"is mechanical and you may want to shorten the bullets to match the\n"
-        f"existing site style. After review, merge the PR and run:\n\n"
-        f"    python scripts/release-finalize.py {new_version}\n"
+        f"\nThe site entry is converted from the CHANGELOG as is; tighten it in the PR\n"
+        f"if it reads long. To carry the release to the end:\n\n"
+        f"    uv run scripts/ship.py {new_version}\n"
     )
     return 0
 

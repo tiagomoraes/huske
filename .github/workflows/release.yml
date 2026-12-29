@@ -11,6 +11,11 @@ on:
         required: true
         type: boolean
         default: false
+      homebrew_version:
+        description: Only update the Homebrew tap, to this published version (X.Y.Z)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -18,6 +23,7 @@ permissions:
 jobs:
   build:
     name: Build distributions
+    if: ${{ !inputs.homebrew_version }}
     runs-on: macos-15
 
     steps:
@@ -43,6 +49,7 @@ jobs:
 
   build-app:
     name: Build Huske.app
+    if: ${{ !inputs.homebrew_version }}
     # Xcode 26+ is required: its SDK has FoundationModels, which the bundled
     # huske-apple-llm needs to reach Apple Intelligence (ADR 0013). The
     # macos-15 image defaults to Xcode 16; macos-26 ships 26.x.
@@ -196,3 +203,81 @@ jobs:
 
       - name: Publish distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  # The tap is a personal one, pushed to directly: the push happens only after
+  # the formula builds from source and passes its test on this runner. A retry
+  # for a release already out: run this workflow with `homebrew_version`.
+  homebrew:
+    name: Update the Homebrew tap
+    needs:
+      - publish-pypi
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'release' && needs.publish-pypi.result == 'success')
+          || inputs.homebrew_version) }}
+    runs-on: macos-26
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      VERSION: ${{ inputs.homebrew_version || github.ref_name }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # The formula installs into python@3.13, so the wheels it pins must be
+      # resolved by a 3.13 interpreter.
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Tap
+        run: |
+          brew tap tiagomoraes/huske
+          # Homebrew 7+ refuses formulae from a tap nobody trusted.
+          brew trust --formula tiagomoraes/huske/huske || true
+
+      # pip reads the simple index, which lists a release a minute or two
+      # after its upload.
+      - name: Wait for PyPI
+        run: |
+          for _ in $(seq 1 40); do
+            index=$(curl -fsS -H 'Accept: application/vnd.pypi.simple.v1+json' https://pypi.org/simple/huske/)
+            [[ "$index" == *"huske-${VERSION#v}.tar.gz"* ]] && exit 0
+            sleep 15
+          done
+          echo "error: PyPI does not list huske ${VERSION#v}" >&2
+          exit 1
+
+      - name: Update the formula
+        run: python scripts/update-homebrew-tap.py "${VERSION#v}"
+
+      - name: Build and test from source
+        run: |
+          brew install --build-from-source tiagomoraes/huske/huske
+          brew test tiagomoraes/huske/huske
+
+      - name: Push the tap
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$HOMEBREW_TAP_DEPLOY_KEY" ]] || { echo "error: secret HOMEBREW_TAP_DEPLOY_KEY is not set" >&2; exit 1; }
+          tap=$(brew --repo tiagomoraes/huske)
+          umask 077
+          printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > "$RUNNER_TEMP/tap_key"
+          trap 'rm -f "$RUNNER_TEMP/tap_key"' EXIT
+          # GitHub's host keys, fetched over TLS instead of trusted on first use.
+          curl -fsS https://api.github.com/meta \
+            | python3 -c 'import json,sys; print("\n".join("github.com " + k for k in json.load(sys.stdin)["ssh_keys"]))' \
+            > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          if ! git -C "$tap" diff --quiet; then
+            git -C "$tap" -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -am "Update huske to v${VERSION#v}"
+          else
+            echo "formula already at ${VERSION#v}"
+          fi
+          # With nothing new this still proves the key can push.
+          git -C "$tap" push git@github.com:tiagomoraes/homebrew-huske.git HEAD:master

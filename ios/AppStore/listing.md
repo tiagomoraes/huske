@@ -1,8 +1,11 @@
 # Huske for iPhone: App Store listing
 
 The single source for the App Store product page and the App Review notes.
-Paste from here into App Store Connect, and change it here first. Limits are
-App Store Connect's. Never put review contact details (phone, email) in this
+Each release's `submit` job writes the description, promotional text, keywords
+and What's New from here (`ios/scripts/submit-app-store.py`), so change them
+here: an edit made in App Store Connect is overwritten. A version with its own
+iPhone notes gets a `## What's New (4000): X.Y.Z` section; without one it says
+it is in step with that Huske for Mac release. Limits are App Store Connect's. Never put review contact details (phone, email) in this
 file: the repository is public.
 
 Plan and reasoning: [`docs/research/app-store-distribution.md`](../../docs/research/app-store-distribution.md).
