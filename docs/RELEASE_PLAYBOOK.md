@@ -1,215 +1,96 @@
-# Release playbook (short version)
+# Release playbook
 
 The complete reference is [`docs/releasing.md`](releasing.md). This document
-is the **operational checklist** — what to actually run, in order, with
-explicit "stop here" points so a human reviewer (or an LLM agent operating
-on the repo) cannot accidentally skip a step.
+is the operational checklist: the one command, what runs by itself, and what
+still needs a person.
 
-A release moves through three GitHub PRs and one tag/release event:
+## Ship a release
 
-```
-develop ──► develop ──► main ──► develop
-release-prep   promotion   tag+   back-merge
-                          PyPI    (auto)
-```
-
-Almost everything below is wrapped by one of three scripts:
-
-| Script | Runs when | What it does |
-|---|---|---|
-| `scripts/release.py X.Y.Z` | from up-to-date `develop` | Bumps version, moves CHANGELOG, updates website, runs tests, opens **release-prep PR** to `develop`. |
-| `scripts/release-finalize.py X.Y.Z` | after promotion PR merges | Tags `main`, creates GitHub release (triggers PyPI publish), opens back-merge PR. |
-| `scripts/update-homebrew-tap.py X.Y.Z` | after PyPI is live | Refreshes the tap formula's url + sha256 + all 55 resources. |
-
-The auto back-merge PR is also created by `.github/workflows/back-merge.yml`
-when a `release: v*` or `hotfix:*` PR merges to `main` — the script's
-back-merge step is a fallback in case the workflow is disabled.
-
----
-
-## 0. Pre-flight (once per release cycle)
-
-Confirm everything intended for this release has merged to `develop`:
+Write the release notes under `## Unreleased` in `CHANGELOG.md` (and, when the
+iPhone app changed, a `## What's New (4000): X.Y.Z` section in
+`ios/AppStore/listing.md`), merge them to `develop`, then:
 
 ```bash
-git fetch origin --prune --tags
-git switch develop
-git pull --ff-only
-gh pr list --base develop --state open      # ensure no must-have PRs are still open
+uv run scripts/ship.py X.Y.Z             # --install also updates this Mac
+uv run scripts/ship.py X.Y.Z --dry-run   # where the release stands; changes nothing
 ```
 
-Pick the next semver: `MAJOR.MINOR.PATCH`. Examples for `v0.5.0`:
+It needs `git`, `gh` signed in as a maintainer, `uv`, and macOS for the app
+check. It works in throwaway clones, so your checkouts are not touched. If it
+stops, fix what it names and run the same command again: every finished step is
+skipped.
+
+## What happens
+
+| Step | Done by |
+|---|---|
+| Release-prep PR to `develop` (version, CHANGELOG, website, README pin) | `ship.py` → `release.py`; merged when CI passes |
+| Promotion PR `develop` → `main`, titled `release: vX.Y.Z` | `ship.py`; merged with a merge commit when CI passes |
+| Tag and GitHub release | `ship.py` → `release-finalize.py` |
+| PyPI, signed and notarized `Huske.app.zip` | `release.yml` |
+| Homebrew tap: formula, build from source, `brew test`, push | `release.yml`, job `homebrew` |
+| Website | `pages.yml`, on the push to `main` |
+| iPhone build, upload, and submission for App Review | `ios-app-store.yml`, jobs `upload` and `submit` |
+| Back-merge `main` → `develop` | `back-merge.yml`; merged when its diff is empty |
+| Jobs GitHub dropped for lack of a runner | `rerun-capacity.yml` |
+| Published app is Developer ID, notarized and stapled | `ship.py` |
+
+The iPhone version releases itself once Apple approves it. Submitting a new one
+while an older one is still in review takes the older one back and replaces it;
+an approved version still waiting for release is released first.
+
+## What still needs a person
+
+- **Release notes.** The website entry is converted from the CHANGELOG as is;
+  keep bullets short, or tighten them in the release-prep PR before it merges.
+- **New App Store art**, when the iPhone UI changed: screenshots and the header
+  carry over from the previous version. Render with `ios/AppStore/art/capture.sh`
+  and `render.sh` and upload them in App Store Connect before shipping.
+- **App Review rejections**: answer in App Store Connect.
+- **Legal agreements, expired certificates, profiles or keys.** The jobs fail
+  and say which ([`releasing.md`](releasing.md#macos-app-signing-and-notarization)).
+- **A real CI failure.** `ship.py` stops and links the run.
+
+## Retrying one part
 
 ```bash
-export VERSION=0.5.0
+# The Homebrew tap, for a release already out
+gh workflow run release.yml -f homebrew_version=X.Y.Z
+
+# The App Store submission, for a build already uploaded
+gh workflow run ios-app-store.yml -f submit_version=X.Y.Z -f submit_build=YYYYMMDD.HHMM
+#   add -f dry_run=true to only see what it would do
 ```
 
----
+A job that failed in a release run can also be rerun from the Actions page.
 
-## 1. Release-prep PR (`develop` → `develop`)
+## By hand
+
+If `ship.py` cannot be used, the steps are the same:
 
 ```bash
-python scripts/release.py "$VERSION"
+git switch develop && git pull --ff-only
+python scripts/release.py X.Y.Z            # opens the release-prep PR; merge it
+gh pr create --base main --head develop --title "release: vX.Y.Z" \
+  --body "Promotes develop to main for huske vX.Y.Z."
+#   merge with "Create a merge commit", never squash or rebase
+python scripts/release-finalize.py X.Y.Z   # tag, GitHub release
+#   the workflows do the rest; merge the back-merge PR with a merge commit
 ```
 
-The script:
-- Refuses to run if you're not on `develop`, the working tree is dirty, or
-  `develop` is out of sync with origin.
-- Bumps `pyproject.toml` (and `huske/__init__.py` reads it dynamically so
-  there is **only one source of truth**).
-- Moves `## Unreleased` content to `## $VERSION - YYYY-MM-DD` in
-  `CHANGELOG.md`.
-- Mechanically bumps `website/version.js` (`HUSKE_VERSION`, the single string
-  the whole site reads) and the README install-pin, inserts a new `RELEASES`
-  entry in `website/components-sections.jsx` (bullets converted from the moved
-  CHANGELOG section), then runs the version-drift guard and **fails the release
-  if any page still mentions the previous version**. Run the same sweep by hand
-  any time with `python scripts/check-website-version.py`.
-- Runs unit tests + the smoke integration suite.
-- Pushes `release/v$VERSION` and opens the PR via `gh pr create`.
+Why a merge commit: the back-merge brings `main`'s tip into `develop` as
+ancestry. A squashed promotion has no such tip, and every later
+`develop -> main` PR shows "out of date".
 
-> **Review the website JSX** before merging — the auto-converted bullets
-> often read as too long for the site style. Tighten them up in the PR.
-
-### 🛑 STOP
-
-A human reviews and merges the release-prep PR with default settings
-("Squash and merge" or "Create a merge commit" — both are acceptable for
-this PR; the back-merge cares about the *promotion* PR's merge type, not
-this one).
-
----
-
-## 2. Promotion PR (`develop` → `main`)
+The tap by hand (under Python 3.13, the formula's interpreter):
 
 ```bash
-gh pr create --repo tiagomoraes/huske \
-  --base main --head develop \
-  --title "release: v$VERSION" \
-  --body "Promotes develop to main for huske v$VERSION."
-```
-
-### 🛑 STOP
-
-A human reviews and merges with **"Create a merge commit"**. Not squash.
-Not rebase.
-
-> **Why merge commit specifically:** the back-merge PR (next step) brings
-> `main`'s tip back into `develop` as ancestry. If you squash here, `main`'s
-> tip is a single-parent commit that doesn't include `main`'s prior
-> commits as ancestors — every later `develop -> main` PR will then show
-> "out of date" on GitHub until the next promotion. Squash drops history
-> we need.
-
----
-
-## 3. Tag, GitHub release, back-merge
-
-```bash
-python scripts/release-finalize.py "$VERSION"
-```
-
-The script:
-1. Pulls `main`, verifies `pyproject.toml` matches `$VERSION`, and that
-   `main` HEAD is a real merge commit (warns if it was squashed).
-2. Creates annotated tag `v$VERSION` and pushes it.
-3. Extracts `## $VERSION` from `CHANGELOG.md` as release notes.
-4. `gh release create v$VERSION --verify-tag …` — this triggers
-   `.github/workflows/release.yml`, which builds sdist + wheel, publishes
-   to PyPI via trusted publishing, and builds, signs, notarizes, staples
-   and attaches `Huske.app.zip` (the website's download button points at
-   `releases/latest/download/Huske.app.zip`).
-5. Polls until the workflow finishes (default 180 s).
-6. Opens the back-merge PR `chore/sync-main-after-v$VERSION` from a temp
-   branch (NOT `head=main` — that would auto-delete `main` because of
-   `delete_branch_on_merge: true`).
-
-The back-merge PR is **also** opened automatically by
-`.github/workflows/back-merge.yml`. The script's version is the fallback
-if Actions are disabled.
-
-> Because that workflow opens the PR with `GITHUB_TOKEN`, GitHub won't run
-> `ci.yml` for it (anti-recursion), so the required `Python 3.x` checks can't
-> report normally. The workflow therefore posts them as success itself — but
-> only after verifying the file diff vs `develop` is empty, since the content
-> already passed CI on the release-prep and promotion PRs. The checks show as
-> "Skipped — no-op back-merge" on the PR. If you ever see the back-merge stuck
-> on "Expected — Waiting for status…", the diff was non-empty (investigate) or
-> the workflow didn't run.
-
-### Verify the signed app
-
-The `build-app` job **degrades to an unsigned build when the signing secrets
-are missing** — that keeps forks releasable, but it means a deleted secret or
-an expired certificate ships an unsigned app without failing the release. So
-check the published asset, every time:
-
-```bash
-cd "$(mktemp -d)"
-gh release download "v$VERSION" --repo tiagomoraes/huske --pattern Huske.app.zip
-ditto -x -k Huske.app.zip .
-codesign -dvvv --entitlements - Huske.app 2>&1 \
-  | grep -E "flags|Authority=Developer ID|TeamIdentifier|Timestamp"
-xcrun stapler validate Huske.app
-spctl -a -vvv -t exec Huske.app
-```
-
-Expect `flags=0x10000(runtime)`, `Authority=Developer ID Application: Tiago
-Moraes (QD5A8CZK76)`, a `Timestamp=`, `The validate action worked!`, and
-`accepted … source=Notarized Developer ID`. Anything else means the asset is
-not distributable — fix forward with a patch release; never swap an asset on
-a published release.
-
-The one-time credential setup (the `.p12` export, the App Store Connect API
-key, and the five GitHub secrets) is in
-[`docs/releasing.md` → macOS App Signing and Notarization](releasing.md#macos-app-signing-and-notarization).
-
-### 🛑 STOP
-
-A human reviews and merges the back-merge PR with **"Create a merge
-commit"**. Same rule as the promotion PR — squash defeats the point.
-
----
-
-## 4. Homebrew tap (`tiagomoraes/homebrew-huske`)
-
-```bash
-python scripts/update-homebrew-tap.py "$VERSION"
-```
-
-The script:
-- Locates the tap clone via `brew --repo tiagomoraes/huske`.
-- Pulls `huske==$VERSION` metadata from PyPI (sdist url + sha256).
-- Runs `pip install --dry-run --report` and updates every existing
-  resource block's `url` + `sha256` in place.
-- Reports any **added** or **removed** dependencies (does not auto-edit
-  blocks — those need human ordering).
-- Runs `brew style` and `brew audit --strict --online`.
-
-Then build and test the formula from source. **An agent may run these two
-automatically** — they only touch the local tap clone and don't publish
-anything:
-
-```bash
+python3.13 scripts/update-homebrew-tap.py X.Y.Z
 brew install --build-from-source tiagomoraes/huske/huske
 brew test tiagomoraes/huske/huske
-```
-
-(If a previous version is already installed, use `brew reinstall
---build-from-source …` to force a from-source rebuild of the new formula.)
-
-### 🛑 STOP
-
-Only the push publishes, so a human reviews the formula diff and pushes the
-tap (the tap repo does not use PRs — it's a personal tap, pushed directly to
-`master`):
-
-```bash
 cd "$(brew --repo tiagomoraes/huske)"
-git add Formula/huske.rb && git commit -m "Update huske to v$VERSION" && git push
+git add Formula/huske.rb && git commit -m "Update huske to vX.Y.Z" && git push
 ```
-
----
 
 ## Hotfix flow
 
@@ -223,38 +104,21 @@ git switch -c hotfix/<short-fix>
 gh pr create --base main --head hotfix/<short-fix> --title "hotfix: <short fix>"
 ```
 
-After merge: same `release-finalize.py` and `update-homebrew-tap.py`
-sequence. The auto back-merge workflow recognises both `release: v…` and
+After that merges, `uv run scripts/ship.py X.Y.Z` tags `main` and carries on
+from there. The back-merge workflow recognises both `release: v…` and
 `hotfix:…` titles.
-
----
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `huske --version` shows old version after a bump | Editable install dist-info is stale | Not actually a problem — `huske/__init__.py` reads `pyproject.toml` directly when it's adjacent to the package. If still wrong, run `pip install -e . --no-deps`. |
-| `release-finalize.py` says "main HEAD is not a merge commit" | Promotion PR was squashed | The release shipping is unaffected, but the back-merge will not add ancestry. Open the next release from `develop` rebased onto `main` to recover. |
-| `release.yml` workflow fails to publish to PyPI | First-time PyPI trusted publisher not configured, or workflow filename changed | See [`docs/releasing.md` → PyPI Trusted Publishing](releasing.md#pypi-trusted-publishing). |
-| Back-merge PR says "out of date with the base branch" right after merging promotion | Promotion was squashed — see above | — |
-| `update-homebrew-tap.py` reports added/removed deps | The dependency tree changed | Manually edit `Formula/huske.rb` to add/remove the listed `resource` blocks, then re-run the script. |
-| `Huske.app.zip` is ad-hoc signed after a release | One of the five signing secrets is missing or empty — the job degrades instead of failing | Restore the secret (see [`docs/releasing.md`](releasing.md#github-secrets)) and ship a patch release. |
-| Notarization step fails the release | Apple rejected the submission, or the certificate/API key expired | The job prints `xcrun notarytool log` for the submission; fix the cause and re-run the `Release` workflow from the tag. |
+| `release-finalize.py` says "main HEAD is not a merge commit" | Promotion PR was squashed | The release is unaffected, but the back-merge adds no ancestry. Open the next release from `develop` rebased onto `main`. |
+| PyPI publish fails | Trusted publisher not configured, or the workflow was renamed | [`releasing.md` → PyPI Trusted Publishing](releasing.md#pypi-trusted-publishing) |
+| `homebrew` job fails to build | A new dependency has no wheel, or needs a system library | Fix the formula in the tap by hand, then rerun with `homebrew_version` |
+| `homebrew` job fails to push | The tap deploy key was removed | [`releasing.md` → Homebrew](releasing.md#homebrew) |
+| `submit` job fails | Apple refused a step; the message is Apple's | Fix it in App Store Connect or `listing.md`, then rerun the job |
+| `Huske.app.zip` is ad-hoc signed | A signing secret is missing or empty; the build job degrades instead of failing | Restore the secret and ship a patch release |
+| Notarization fails | Apple rejected it, or the certificate or API key expired | Read the printed `notarytool log`, fix, rerun `Release` from the tag |
 
----
-
-## Why this is structured this way
-
-- **Three PRs, not one.** Release-prep, promotion, and back-merge each
-  serve different reviewers and protect different invariants.
-  Collapsing them loses the squash-vs-merge guard rail and makes
-  hotfix-from-main impossible to express cleanly.
-- **Scripts, not aliases.** A bash alias loses the pre-flight checks; the
-  scripts validate working-tree state, semver format, branch sync, and
-  test results before touching anything.
-- **Single source of truth for version.** `huske/__init__.py` reads
-  `pyproject.toml` so the two cannot diverge silently — historically that
-  was the cause of [#18 hotfix](https://github.com/tiagomoraes/huske/pull/18).
-- **Tap automation is offline-friendly.** Updating the Homebrew tap runs
-  on the maintainer's Mac (Xcode toolchain, brew, the existing tap
-  clone). A GitHub Action would be slower and require cross-repo tokens.
+Never swap an asset on a published release, or move a release tag: fix forward
+with a patch release.

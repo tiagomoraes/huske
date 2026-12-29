@@ -14,12 +14,12 @@ What it does:
      ``Formula/huske.rb`` and rewrites each block's ``url`` + ``sha256``
      (in-place; positions and surrounding code are preserved).
   4. Updates the formula's stable ``url`` + ``sha256`` to the new sdist.
-  5. Reports any added/removed dependencies (the script does NOT add or
-     remove resource blocks — that requires human judgement about ordering
-     and whether the new dep is needed at runtime).
+  5. Adds a resource block for each new dependency and drops the ones pip
+     no longer asks for (``--no-sync-resources`` only reports them).
   6. Optionally runs ``brew style`` and ``brew audit --strict --online``.
-  7. Stops before committing. The maintainer reviews the diff, runs
-     ``brew install --build-from-source`` and ``brew test``, and pushes.
+  7. Stops before committing. The ``homebrew`` job in ``release.yml`` then
+     runs ``brew install --build-from-source`` and ``brew test``, and pushes
+     only if both pass; by hand, do the same.
 
 Idempotent: rerunning produces the same diff. Refuses to run if the tap
 clone has uncommitted changes.
@@ -281,6 +281,38 @@ def rewrite_formula(
     return new_text, added, removed
 
 
+def sync_resources(
+    formula_text: str,
+    added: list[str],
+    removed: list[str],
+    pip_pkgs: dict[str, tuple[str, str]],
+) -> str:
+    """Drop the ``removed`` resource blocks and append the ``added`` ones just
+    before ``def install``, which installs every resource alike."""
+    text = formula_text
+    for resource in reversed(parse_formula_resources(text)):
+        if normalize(resource.name) not in removed:
+            continue
+        start = text.rfind("\n", 0, resource.span[0]) + 1
+        end = resource.span[1]
+        while end < len(text) and text[end] == "\n":
+            end += 1
+        text = text[:start] + text[end:]
+    if not added:
+        return text
+    anchor = re.search(r"^  def install\b", text, re.M)
+    if anchor is None:
+        die("could not find `def install` to add the new resources before")
+    blocks = "".join(
+        f'  resource "{name}" do\n'
+        f'    url "{pip_pkgs[name][0]}"\n'
+        f'    sha256 "{pip_pkgs[name][1]}"\n'
+        f"  end\n\n"
+        for name in added
+    )
+    return text[: anchor.start()] + blocks + text[anchor.start() :]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Semver version of huske on PyPI, e.g. 0.5.0")
@@ -288,6 +320,11 @@ def main() -> int:
         "--no-audit",
         action="store_true",
         help="Skip `brew style` and `brew audit --strict --online`.",
+    )
+    parser.add_argument(
+        "--no-sync-resources",
+        action="store_true",
+        help="Report new and dropped dependencies instead of editing their blocks.",
     )
     args = parser.parse_args()
 
@@ -322,6 +359,13 @@ def main() -> int:
     for note in tag_notes:
         print(f"  {note}")
     rewritten, added, removed = rewrite_formula(original, sdist_url, sdist_sha, pip_pkgs)
+    if not args.no_sync_resources and (added or removed):
+        rewritten = sync_resources(rewritten, added, removed, pip_pkgs)
+        for name in added:
+            print(f"  added resource {name}")
+        for name in removed:
+            print(f"  removed resource {name}")
+        added, removed = [], []
 
     if rewritten == original:
         print("✓ formula already up to date — nothing to write")

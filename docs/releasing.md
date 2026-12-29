@@ -459,7 +459,12 @@ repository pins a fingerprint, so no code change is needed.
 the App Store and uploads it to App Store Connect, where it lands in
 TestFlight. It runs on every published release and by hand
 (`workflow_dispatch`; turn off `upload` to keep the `.ipa` as an artifact
-instead). Submitting a version for review stays a step in App Store Connect.
+instead). For a release, the `submit` job then runs
+`ios/scripts/submit-app-store.py`: it waits for Apple to process the build,
+creates the version, writes the text from `listing.md`, attaches the build and
+submits it for review, set to release itself once approved. Screenshots and
+the header art carry over from the previous version; upload new ones by hand
+when the UI changes.
 The plan, the product page and the review notes are in
 [`research/app-store-distribution.md`](research/app-store-distribution.md)
 and [`ios/AppStore/listing.md`](../ios/AppStore/listing.md).
@@ -537,6 +542,14 @@ brew install huske
 
 Homebrew maps the tap name `tiagomoraes/huske` to the repository
 `tiagomoraes/homebrew-huske`.
+
+The `homebrew` job in `release.yml` updates the formula, builds and tests it on
+a macOS runner, and pushes the tap with the secret `HOMEBREW_TAP_DEPLOY_KEY`:
+the private half of an SSH deploy key that has write access to
+`homebrew-huske` and nothing else. To replace it, run `ssh-keygen -t ed25519
+-N '' -f tapkey`, add `tapkey.pub` under the tap's **Settings → Deploy keys**
+with write access, `gh secret set HOMEBREW_TAP_DEPLOY_KEY < tapkey`, delete
+both files, and remove the old key.
 
 Update the tap after PyPI verification:
 
@@ -622,9 +635,9 @@ git branch --remote --contains "v$VERSION"
 
 ## Future Automation
 
-The release workflow automates package builds, GitHub release assets, and PyPI
-publishing. The release promotion, tag creation, GitHub release publication, and
-Homebrew tap updates remain explicit maintainer steps tied to `main` tags.
+`scripts/ship.py` drives the promotion, the tag and the GitHub release, and the
+workflows publish everything after it. What still needs a person is listed in
+[`RELEASE_PLAYBOOK.md`](RELEASE_PLAYBOOK.md#what-still-needs-a-person).
 
 ## References
 

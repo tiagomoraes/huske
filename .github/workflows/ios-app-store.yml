@@ -1,9 +1,9 @@
 name: iPhone app to App Store Connect
 
-# Archives Huske for iPhone, signs it for the App Store and uploads it to
-# App Store Connect, where it lands in TestFlight. Submitting a version for
-# review stays a step in App Store Connect. See
-# docs/research/app-store-distribution.md and ios/scripts/archive-upload.sh.
+# Archives Huske for iPhone, signs it for the App Store, uploads it to App
+# Store Connect and, for a release, submits it for review set to publish itself
+# once approved. See docs/research/app-store-distribution.md,
+# ios/scripts/archive-upload.sh and ios/scripts/submit-app-store.py.
 
 on:
   release:
@@ -16,6 +16,26 @@ on:
         required: true
         type: boolean
         default: true
+      submit:
+        description: Also submit the uploaded build for review
+        required: true
+        type: boolean
+        default: false
+      submit_version:
+        description: Skip the build and submit an already uploaded version (X.Y.Z)
+        required: false
+        type: string
+        default: ""
+      submit_build:
+        description: Build number of that upload (e.g. 20270105.930)
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: Only read App Store Connect and say what the submission would do
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,9 +47,12 @@ concurrency:
 jobs:
   upload:
     name: Archive and upload
+    if: ${{ !inputs.submit_version }}
     # Xcode 27: from April 2027 App Store Connect takes only iOS 27 SDK builds.
     runs-on: xcode-27
     timeout-minutes: 45
+    outputs:
+      build_number: ${{ steps.build.outputs.number }}
     env:
       IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
       IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
@@ -51,7 +74,15 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # UTC date, then the time as a plain number: App Store Connect drops
+      # leading zeros. Picked here so the submit job knows which build to wait for.
+      - name: Pick the build number
+        id: build
+        run: echo "number=$(date -u +%Y%m%d).$((10#$(date -u +%H%M)))" >> "$GITHUB_OUTPUT"
+
       - name: Archive, sign, verify and upload
+        env:
+          BUILD_NUMBER: ${{ steps.build.outputs.number }}
         run: |
           set -euo pipefail
           umask 077
@@ -92,3 +123,37 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -rf "$RUNNER_TEMP/ios-signing"
+
+  submit:
+    name: Submit for App Store review
+    needs: upload
+    if: >-
+      ${{ !cancelled() && (inputs.submit_version
+          || (needs.upload.result == 'success' && (github.event_name == 'release' || inputs.submit))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      VERSION: ${{ inputs.submit_version }}
+      BUILD: ${{ inputs.submit_build || needs.upload.outputs.build_number }}
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install the JWT signer
+        run: python -m pip install --quiet "pyjwt[crypto]==2.10.1"
+
+      - name: Submit
+        run: |
+          set -euo pipefail
+          version="${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)}"
+          python ios/scripts/submit-app-store.py --version "$version" --build "$BUILD" ${DRY_RUN:+"--dry-run"}

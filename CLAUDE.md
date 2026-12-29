@@ -253,16 +253,20 @@ The deep reference is [docs/releasing.md](docs/releasing.md); the shared
 agent summary is in [AGENTS.md](AGENTS.md).
 
 Claude must not perform release operations unless the user explicitly asks for
-release or release-prep work. When asked, prefer the scripts:
+release or release-prep work. When asked, it is one command:
 
 ```bash
-python scripts/release.py X.Y.Z              # opens release-prep PR -> develop
-# (human merges)
-python scripts/release-finalize.py X.Y.Z     # tag, GitHub release, back-merge PR
-# (human merges back-merge)
-python scripts/update-homebrew-tap.py X.Y.Z  # refreshes the brew tap formula
-# (agent may run `brew install --build-from-source` + `brew test`; human reviews the diff and runs `git push`)
+uv run scripts/ship.py X.Y.Z             # --install also updates this Mac
+uv run scripts/ship.py X.Y.Z --dry-run   # report only
 ```
+
+It opens and merges the release-prep and promotion PRs once CI passes, tags,
+creates the GitHub release, follows the workflows and verifies the signed app.
+The workflows do the rest: PyPI, `Huske.app.zip`, the Homebrew tap (built and
+tested before the push), the iPhone upload and its App Store submission (set to
+release itself once approved), the back-merge, and reruns of jobs that got no
+runner. Running `ship.py` publishes all of it, so asking for a release is what
+authorizes those merges and pushes.
 
 The scripts handle the version bump, CHANGELOG move, website updates
 (`website/version.js` `HUSKE_VERSION` — the single string the whole site

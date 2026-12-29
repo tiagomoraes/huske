@@ -2,10 +2,10 @@ name: Auto back-merge after release
 
 # When a `release: vX.Y.Z` or `hotfix: ...` PR is merged into `main`,
 # automatically open the corresponding `chore/sync-main-after-...` PR back
-# into `develop`. The maintainer reviewer must still merge that PR with
-# **"Create a merge commit"** (not squash) — squashing drops `main`'s tip
-# as a second parent and every subsequent `develop -> main` PR shows
-# "out of date".
+# into `develop` and, when its file diff is empty, merge it with a merge
+# commit — squashing would drop `main`'s tip as a second parent and every
+# later `develop -> main` PR would show "out of date". A back-merge that
+# changes files is left open for a person.
 #
 # Requires:
 #   - Repo setting: Settings → Actions → General → Workflow permissions →
@@ -120,7 +120,7 @@ jobs:
 
           ## ⚠️ Merge instructions
 
-          > Use **"Create a merge commit"**, not squash. Squashing copies the content but drops \`main\`'s tip as a second parent — \`main\`'s history never lands in \`develop\`'s ancestry, defeating the whole purpose of this PR.
+          > Merged automatically when the diff is empty. By hand: use **"Create a merge commit"**, not squash. Squashing copies the content but drops \`main\`'s tip as a second parent — \`main\`'s history never lands in \`develop\`'s ancestry, defeating the whole purpose of this PR.
           EOF
           )
           gh pr create \
@@ -156,3 +156,10 @@ jobs:
               | gh api -X POST "repos/${{ github.repository }}/check-runs" --input - >/dev/null
             echo "posted success check-run: Python $v @ $sha"
           done
+          # The checks take a moment to count. If GitHub still refuses, leave the
+          # PR open: scripts/ship.py merges it with the maintainer's account.
+          for _ in 1 2 3 4 5 6; do
+            sleep 15
+            gh pr merge '${{ steps.meta.outputs.branch }}' --merge --repo "${{ github.repository }}" && exit 0
+          done
+          echo "::warning::could not merge the back-merge PR automatically"

@@ -85,6 +85,11 @@ jobs:
       - name: Ruff
         run: python -m ruff check .
 
+      # The site compiles its JSX in the browser, so a syntax error would only
+      # show as a blank page after deploying.
+      - name: Website JSX parses
+        run: npx --yes esbuild@0.25.0 website/*.jsx --outdir="$RUNNER_TEMP/jsx" --log-level=warning
+
       - name: Mypy
         # `python -m` keeps mypy on the setup-python install. A bare
         # `mypy` on the macOS runner image can pick up /Library/Frameworks

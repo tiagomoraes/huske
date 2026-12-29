@@ -580,3 +580,180 @@ def test_pip_report_gives_up_with_a_propagation_hint(
 
     assert len(calls) == update_homebrew_tap._PIP_REPORT_ATTEMPTS
     assert "propagating" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# release.py — a tag-like placeholder must not reach the site's JSX
+# ---------------------------------------------------------------------------
+
+
+def test_markdown_to_jsx_escapes_angle_brackets() -> None:
+    out = release_script._markdown_text_to_jsx("Use `huske run <name>` or <other>.")
+    assert out == "Use <code>huske run &lt;name&gt;</code> or &lt;other&gt;."
+
+
+# ---------------------------------------------------------------------------
+# update-homebrew-tap.py — the resource list follows pip
+# ---------------------------------------------------------------------------
+
+_FORMULA = """class Huske < Formula
+  resource "PyYAML" do
+    url "https://example.invalid/pyyaml.whl"
+    sha256 "aaa"
+  end
+
+  resource "old_dep" do
+    url "https://example.invalid/old.whl"
+    sha256 "bbb"
+  end
+
+  def install
+  end
+end
+"""
+
+
+def test_sync_resources_drops_and_adds_blocks() -> None:
+    packages = {"new-dep": ("https://example.invalid/new.whl", "ccc")}
+    text = update_homebrew_tap.sync_resources(_FORMULA, ["new-dep"], ["old-dep"], packages)
+    assert "old_dep" not in text
+    assert [r.name for r in update_homebrew_tap.parse_formula_resources(text)] == [
+        "PyYAML",
+        "new-dep",
+    ]
+    assert text.index('resource "new-dep"') < text.index("def install")
+
+
+# ---------------------------------------------------------------------------
+# ship.py — which checks still stand in the way
+# ---------------------------------------------------------------------------
+
+ship = _load("ship_script", "ship.py")
+
+
+def _check(name: str, conclusion: str, status: str = "COMPLETED") -> dict[str, str]:
+    return {"name": name, "status": status, "conclusion": conclusion, "detailsUrl": "u"}
+
+
+def test_check_state_forgives_a_name_that_also_passed() -> None:
+    pending, failed = ship.check_state(
+        [_check("Python 3.13", "CANCELLED"), _check("Python 3.13", "SUCCESS")]
+    )
+    assert (pending, failed) == ([], [])
+
+
+def test_check_state_reports_running_and_failed_checks() -> None:
+    pending, failed = ship.check_state(
+        [_check("swift", "", status="QUEUED"), _check("lint", "FAILURE")]
+    )
+    assert pending == ["swift"]
+    assert [c["name"] for c in failed] == ["lint"]
+
+
+def test_run_id_of_a_check_url() -> None:
+    assert ship.run_id_of("https://github.com/o/r/actions/runs/123/job/4") == "123"
+    assert ship.run_id_of(None) is None
+
+
+# ---------------------------------------------------------------------------
+# ios/scripts/submit-app-store.py — against a stand-in App Store Connect
+# ---------------------------------------------------------------------------
+
+
+def _load_submit() -> ModuleType:
+    path = _SCRIPTS_DIR.parent / "ios" / "scripts" / "submit-app-store.py"
+    spec = importlib.util.spec_from_file_location("submit_app_store", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["submit_app_store"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+submit_app_store = _load_submit()
+
+
+class _FakeStore:
+    """Enough of App Store Connect to walk the submission through its states."""
+
+    dry_run = False
+
+    def __init__(self, versions: dict[str, str], attached: str = "") -> None:
+        self.versions = [
+            {"id": f"v-{name}", "attributes": {"versionString": name, "appStoreState": state}}
+            for name, state in versions.items()
+        ]
+        self.attached = attached
+        self.writes: list[tuple[str, str]] = []
+
+    def call(self, method, path, body=None, query=None):  # type: ignore[no-untyped-def]
+        if method == "GET":
+            if path.endswith("/appStoreVersions"):
+                return {"data": self.versions}
+            if path == "/v1/builds":
+                return {"data": [{"id": "build-2", "attributes": {"processingState": "VALID"}}]}
+            if path.endswith("/build"):
+                return {"data": {"id": self.attached} if self.attached else None}
+            if path.endswith("/appStoreVersionLocalizations"):
+                return {"data": [{"id": "loc", "attributes": {"locale": "en-US"}}]}
+            states = query["filter[state]"]
+            return {"data": [{"id": "old-sub"}] if "IN_REVIEW" in states else []}
+        self.writes.append((method, path))
+        if path == "/v1/reviewSubmissions/old-sub":
+            for version in self.versions:
+                if version["attributes"]["appStoreState"] == "WAITING_FOR_REVIEW":
+                    version["attributes"]["appStoreState"] = "DEVELOPER_REJECTED"
+        return {"data": {"id": "new", "attributes": {}}}
+
+
+def _submit(store: _FakeStore, version: str = "0.20.0") -> list[tuple[str, str]]:
+    submit_app_store.run(store, version, "1.2", {"whatsNew": "x"}, 0)
+    return store.writes
+
+
+def test_submission_creates_and_submits_a_new_version() -> None:
+    writes = _submit(_FakeStore({"0.19.0": "READY_FOR_SALE"}))
+    assert writes == [
+        ("POST", "/v1/appStoreVersions"),
+        ("PATCH", "/v1/appStoreVersions/new"),
+        ("PATCH", "/v1/appStoreVersionLocalizations/loc"),
+        ("PATCH", "/v1/appStoreVersions/new/relationships/build"),
+        ("POST", "/v1/reviewSubmissions"),
+        ("POST", "/v1/reviewSubmissionItems"),
+        ("PATCH", "/v1/reviewSubmissions/new"),
+    ]
+
+
+def test_submission_releases_an_approved_version_first() -> None:
+    writes = _submit(_FakeStore({"0.19.0": "PENDING_DEVELOPER_RELEASE"}))
+    assert writes[:2] == [
+        ("POST", "/v1/appStoreVersionReleaseRequests"),
+        ("POST", "/v1/appStoreVersions"),
+    ]
+
+
+def test_submission_supersedes_the_version_still_in_review() -> None:
+    writes = _submit(_FakeStore({"0.19.0": "WAITING_FOR_REVIEW"}))
+    assert writes[:2] == [
+        ("PATCH", "/v1/reviewSubmissions/old-sub"),
+        ("PATCH", "/v1/appStoreVersions/v-0.19.0"),  # renamed, not created
+    ]
+    assert ("POST", "/v1/appStoreVersions") not in writes
+
+
+def test_submission_keeps_a_build_already_in_review() -> None:
+    store = _FakeStore({"0.20.0": "IN_REVIEW"}, attached="build-2")
+    assert _submit(store) == [("PATCH", "/v1/appStoreVersions/v-0.20.0")]
+
+
+def test_submission_leaves_a_released_version_alone() -> None:
+    assert _submit(_FakeStore({"0.20.0": "READY_FOR_SALE"})) == []
+
+
+def test_listing_names_the_versions_own_notes_or_says_it_has_none() -> None:
+    text = submit_app_store.LISTING.read_text(encoding="utf-8")
+    assert "A new look" in submit_app_store.listing_fields(text, "0.19.0")["whatsNew"]
+    fallback = submit_app_store.listing_fields(text, "9.9.9")
+    assert fallback["whatsNew"] == "Improvements and fixes, in step with Huske for Mac 9.9.9."
+    assert fallback["keywords"].startswith("transcribe,")
+    assert fallback["promotionalText"].startswith("Record on your iPhone")
