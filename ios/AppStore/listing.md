@@ -51,6 +51,7 @@ Record anywhere
 • Start and stop from the Action button or Control Center without opening the app.
 • Siri and Shortcuts can start, pause and stop a recording, and get your latest transcript.
 • Play back and share recordings, and copy or share transcripts.
+• Search titles and everything that was said.
 
 Transcribed on your Mac
 • Pair once with the QR code that Huske for Mac shows. Huske for Mac is free at huske.tiagomoraes.cloud.
@@ -65,15 +66,24 @@ Huske for iPhone needs iOS 18 or later. Transcription needs Huske running on a M
 
 Let people know before you record them.
 
+## What's New (4000): 0.19.0
+
+A new look, quieter and at home on your iPhone.
+
+• A redesigned app: your recordings in a clean list grouped by day, with what was said right under each title.
+• Search titles and everything that was said.
+• The recorder folds into a small bar while you browse, and opens back up with a tap.
+• A new Live Activity, Dynamic Island and app icon.
+
 ## Keywords (100 bytes)
 
 transcribe,transcription,recorder,voice notes,meeting,dictation,mac,offline,private,audio,notes
 
 ## Screenshots and creative asset
 
-Designed panels, not bare captures. They follow DESIGN.md's "Quiet
-instrument": paper and ink, Plex Sans for our words, Plex Serif only for what
-someone said. The phone screens come from the app's demo mode, so every
+Designed panels, not bare captures. They follow DESIGN.md: neutral canvas and
+ink, SF Pro for our words, New York only for what someone said, red only for
+recording. The phone screens come from the app's demo mode, so every
 conversation is made up and no real Mac name appears.
 
     ios/AppStore/art/capture.sh   # simulator captures → art/captures/

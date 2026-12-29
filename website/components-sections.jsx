@@ -162,11 +162,11 @@ const Walk = ({ theme = "light" }) => (
       <div className="phones">
         <figure className="phone tilt-a">
           <img src={`assets/iphone/recording-${theme}.webp`} width="603" height="1311" loading="lazy"
-            alt="Huske for iPhone recording “Supplier call — follow-up”: a large clock, the Still Water trace with a red tip, and Pause and Stop, above recordings on their way to Studio MacBook Pro."/>
+            alt="Huske for iPhone recording “Supplier call — follow-up”: a large clock, the Still Water trace with a red tip, and Pause and Stop, below recordings on their way to Studio MacBook Pro."/>
         </figure>
         <figure className="phone tilt-b">
           <img src={`assets/iphone/transcript-${theme}.webp`} width="603" height="1311" loading="lazy"
-            alt="The transcript of “Idea: inbox triage”, transcribed on Studio MacBook Pro, with a player and a Copy button above the text."/>
+            alt="The transcript of “Idea: inbox triage”, transcribed on Studio MacBook Pro, with Copy and Share at the top and a player below the text."/>
         </figure>
       </div>
     </div>
@@ -179,15 +179,15 @@ const Walk = ({ theme = "light" }) => (
       <div className="surfaces">
         <figure>
           <div className="surface-stage">
-            <img src="assets/iphone/lock-screen.webp" width="742" height="243" loading="lazy"
-              alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 13:00, with Pause and Stop."/>
+            <img src="assets/iphone/lock-screen.webp" width="742" height="244" loading="lazy"
+              alt="The Lock Screen Live Activity: Recording, Supplier call — follow-up, 12:50, with Pause and Stop."/>
           </div>
           <figcaption>On the Lock Screen.</figcaption>
         </figure>
         <figure>
           <div className="surface-stage">
-            <img src="assets/iphone/dynamic-island.webp" width="742" height="274" loading="lazy"
-              alt="The expanded Dynamic Island: Recording, 12:44, Supplier call — follow-up, with Pause and Stop."/>
+            <img src="assets/iphone/dynamic-island.webp" width="742" height="278" loading="lazy"
+              alt="The expanded Dynamic Island: Recording, 12:45, Supplier call — follow-up, with Pause and Stop."/>
           </div>
           <figcaption>In the Dynamic Island.</figcaption>
         </figure>
@@ -364,7 +364,22 @@ const Closing = ({ docsHref = "docs/" }) => {
 
 const RELEASES = [
   {
-    ver: "0.18.0", date: "2026-12-14", tag: "latest",
+    ver: "0.19.0", date: "2026-12-29", tag: "latest",
+    items: [
+      { kind: "changed", text: <><strong>A new design for Mac and iPhone.</strong> Quieter and native: system type and controls with Liquid Glass, one capsule button shape, red kept for recording, and a new app icon.</> },
+      { kind: "changed", text: <><strong>Huske.app is three places and one Settings window.</strong> Now, Transcripts and iPhone (⌘1–3), with Record in the toolbar and a red dot on the Dock icon while it runs.</> },
+      { kind: "changed", text: <><strong>Transcripts lists conversations, not chunks</strong>, with speaker names. <strong>Show Original</strong> reveals the text before cleanup.</> },
+      { kind: "changed", text: <><strong>Huske for iPhone and the Live Activity</strong> share the design: system navigation, a recorder that folds like a mini player, and the player on glass.</> },
+      { kind: "added", text: <><strong>Meeting reminders when the meeting starts</strong>, with Join and Record, Record Only and Join Only.</> },
+      { kind: "added", text: <><strong>Search on the iPhone</strong>, by title and by what was said.</> },
+      { kind: "added", text: <><strong>Delete a downloaded model</strong> from Huske.app or with <code>huske models delete MODEL</code>.</> },
+      { kind: "added", text: <><strong>Dictionary as word pills</strong> in Settings.</> },
+      { kind: "changed", text: <><strong>Less work on silence and steady noise</strong>: a piece with no speech no longer wakes the transcription model.</> },
+      { kind: "fixed", text: <><strong>Choosing a model that isn't on this Mac downloads it first.</strong></> },
+    ],
+  },
+  {
+    ver: "0.18.0", date: "2026-12-14",
     items: [
       { kind: "added", text: <><strong>Cohere Transcribe 2 and 2 Nano</strong> (<code>mlx-audio</code>, Apple Silicon / MLX). Six builds join the transcription model catalog (<code>huske models</code> and Huske.app): <code>cohere-transcribe-2-nano</code> (bf16, 941 MB — <strong>the new default</strong>), <code>cohere-transcribe-2-nano-q8</code> (567 MB), <code>cohere-transcribe-2-nano-q6</code> (467 MB), <code>cohere-transcribe-2-q8</code> (2.6 GB, recommended 2B flagship), <code>cohere-transcribe-2-q6</code> (2.1 GB), and <code>cohere-transcribe-2</code> (bf16, 4.3 GB). Cohere Transcribe 2 pins the language you choose (or auto-detects) across 14 languages (including Portuguese, English, Spanish, French, German, Italian, Japanese, Korean, Chinese, Dutch, Polish, Greek, Arabic, and Vietnamese) and uses native word-level timestamps to emit sentence-level segments. Measured on an M3 Pro: 56× real time in Portuguese with English jargon, 64× in English, 0.4 s warm load, and silent on background noise.</> },
       { kind: "added", text: <><strong>Clean vs. verbatim output for Cohere (<code>cohere_transcript_mode</code>).</strong> Defaults to <code>"clean"</code> (strips filler words and repetitions for readable meeting notes); set <code>"verbatim"</code> in config or <strong>Configuration → Transcription → Style</strong> in Huske.app to keep speech as spoken.</> },

@@ -84,8 +84,13 @@ for size in 69 63; do
     xcrun simctl ui "$dev" appearance light
     xcrun simctl status_bar "$dev" override --time "9:41" --operatorName "" \
         --dataNetwork wifi --wifiMode active --wifiBars 3 \
-        --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+        --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
     xcrun simctl install "$dev" "$APP"
+    # The first launch after an install is slow enough to be caught before the
+    # demo data replaces the simulator's own library (and its paired Mac's
+    # name), so warm the app up and throw that launch away.
+    xcrun simctl launch "$dev" "$BUNDLE" -HuskeDemoData YES >/dev/null
+    sleep 12
 
     shoot() {   # <screen name> [launch arguments…]
         local name="$1"; shift
