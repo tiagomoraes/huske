@@ -1,68 +1,117 @@
-// huske's visual language — a 1:1 mirror of website/colors_and_type.css
-// (see DESIGN.md at the repo root; change them together).
-// Warm paper × terminal ink with a single saffron-amber signal. Amber is the
-// lantern (recording, focus, selection); spruce is quiet trust (ok-states);
-// mono type is the voice for timestamps, ids, and dB.
+// Huske's visual language, "Água parada" (still water). DESIGN.md at the repo
+// root is the source of truth and these names match its tokens.
+//
+// A cool near-white canvas, ink in three steps, and one signal red that
+// means "recording" and nothing else. Selection, focus and switches use the
+// person's own macOS accent colour. Content sits on wells, not in bordered
+// boxes. Glass belongs to controls (Glass.swift), never to content.
 
 import AppKit
 import SwiftUI
 
 enum Theme {
-    // MARK: brand palette
+    // MARK: surfaces
 
-    /// --brand-amber: the one signal color. Never decoration.
-    static let amber = dynamic(light: 0xD88A3A, dark: 0xD88A3A)
-    /// --brand-amber-700 (hover/pressed on light) / a lifted amber on dark.
-    static let amberPressed = dynamic(light: 0xB66E22, dark: 0xE49B54)
-    /// --rec-on: the active recording dot.
-    static let recordRed = dynamic(light: 0xC84A3A, dark: 0xC84A3A)
-    /// --ok: spruce-family calm green.
-    static let ok = dynamic(light: 0x5E8B6E, dark: 0x74A886)
-    static let warn = dynamic(light: 0xC99A4A, dark: 0xD9AC5E)
-    static let err = dynamic(light: 0xB8543D, dark: 0xD06A52)
-    static let info = dynamic(light: 0x5A7A95, dark: 0x7A9AB5)
+    /// The content's ground: the stage, the document, the lists. Never the
+    /// window's: the title bar, toolbar and sidebar are the system's.
+    static let canvas = dynamic(light: 0xFCFCFD, dark: 0x111316)
+    /// A soft group on the canvas: cards, setting groups, the dictionary.
+    static let well = dynamic(light: 0xF2F3F5, dark: 0x1A1D21, highLight: 0xECEEF2, highDark: 0x1F2329)
+    /// Something lifted off a well: a chip, a stand-in control.
+    static let raised = dynamic(light: 0xFFFFFF, dark: 0x24272C)
+    /// Where people type: fields and consoles, one step off the well.
+    static let field = dynamic(light: 0xFFFFFF, dark: 0x111316)
+    /// The only line in the system: row separators and field edges.
+    static let hairline = dynamic(light: 0xE6E8EB, dark: 0x2A2E34, highLight: 0xB8BDC6, highDark: 0x4A505A)
+    /// A selected row or a hovered one, by opacity: a neutral wash of ink.
+    static let selection = dynamic(
+        light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.075, darkAlpha: 0.085, highAlpha: 0.14, highDarkAlpha: 0.16)
+    /// The sidebar's selected row: the same neutral wash, a touch firmer so
+    /// it holds on the sidebar's glass.
+    static let sidebarSelection = dynamic(
+        light: 0x1C1E22, dark: 0xF2F3F5, alpha: 0.085, darkAlpha: 0.11, highAlpha: 0.16, highDarkAlpha: 0.2)
 
-    // MARK: surfaces (paper-50…ink-900 pairs from the token sheet)
+    // MARK: ink
 
-    static let bg = dynamic(light: 0xFBF8F1, dark: 0x0E1116)
-    static let bgElevated = dynamic(light: 0xFFFFFF, dark: 0x161A20)
-    static let bgSubtle = dynamic(light: 0xF4EFE3, dark: 0x161A20)
-    static let bgSunken = dynamic(light: 0xE8E1CF, dark: 0x0A0D11)
-    /// The sidebar rail — one neutral step off the content surface.
-    static let bgSidebar = dynamic(light: 0xF4EFE3, dark: 0x11151B)
-    static let cardBorder = dynamic(light: 0xD6CDB6, dark: 0x2A2F38)
-    static let divider = dynamic(light: 0xE8E1CF, dark: 0x20252D)
+    /// Text that matters.
+    static let ink = dynamic(light: 0x1C1E22, dark: 0xF2F3F5, highLight: 0x0F1114, highDark: 0xFFFFFF)
+    /// Secondary text: explanations, meta, labels beside values (6:1).
+    static let ink2 = dynamic(light: 0x5C6068, dark: 0xA3A8B0, highLight: 0x363A42, highDark: 0xC8CED6)
+    /// Tertiary marks: timecodes in a margin, hints, disabled (3:1, never
+    /// the only place something essential is said).
+    static let ink3 = dynamic(light: 0x8E929A, dark: 0x6E737B, highLight: 0x494E58, highDark: 0xA9B0BA)
 
-    // MARK: text
+    // MARK: signal and accent
 
-    static let fg = dynamic(light: 0x0E1116, dark: 0xF4EFE3)
-    static let fgMuted = dynamic(light: 0x75767A, dark: 0x9CA0A8)
-    static let fgFaint = dynamic(light: 0xB8B5AC, dark: 0x5C6068)
-    /// --accent-fg: text on an amber fill is always ink.
-    static let fgOnAmber = Color(nsColor: NSColor(rgb: 0x0E1116))
-    static let fgOnRed = dynamic(light: 0xFBF8F1, dark: 0xF4EFE3)
+    /// The recording light. Red means "recording" and nothing else.
+    static let signal = dynamic(light: 0xE0452B, dark: 0xFF5B40)
+    static let onSignal = Color.white
+    /// Selection, focus, switches, links. The app declares a muted brick red
+    /// (`Assets.xcassets/AccentColor`, light #B4472F, dark #D4644D): darker
+    /// and quieter than `signal`, so a switch never reads as recording. A
+    /// person who picked their own macOS accent colour sees theirs instead.
+    static let accent = Color.accentColor
+    static let onAccent = Color.white
 
-    // MARK: geometry (--radius-*: terminal-precise)
+    // MARK: states (each one reads at 4.5:1 or better on the canvas)
 
-    static let radiusXS: CGFloat = 2
-    static let radiusSM: CGFloat = 4
-    static let radiusMD: CGFloat = 6
-    static let radiusLG: CGFloat = 10
+    static let ok = dynamic(light: 0x2B7A52, dark: 0x5BC48F, highLight: 0x1F5F3F, highDark: 0x7DD9A9)
+    static let warn = dynamic(light: 0x96600F, dark: 0xE3A64F, highLight: 0x774A08, highDark: 0xF0BC6E)
+    /// Crimson, a different red from the signal: an error is not a recording.
+    static let err = dynamic(light: 0xC8283E, dark: 0xFF6F7D, highLight: 0xA81F33, highDark: 0xFF919B)
+    /// Information is neutral: it isn't a problem and it isn't something to
+    /// act on, so it takes neither a state colour nor the accent.
+    static let info = ink2
 
-    // MARK: motion (--dur-*, --ease-standard)
+    // MARK: geometry (concentric: an inner radius is the outer minus its inset)
 
-    static let easeFast = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.12)
-    static let ease = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.2)
+    static let radiusXS: CGFloat = 4
+    static let radiusSM: CGFloat = 6
+    static let radiusMD: CGFloat = 8
+    static let radiusLG: CGFloat = 14
+
+    // MARK: motion (ease-out quint; 160 / 240 / 420 ms)
+
+    /// Hover and press.
+    static let easeFast = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
+    /// State changes inside a view.
+    static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)
+    /// Something arriving or settling: a transcript line, a pane.
+    static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
+    /// One shape becoming another (the record disc into the transport).
+    static let morph = Animation.smooth(duration: 0.42)
 
     // MARK: helpers
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+    /// A colour for light and dark, and for each with Increase Contrast on
+    /// (the `high…` values; without them the colour keeps its usual value).
+    private static func dynamic(
+        light: UInt32, dark: UInt32,
+        highLight: UInt32? = nil, highDark: UInt32? = nil,
+        alpha: CGFloat = 1, darkAlpha: CGFloat? = nil,
+        highAlpha: CGFloat? = nil, highDarkAlpha: CGFloat? = nil
+    ) -> Color {
         Color(
             nsColor: NSColor(
                 name: nil,
                 dynamicProvider: { appearance in
-                    let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    return NSColor(rgb: isDark ? dark : light)
+                    let match = appearance.bestMatch(from: [
+                        .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+                    ])
+                    let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+                    let isHigh = match == .accessibilityHighContrastAqua
+                        || match == .accessibilityHighContrastDarkAqua
+                    let baseAlpha = isDark ? (darkAlpha ?? alpha) : alpha
+                    let rgb: UInt32
+                    let a: CGFloat
+                    if isHigh {
+                        rgb = isDark ? (highDark ?? dark) : (highLight ?? light)
+                        a = isDark ? (highDarkAlpha ?? baseAlpha) : (highAlpha ?? baseAlpha)
+                    } else {
+                        rgb = isDark ? dark : light
+                        a = baseAlpha
+                    }
+                    return NSColor(rgb: rgb).withAlphaComponent(a)
                 }))
     }
 }
@@ -78,116 +127,39 @@ extension NSColor {
     }
 }
 
-// MARK: - type shorthands
-
-extension Text {
-    /// UI label / prose (IBM Plex Sans).
-    func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Text {
-        font(.brandSans(size, weight))
+extension View {
+    /// An animation that honours Reduce Motion: with it on, the change still
+    /// happens, as a short crossfade instead of movement.
+    func motion<V: Equatable>(_ animation: Animation, value: V) -> some View {
+        modifier(MotionModifier(animation: animation, value: value))
     }
+}
 
-    /// IBM Plex Mono — time, numbers that tick, file names. Never labels.
-    func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Text {
-        font(.brandMono(size, weight))
+/// `withAnimation` that honours Reduce Motion, for state changed in an
+/// action rather than bound to a view: with it on, a short crossfade.
+@MainActor
+@discardableResult
+func withMotion<Result>(_ animation: Animation, _ body: () throws -> Result) rethrows -> Result {
+    let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    return try withAnimation(reduce ? .linear(duration: 0.12) : animation, body)
+}
+
+private struct MotionModifier<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? .linear(duration: 0.12) : animation, value: value)
     }
 }
 
 // MARK: - shared chrome
 
-struct Card<Content: View>: View {
-    var padding: CGFloat = 16
-    /// Stretch to the row's height — for cards side by side in an HStack
-    /// that is `fixedSize(vertical:)`, so their bottoms line up.
-    var fillsHeight = false
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(
-                maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil,
-                alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                    .fill(Theme.bgElevated)
-            )
-            // No outline: a soft surface on the paper, not a box in a box.
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                    .strokeBorder(Theme.cardBorder.opacity(0.35), lineWidth: 1)
-            )
-    }
-}
-
-/// A section label: sentence case, sans, muted (was a mono uppercase
-/// eyebrow — DESIGN.md "Quiet instrument").
-struct SectionLabel: View {
-    let text: String
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.brandSans(12.5, .medium))
-            .foregroundStyle(Theme.fgMuted)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A state, in plain words beside one small glyph — never a pill. Live
-/// states (`pulsing`) get a filled dot that breathes; a resting state
-/// (faint colour) gets a hollow ring. Text is sentence case.
-struct StatusPill: View {
-    let text: String
-    let color: Color
-    var pulsing = false
-    /// Slightly smaller type for the sidebar rail.
-    var compact = false
-
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var resting: Bool { color == Theme.fgFaint || color == Theme.fgMuted }
-
-    var body: some View {
-        HStack(spacing: compact ? 6 : 7) {
-            Group {
-                if resting {
-                    Circle().strokeBorder(Theme.fgFaint, lineWidth: 1.25)
-                } else {
-                    Circle().fill(color)
-                        .padding(1)
-                        .opacity(pulsing && !reduceMotion ? (pulse ? 1.0 : 0.3) : 1.0)
-                        .animation(
-                            pulsing && !reduceMotion
-                                ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
-                                : .default,
-                            value: pulse
-                        )
-                        .onAppear { pulse = true }
-                }
-            }
-            .frame(width: compact ? 7 : 8, height: compact ? 7 : 8)
-            Text(Self.sentenceCase(text))
-                .font(.brandSans(compact ? 12.5 : 13.5, .medium))
-                .foregroundStyle(resting ? Theme.fgMuted : Theme.fg)
-                .monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// "recording" → "Recording"; leaves "Receiving 42%" and "iPhone" alone.
-    static func sentenceCase(_ text: String) -> String {
-        guard let first = text.first, first.isLowercase else { return text }
-        if text.hasPrefix("iP") { return text }
-        return first.uppercased() + text.dropFirst()
-    }
-}
-
 /// The state ring (shared with the iPhone app): a small circle that fills as
-/// a recording moves through the pipeline. Hairline = waiting, ink = held,
-/// amber arc = work happening now (proportional when known), check = done,
-/// err ring = failed.
+/// a recording moves through the pipeline. Hairline = waiting, ink2 = held,
+/// ink arc = work happening now (proportional when known), check = done,
+/// crimson ring = failed.
 struct StateRing: View {
     enum Kind: Equatable {
         case waiting
@@ -204,20 +176,20 @@ struct StateRing: View {
         ZStack {
             switch kind {
             case .waiting:
-                Circle().strokeBorder(Theme.fgFaint, lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink3, lineWidth: 1.25)
             case .held:
-                Circle().strokeBorder(Theme.fgMuted, lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink2, lineWidth: 1.25)
             case .progress(let fraction):
-                Circle().strokeBorder(Theme.fgFaint.opacity(0.7), lineWidth: 1.25)
+                Circle().strokeBorder(Theme.ink3.opacity(0.6), lineWidth: 1.25)
                 Circle()
                     .trim(from: 0, to: fraction.map { max(0.06, min($0, 1)) } ?? 0.28)
-                    .stroke(Theme.amber, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(1)
             case .done:
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.8, weight: .semibold))
-                    .foregroundStyle(Theme.fgMuted)
+                    .foregroundStyle(Theme.ink2)
             case .failed:
                 Circle().strokeBorder(Theme.err, lineWidth: 1.25)
                 Circle().fill(Theme.err).frame(width: size * 0.3, height: size * 0.3)
@@ -228,174 +200,77 @@ struct StateRing: View {
     }
 }
 
-/// In-window pane header (the app hides the system title bar).
-struct PaneHeader<Trailing: View>: View {
-    let title: String
-    var subtitle: String?
-    @ViewBuilder var trailing: Trailing
+// MARK: - buttons
 
-    init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = trailing()
+extension View {
+    /// One button shape everywhere: the capsule of the toolbar's glass, at
+    /// every control size. Set once at each window's root; sheets and
+    /// popovers inherit it.
+    func capsuleButtons() -> some View { buttonBorderShape(.capsule) }
+
+    /// The system's push buttons: `.borderedProminent` for the one main
+    /// action, `.bordered` for the rest, at the system's sizes. The
+    /// offscreen renderer, which can't draw AppKit controls, gets a stand-in.
+    func systemButtonStyle(prominent: Bool = false) -> some View {
+        modifier(SystemButtonStyleModifier(prominent: prominent))
+    }
+}
+
+private struct SystemButtonStyleModifier: ViewModifier {
+    let prominent: Bool
+    @Environment(\.screenRendering) private var rendering
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.buttonStyle(SystemButtonStandIn(prominent: prominent))
+        } else if prominent {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
+/// A push button as ImageRenderer can draw it.
+private struct SystemButtonStandIn: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        StandIn(configuration: configuration, prominent: prominent)
     }
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.brandSans(20, .semibold))
-                    .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.fgMuted)
+    private struct StandIn: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let height: CGFloat = controlSize == .small ? 22 : (controlSize == .large ? 30 : 24)
+            let shape = Capsule(style: .continuous)
+            configuration.label
+                .font(.ui(controlSize == .small ? 12 : 13, prominent ? .semibold : .regular))
+                .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)
+                .padding(.horizontal, controlSize == .small ? 10 : 12)
+                .frame(height: height)
+                .background {
+                    if prominent {
+                        shape.fill(Theme.accent)
+                    } else {
+                        shape.fill(Theme.raised).overlay(shape.stroke(Theme.hairline, lineWidth: 0.5))
+                    }
                 }
-            }
-            Spacer()
-            trailing
-        }
-    }
-}
-
-extension PaneHeader where Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil) {
-        self.init(title, subtitle: subtitle) { EmptyView() }
-    }
-}
-
-// MARK: - buttons (one vocabulary, used everywhere)
-
-/// Primary action: amber fill, ink text. `huske`'s single accent.
-/// Hover is amber-700 (DESIGN.md); pressed darkens a step further.
-struct PrimaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .semibold))
-                .foregroundStyle(Theme.fgOnAmber)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(hovering || configuration.isPressed ? Theme.amberPressed : Theme.amber)
-                        .brightness(configuration.isPressed ? -0.05 : 0)
-                )
-                .overlay(
-                    // Ink hairline: keeps the fill crisp against paper/cards.
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .strokeBorder(Theme.fgOnAmber.opacity(0.16), lineWidth: 1)
-                )
                 .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
         }
     }
 }
 
-/// Secondary action: hairline border on an elevated fill; border-soft wash
-/// on hover (DESIGN.md), stronger when pressed.
-struct SecondaryButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .medium))
-                .foregroundStyle(Theme.fg)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.bgElevated)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                                .fill(Theme.divider.opacity(washOpacity))
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .strokeBorder(Theme.cardBorder, lineWidth: 1)
-                )
-                .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
-        }
-
-        private var washOpacity: Double {
-            if configuration.isPressed { return 1.0 }
-            if hovering { return 0.55 }
-            return 0
-        }
-    }
-}
-
-/// Destructive fill — reserved for Stop (and the red Start Recording).
-struct StopButtonStyle: ButtonStyle {
-    var size: ControlSizeVariant = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, size: size)
-    }
-
-    private struct StyledBody: View {
-        let configuration: Configuration
-        let size: ControlSizeVariant
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.brandSans(size.fontSize, .semibold))
-                .foregroundStyle(Theme.fgOnRed)
-                .padding(.horizontal, size.hPad)
-                .padding(.vertical, size.vPad)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                        .fill(Theme.recordRed)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                                .fill(Color.black.opacity(
-                                    configuration.isPressed ? 0.18 : (hovering ? 0.10 : 0)))
-                        )
-                )
-                .opacity(isEnabled ? 1 : 0.45)
-                .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
-                .animation(Theme.easeFast, value: configuration.isPressed)
-        }
-    }
-}
-
-/// Ghost link: amber text that deepens and underlines on hover (the website's
-/// link treatment). For inline actions like "Open transcripts folder".
+/// An inline action in running text ("Open transcripts folder"): accent
+/// text that underlines on hover, with the pointing hand of a link.
 struct LinkButtonStyle: ButtonStyle {
     var fontSize: CGFloat = 12
-    var tint: Color = Theme.amber
-    /// Hover color; nil means the amber link default (amber-700).
+    var tint: Color = Theme.accent
+    /// Hover colour; nil means the tint itself, underlined.
     var hoverTint: Color?
 
     func makeBody(configuration: Configuration) -> some View {
@@ -412,22 +287,39 @@ struct LinkButtonStyle: ButtonStyle {
         @State private var hovering = false
 
         var body: some View {
-            let color = hovering || configuration.isPressed ? (hoverTint ?? Theme.amberPressed) : tint
+            let color = hovering ? (hoverTint ?? tint) : tint
             configuration.label
-                .font(.brandSans(fontSize, .medium))
+                .font(.ui(fontSize, .medium))
                 .foregroundStyle(color)
+                .opacity(configuration.isPressed ? 0.7 : 1)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(color.opacity(0.55))
+                        .fill(color.opacity(0.5))
                         .frame(height: 1)
                         .opacity(hovering ? 1 : 0)
                         .offset(y: 1.5)
                 }
                 .opacity(isEnabled ? 1 : 0.45)
                 .pointingCursor(hovering: $hovering)
-                .animation(Theme.easeFast, value: hovering)
+                .motion(Theme.easeFast, value: hovering)
         }
     }
+}
+
+/// The system's link button (`.link`) with the pointing hand of a link:
+/// SwiftUI draws the link but leaves the arrow. For links among the system's
+/// own controls (Settings, the model sheet), where Huske's `LinkButtonStyle`
+/// would read as a different control. Disabled, the arrow stays.
+struct PointingLinkButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(.link)
+            .pointingCursor()
+    }
+}
+
+extension PrimitiveButtonStyle where Self == PointingLinkButtonStyle {
+    static var pointingLink: PointingLinkButtonStyle { PointingLinkButtonStyle() }
 }
 
 /// Every on/off setting: the words on the left, the switch pinned to the
@@ -465,60 +357,25 @@ extension ToggleStyle where Self == TrailingSwitchStyle {
     static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
 }
 
-/// A hairline between rows in a list card: inset to the text on the left
-/// and to the card's padding on the right, never touching the card's edge.
-struct RowDivider: View {
-    var leading: CGFloat = 16
-    var trailing: CGFloat = 16
-
-    var body: some View {
-        Rectangle()
-            .fill(Theme.divider)
-            .frame(height: 1)
-            .padding(.leading, leading)
-            .padding(.trailing, trailing)
-    }
-}
-
-enum ControlSizeVariant {
-    case regular, large, small
-
-    var fontSize: CGFloat {
-        switch self {
-        case .small: return 12
-        case .regular: return 13
-        case .large: return 15
-        }
-    }
-
-    var hPad: CGFloat {
-        switch self {
-        case .small: return 10
-        case .regular: return 14
-        case .large: return 24
-        }
-    }
-
-    var vPad: CGFloat {
-        switch self {
-        case .small: return 4
-        case .regular: return 6
-        case .large: return 11
-        }
-    }
-}
-
 extension View {
-    /// Monospaced figures for timers and dB readouts.
-    func meterFigure(size: CGFloat = 12, weight: Font.Weight = .medium) -> some View {
-        font(.brandMono(size, weight))
+    /// Pointing-hand cursor over clickable controls Huske draws itself
+    /// (capsules, icon buttons, rows, chips, sidebar rows, popover rows,
+    /// links). Pass a binding to also receive hover — tracked by AppKit, so it
+    /// stays correct while scrolling and is never blocked by overlays (unlike
+    /// `.onHover`). Controls macOS draws (switches, pop-up menus, segmented
+    /// controls, push buttons, toolbar items, fields) keep the system's arrow.
+    ///
+    /// Disabled means the arrow and no hover, read from `isEnabled` where this
+    /// is applied: put `.disabled` outside it (or inside a button style's
+    /// body), never between the control and this modifier.
+    func pointingCursor(hovering: Binding<Bool>? = nil) -> some View {
+        modifier(PointerHoverModifier(hovering: hovering, pointingHand: true))
     }
 
-    /// Pointing-hand cursor over clickable custom controls. Pass a binding to
-    /// also receive hover — tracked by AppKit, so it stays correct while
-    /// scrolling and is never blocked by overlays (unlike `.onHover`).
-    func pointingCursor(hovering: Binding<Bool>? = nil) -> some View {
-        modifier(PointerHoverModifier(hovering: hovering))
+    /// Hover tracking with the arrow cursor kept: for hover that is not a
+    /// click target (a reveal on a row that does nothing itself).
+    func hoverTracking(_ hovering: Binding<Bool>) -> some View {
+        modifier(PointerHoverModifier(hovering: hovering, pointingHand: false))
     }
 }
 
@@ -528,12 +385,14 @@ private struct PointerHoverModifier: ViewModifier {
     /// offscreen screen renderer must not mount the tracking overlay.
     @Environment(\.screenRendering) private var screenRendering
     let hovering: Binding<Bool>?
+    let pointingHand: Bool
 
     func body(content: Content) -> some View {
         content.overlay {
             if !screenRendering {
                 PointerHoverView(
                     enabled: isEnabled,
+                    pointingHand: pointingHand,
                     onHover: hovering.map { binding in
                         { binding.wrappedValue = $0 }
                     }
@@ -551,20 +410,22 @@ private struct PointerHoverModifier: ViewModifier {
 /// for the same reason.
 private struct PointerHoverView: NSViewRepresentable {
     let enabled: Bool
+    let pointingHand: Bool
     let onHover: ((Bool) -> Void)?
 
     func makeNSView(context: Context) -> TrackingView {
         let view = TrackingView()
-        view.apply(enabled: enabled, onHover: onHover)
+        view.apply(enabled: enabled, pointingHand: pointingHand, onHover: onHover)
         return view
     }
 
     func updateNSView(_ view: TrackingView, context: Context) {
-        view.apply(enabled: enabled, onHover: onHover)
+        view.apply(enabled: enabled, pointingHand: pointingHand, onHover: onHover)
     }
 
     final class TrackingView: NSView {
         private var enabled = true
+        private var pointingHand = true
         private var onHover: ((Bool) -> Void)?
         private var inside = false
 
@@ -573,8 +434,12 @@ private struct PointerHoverView: NSViewRepresentable {
         /// tracking on the control underneath break.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        func apply(enabled: Bool, onHover: ((Bool) -> Void)?) {
+        func apply(enabled: Bool, pointingHand: Bool, onHover: ((Bool) -> Void)?) {
             self.onHover = onHover
+            if pointingHand != self.pointingHand {
+                self.pointingHand = pointingHand
+                window?.invalidateCursorRects(for: self)
+            }
             guard enabled != self.enabled else { return }
             self.enabled = enabled
             window?.invalidateCursorRects(for: self)
@@ -585,7 +450,7 @@ private struct PointerHoverView: NSViewRepresentable {
         }
 
         override func resetCursorRects() {
-            if enabled {
+            if enabled, pointingHand {
                 addCursorRect(bounds, cursor: .pointingHand)
             }
         }
@@ -628,6 +493,16 @@ extension EnvironmentValues {
         get { self[ScreenRenderingKey.self] }
         set { self[ScreenRenderingKey.self] = newValue }
     }
+
+    /// True inside the Settings window, where a former pane is a tab.
+    var settingsEmbedded: Bool {
+        get { self[SettingsEmbeddedKey.self] }
+        set { self[SettingsEmbeddedKey.self] = newValue }
+    }
+}
+
+private struct SettingsEmbeddedKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 /// A pane-level scroll container that degrades to a static stack when the

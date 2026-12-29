@@ -1,36 +1,67 @@
-// Recordings grouped by day, newest first — Voice Memos' shape, huske's
-// voice: quiet day labels, the title with its duration, then either what was
-// said (serif excerpt) or where the recording is (state ring + words).
+// Recordings grouped by day, newest first — quiet day labels on the canvas,
+// crisp title + tabular duration, then New York serif excerpt or state ring.
 
 import SwiftUI
+import UIKit
 
 struct LibraryView: View {
     let library: LibraryStore
     let sync: SyncManager
     let recorder: RecorderController
+    /// What the search field holds; empty shows everything.
+    var query: String = ""
+    /// Before iOS 26 the navigation bar has no subtitle, so where recordings
+    /// go is the list's first line instead.
+    var inlineSubtitle: Text? = nil
+    /// The person started scrolling the list (folds the recording deck).
+    var onUserScroll: () -> Void = {}
     var onPairTapped: () -> Void
 
     @State private var pendingDelete: Recording?
     @State private var renameTarget: Recording?
     @State private var draftTitle = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let sections = library.sections()
+        let sections = library.sections(matching: query)
         Group {
-            if sections.isEmpty {
+            if library.recordings.isEmpty {
                 EmptyLibraryView(isPaired: sync.isPaired, onPairTapped: onPairTapped)
+            } else if sections.isEmpty {
+                ContentUnavailableView.search(text: query)
             } else {
                 List {
+                    if let inlineSubtitle, query.isEmpty {
+                        inlineSubtitle
+                            .font(.ui(.subheadline))
+                            .foregroundStyle(Brand.ink2)
+                            .listRowBackground(Brand.canvas)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    }
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.recordings) { recording in
-                                // Hidden link: row navigation without the disclosure chevron.
-                                RecordingRow(recording: recording, badge: sync.badge(for: recording),
-                                             onRetry: { sync.retry(recording.id) })
-                                    .background(NavigationLink(value: recording.id) { EmptyView() }.opacity(0))
-                                .listRowBackground(Brand.bg)
-                                .listRowSeparatorTint(Brand.divider)
-                                .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 16))
+                                let badge = sync.badge(for: recording)
+                                // Hidden link: native push + edge-swipe back without disclosure chrome.
+                                RecordingRow(
+                                    recording: recording,
+                                    badge: badge,
+                                    onRetry: badge.canRetry ? { sync.retry(recording.id) } : nil
+                                )
+                                .background(NavigationLink(value: recording.id) { EmptyView() }.opacity(0))
+                                .listRowBackground(Brand.canvas)
+                                .listRowSeparatorTint(Brand.hairline)
+                                .listRowInsets(EdgeInsets(top: 13, leading: 20, bottom: 13, trailing: 20))
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    if badge.canRetry {
+                                        Button("Try Again", systemImage: "arrow.clockwise") {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            sync.retry(recording.id)
+                                        }
+                                        .tint(Brand.ink)
+                                    }
+                                }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     if recording.capture != .inProgress {
                                         Button("Delete", systemImage: "trash", role: .destructive) {
@@ -40,6 +71,11 @@ struct LibraryView: View {
                                     }
                                 }
                                 .contextMenu {
+                                    if badge.canRetry {
+                                        Button("Try Again", systemImage: "arrow.clockwise") {
+                                            sync.retry(recording.id)
+                                        }
+                                    }
                                     Button("Rename", systemImage: "pencil") {
                                         draftTitle = recording.title
                                         renameTarget = recording
@@ -50,10 +86,23 @@ struct LibraryView: View {
                                         }
                                     }
                                     if recording.capture != .inProgress {
+                                        Divider()
                                         Button("Delete", systemImage: "trash", role: .destructive) {
                                             pendingDelete = recording
                                         }
                                     }
+                                }
+                                // The question comes from the row it is about.
+                                .confirmationDialog(
+                                    "Delete “\(recording.title)”?",
+                                    isPresented: Binding(
+                                        get: { pendingDelete?.id == recording.id },
+                                        set: { if !$0, pendingDelete?.id == recording.id { pendingDelete = nil } }),
+                                    titleVisibility: .visible
+                                ) {
+                                    Button("Delete Recording", role: .destructive) { delete(recording) }
+                                } message: {
+                                    Text(Format.deleteMessage(for: recording, macName: sync.macName))
                                 }
                             }
                         } header: {
@@ -63,21 +112,14 @@ struct LibraryView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.bottom, 16, for: .scrollContent)
+                .softBottomScrollEdge()
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { onUserScroll() }
+                }
             }
         }
-        .background(Brand.bg)
-        .confirmationDialog(
-            pendingDelete.map { "Delete “\($0.title)”?" } ?? "",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingDelete
-        ) { recording in
-            Button("Delete Recording", role: .destructive) {
-                withAnimation(Brand.ease) { library.delete(recording.id) }
-            }
-        } message: { recording in
-            Text(deleteMessage(for: recording))
-        }
+        .background(Brand.canvas)
         .alert("Rename recording", isPresented: Binding(
             get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })
         ) {
@@ -95,11 +137,11 @@ struct LibraryView: View {
         }
     }
 
-    private func deleteMessage(for recording: Recording) -> String {
-        if recording.transcript != nil || recording.sync.uploadedAt != nil {
-            return "This removes the audio and transcript from this iPhone. The copy on \(sync.macName) is kept."
+    private func delete(_ recording: Recording) {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        withAnimation(reduceMotion ? .linear(duration: 0.12) : Brand.ease) {
+            library.delete(recording.id)
         }
-        return "This recording hasn't reached your Mac yet. Deleting it removes it for good."
     }
 }
 
@@ -109,57 +151,65 @@ private struct SectionHeader: View {
 
     var body: some View {
         Text(Format.dayHeader(day))
-            .font(.plexSans(13, .medium, relativeTo: .footnote))
-            .foregroundStyle(Brand.fgMuted)
+            .font(.ui(.footnote, .semibold))
+            .foregroundStyle(Brand.ink2)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityLabel("\(Format.dayHeader(day)), \(count) recordings")
-            .padding(.horizontal, 4)
+            .accessibilityLabel("\(Format.dayHeader(day)), \(count == 1 ? "1 recording" : "\(count) recordings")")
             .padding(.top, 18)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.bg)
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .background(Brand.canvas)
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
     }
 }
 
 struct RecordingRow: View {
     let recording: Recording
     let badge: SyncBadge
-    /// The way out beside a failure that Retry can fix.
     var onRetry: (() -> Void)?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(recording.title)
-                    .font(.plexSans(17, .medium, relativeTo: .headline))
-                    .foregroundStyle(Brand.fg)
-                    .lineLimit(1)
+                    .font(.ui(.headline, .semibold))
+                    .foregroundStyle(Brand.ink)
+                    .lineLimit(2)
                 Spacer(minLength: 8)
                 Text(recording.capture == .damaged && recording.duration == 0
                      ? "—" : Format.duration(recording.duration))
-                    .font(.plexMono(13, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.fgMuted)
-                    .monospacedDigit()
+                    .font(.figures(.subheadline))
+                    .foregroundStyle(Brand.ink2)
             }
             if let excerpt {
-                Text(excerpt)
-                    .font(.plexSerif(15.5, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.fg.opacity(0.72))
-                    .lineSpacing(2)
+                Text("“\(excerpt)”")
+                    .font(.reading(.subheadline))
+                    .foregroundStyle(Brand.ink2)
+                    .lineSpacing(3)
                     .lineLimit(2)
             }
-            HStack(spacing: 8) {
-                Text(Format.clock(recording.startedAt))
-                    .font(.plexSans(13, relativeTo: .footnote))
-                    .foregroundStyle(Brand.fgFaint)
-                    .monospacedDigit()
-                SyncBadgeView(badge: badge, onRetry: onRetry)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Format.clock(recording.startedAt))
+                        .font(.figures(.footnote))
+                        .foregroundStyle(Brand.ink2)
+                    SyncBadgeView(badge: badge)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text(Format.clock(recording.startedAt))
+                        .font(.figures(.footnote))
+                        .foregroundStyle(Brand.ink2)
+                    SyncBadgeView(badge: badge)
+                }
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
+        .modifier(RetryAccessibilityAction(onRetry: onRetry))
     }
 
     private var excerpt: String? {
@@ -172,57 +222,48 @@ struct RecordingRow: View {
     }
 }
 
-private struct PairPromptRow: View {
-    var onPairTapped: () -> Void
+private struct RetryAccessibilityAction: ViewModifier {
+    let onRetry: (() -> Void)?
 
-    var body: some View {
-        Button(action: onPairTapped) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Pair your Mac")
-                    .font(.plexSans(16, .medium, relativeTo: .headline))
-                    .foregroundStyle(Brand.amber)
-                Text("Recordings go to Huske on your Mac and come back as transcripts.")
-                    .font(.plexSans(14, relativeTo: .subheadline))
-                    .foregroundStyle(Brand.fgMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRetry {
+            content.accessibilityAction(named: "Try Again", onRetry)
+        } else {
+            content
         }
-        .buttonStyle(.plain)
     }
 }
 
+/// No recordings yet: the mark at rest, one line of what happens, and the
+/// way to a Mac when there is none.
 private struct EmptyLibraryView: View {
     let isPaired: Bool
     var onPairTapped: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Spacer(minLength: 24)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Nothing recorded yet.")
-                    .font(.plexSerif(26, relativeTo: .title))
-                    .foregroundStyle(Brand.fg)
-                Text("Press record. Your Mac transcribes it, and the words come back here.")
-                    .font(.plexSans(16, relativeTo: .body))
-                    .foregroundStyle(Brand.fgMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                // App Store guideline 2.5.14 and the developer agreement
-                // (3.3.3(A)): recording others needs their awareness.
-                Text("Let people know before you record them.")
-                    .font(.plexSans(14, relativeTo: .footnote))
-                    .foregroundStyle(Brand.fgMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+        ContentUnavailableView {
+            Label {
+                Text("Ready when you are")
+                    .font(.ui(.title2, .semibold))
+                    .foregroundStyle(Brand.ink)
+            } icon: {
+                QuietMark(size: 40)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24)
+        } description: {
+            // App Store guideline 2.5.14 and the developer agreement
+            // (3.3.3(A)): recording others needs their awareness.
+            Text(isPaired
+                 ? "Tap record below. Your Mac transcribes it privately, and the words come back here.\n\nLet people know before you record them."
+                 : "Tap record below. Pair your Mac and it transcribes recordings privately over your Wi-Fi.\n\nLet people know before you record them.")
+                .font(.ui(.body))
+                .foregroundStyle(Brand.ink2)
+        } actions: {
             if !isPaired {
-                PairPromptRow(onPairTapped: onPairTapped)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 4)
+                Button("Pair Your Mac", action: onPairTapped)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
             }
-            Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

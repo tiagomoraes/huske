@@ -6,19 +6,63 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+### Added
+
+- **Meeting reminders when the meeting starts.** With a calendar connected,
+  Huske.app reminds you as a meeting begins (a lead of 1–10 minutes you chose
+  before is kept). When Huske isn't recording, the reminder's Options offer
+  **Join and Record**, **Record Only** and **Join Only**; while recording it
+  offers **Join**. A meeting found just after it began still gets its
+  reminder, and none shows twice.
+- **Delete a transcription model from this Mac.** A downloaded model's row
+  offers **Delete**, with the space it frees, except for the model in use and
+  during a recording. On the command line: `huske models delete MODEL`. Huske
+  deletes only what it downloaded or converted itself, never a folder you
+  pointed it at.
+- **Search on the iPhone** finds recordings by title and by what was said.
+- **Dictionary as word pills.** Settings shows your words as pills, and you
+  add or fix a correction in place.
+
 ### Changed
 
-- **Less work spent on silence and steady noise.** The speech detector that
-  opens chunks now checks the voice band (150 Hz-3.8 kHz) and its spectral
-  shape, separately for the microphone and system audio, so steady fans, hiss
-  and hum no longer open a chunk, and a quiet remote voice isn't masked by a
-  noisy mic. Half a second of audio from before the trigger is kept, so the
-  first syllable isn't clipped. A chunk in which no source has speech is now
-  skipped before the transcription model is woken, phone recordings skip
-  their silent pieces, and echo cancellation is skipped when the system
-  channel is silent. Everything recorded inside a chunk still stays on disk:
-  only the transcription step decides what is silence, and it keeps quiet
-  speakers and speech over low rumble or high hiss.
+- **One button shape.** Every button on Mac, iPhone and the website is a capsule,
+  like the toolbar's.
+- **A new design for Huske.app: quieter, and native to macOS 26.** System type
+  replaces IBM Plex (SF Pro, with New York for transcripts), the sidebar,
+  toolbar and buttons are the system's own, so they pick up Liquid Glass, and
+  red is kept for recording. Switches and links take a muted brick accent
+  instead of the system blue; an accent colour you picked yourself still wins.
+- **Three places and one Settings window.** The sidebar holds Now, Transcripts
+  and iPhone (⌘1–3), with Settings at its foot (⌘,) in six tabs. Doctor is now
+  **Settings → Engine → Check setup**.
+- **Record lives in the toolbar.** While recording it becomes the transport:
+  the Huske mark moving with the levels, the time, pause and a two-step stop.
+  The Dock icon shows a red dot.
+- **Now is one quiet page**: the meeting and who is in it, the elapsed time,
+  the live level as one line (it keeps going while you're on another page) and
+  the last lines transcribed. Levels in dB, chunks, memory and the activity log
+  are behind **ⓘ**.
+- **Transcripts lists conversations, not chunks.** The pieces of a recording
+  read as one document with speaker names. **Show Original** reveals the
+  version before cleanup, and dotted underlines mark each word it changed.
+- **A lighter menu bar window**, leading with the record button and today's
+  meetings.
+- **Pointer and hover on what you can click**, and settings that depend on a
+  switch that is off are shown dimmed instead of hidden.
+- **Huske for iPhone and the Live Activity** share the same design: system
+  navigation, a recorder that folds like a mini player, the transcript with its
+  actions in the bar and the player on glass, and a solid red record button.
+- **New app icon** on the Mac and the iPhone, made with Liquid Glass.
+- **Less work spent on silence and steady noise.** The speech detector checks
+  the voice band for the microphone and the system audio separately, keeps half
+  a second before speech starts, and doesn't wake the transcription model for a
+  piece with no speech. Audio inside a piece always stays on disk.
+
+### Fixed
+
+- **Choosing a model that isn't on this Mac downloads it first.** Its row
+  offers **Download and Use**, shows the progress, and switches only when the
+  download finishes, so the next recording no longer stalls fetching it.
 
 ## 0.18.0 - 2026-12-14
 

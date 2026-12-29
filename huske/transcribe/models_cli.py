@@ -31,6 +31,7 @@ from huske.transcribe.catalog import (
     with_models_root,
 )
 from huske.transcribe.engines import FAMILIES
+from huske.transcribe.hub_progress import ByteProgress
 
 _SAMPLES: dict[str, str] = {
     "pt": "Bom dia, pessoal. Hoje a gente vai revisar o planejamento do trimestre, "
@@ -73,8 +74,18 @@ def _find(value: str, cfg: RuntimeConfig) -> ModelSpec:
     return catalog.with_cached_bits(with_models_root(lookup_online(value), cfg.models_root))
 
 
-def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str, Any]:
+def _layout_code(problem: str) -> str:
+    """Machine reason for a ``layout_problem``: ``needs_conversion`` (a
+    transformers Whisper fine-tune ``huske models convert`` can fix) or
+    ``unloadable``."""
+    return "needs_conversion" if "huske models convert" in problem else "unloadable"
+
+
+def model_payload(
+    spec: ModelSpec, current: ModelSpec | None = None, models_root: Path | None = None
+) -> dict[str, Any]:
     family = FAMILIES.get(spec.family)
+    footprint = catalog.model_footprint(spec, models_root)
     return {
         "id": spec.id,
         "name": spec.name,
@@ -103,6 +114,10 @@ def model_payload(spec: ModelSpec, current: ModelSpec | None = None) -> dict[str
         # The catalog's published 4-bit build of this model (prefer it to a local copy).
         "compact_id": spec.compact,
         "downloaded": is_downloaded(spec),
+        # `huske models delete` would free `disk_mb`: files Huske put there
+        # itself (its cache entry or a copy in models_root), never your folder.
+        "removable": footprint is not None,
+        "disk_mb": round(footprint / 1_000_000) if footprint is not None else None,
         "in_use": current is not None and current.repo == spec.repo,
         "runtime_available": bool(family and family.available()),
     }
@@ -145,8 +160,8 @@ def run_list(*, json_output: bool, config_path: Path | None) -> int:
     if json_output:
         _out(
             {
-                "current": model_payload(current, current) if current else None,
-                "models": [model_payload(m, current) for m in models],
+                "current": model_payload(current, current, root) if current else None,
+                "models": [model_payload(m, current, root) for m in models],
                 "families": [
                     {
                         "name": f.name,
@@ -193,7 +208,7 @@ def run_info(model: str, *, json_output: bool, config_path: Path | None) -> int:
     except ValueError as exc:
         _err(str(exc), json_output)
         return 2
-    payload = model_payload(spec, current)
+    payload = model_payload(spec, current, cfg.models_root)
     if json_output:
         _out(payload)
         return 0
@@ -264,8 +279,7 @@ def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -
     if not spec.in_catalog:
         problem = catalog.layout_problem(spec)
         if problem:
-            code = "needs_conversion" if "huske models convert" in problem else "unloadable"
-            _err(problem, json_output, code=code, repo=spec.repo)
+            _err(problem, json_output, code=_layout_code(problem), repo=spec.repo)
             return 2
     updates: dict[str, Any] = {"asr_model": spec.id, **catalog.legacy_settings(spec)}
     try:
@@ -295,7 +309,7 @@ def run_use(model: str | None, *, json_output: bool, config_path: Path | None) -
     codes.append("applies_next_session")
     if json_output:
         # `note_codes` parallels `notes` so a UI can say each in its own words.
-        _out({"model": model_payload(spec, spec), "written": updates, "notes": notes,
+        _out({"model": model_payload(spec, spec, cfg.models_root), "written": updates, "notes": notes,
               "note_codes": codes, "error": None})
     else:
         print(f"Now using {spec.name}.", flush=True)
@@ -356,25 +370,27 @@ def download(
     )
     blobs = _blobs_dir(spec.repo)
     start = _dir_bytes(blobs)
+    fetched = ByteProgress()
     done = threading.Event()
 
     def watch() -> None:
         while not done.wait(0.5):
             if on_progress is not None:
-                on_progress(_dir_bytes(blobs), total)
+                on_progress(max(_dir_bytes(blobs), fetched.bytes), total or fetched.total or None)
 
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
         # Only the files the family's runtime reads: some repos also ship a
         # build for another runtime that would double the download.
-        path = Path(snapshot_download(spec.repo, allow_patterns=patterns))
+        path = Path(snapshot_download(
+            spec.repo, allow_patterns=patterns, tqdm_class=fetched.tqdm_class()))
     finally:
         done.set()
         watcher.join(timeout=1.0)
     if on_progress is not None:
-        final = _dir_bytes(blobs)
-        on_progress(max(final, start), total or final)
+        final = max(_dir_bytes(blobs), start, fetched.bytes)
+        on_progress(total or final, total or final)
     return path
 
 
@@ -388,7 +404,10 @@ def run_download(model: str | None, *, json_output: bool, config_path: Path | No
     if not spec.in_catalog:
         problem = catalog.layout_problem(spec)
         if problem:
-            _err(problem, json_output, event="error", id=spec.id)
+            # Same codes as `use`: the app downloads before it chooses, so this
+            # is where it first hears that a fine-tune needs converting.
+            _err(problem, json_output, event="error", id=spec.id,
+                 code=_layout_code(problem), repo=spec.repo)
             return 2
     if is_downloaded(spec):
         if json_output:
@@ -427,6 +446,46 @@ def run_download(model: str | None, *, json_output: bool, config_path: Path | No
         _out({"event": "done", "id": spec.id, "already": False, "error": None})
     else:
         print(f"\n{spec.name} is ready.", flush=True)
+    return 0
+
+
+# -- delete --------------------------------------------------------------------
+
+
+def run_delete(model: str, *, json_output: bool, config_path: Path | None) -> int:
+    """Delete what Huske downloaded or wrote for ``model``. Refuses the model in
+    use (the next recording would only download it again) and any folder Huske
+    didn't make."""
+    try:
+        cfg = _load(config_path)
+        spec = _find(model, cfg)
+        current = resolve_model(cfg)
+    except ValueError as exc:
+        _err(str(exc), json_output, id=model)
+        return 2
+    if current is not None and current.repo == spec.repo:
+        _err(f"{spec.name} is the model in use; choose another one before deleting it",
+             json_output, id=spec.id, code="in_use")
+        return 2
+    try:
+        freed = catalog.delete_model(spec, cfg.models_root)
+    except OSError as exc:
+        _err(f"couldn't delete {spec.name}: {exc}", json_output, id=spec.id)
+        return 1
+    if freed is None:
+        if spec.repo.startswith(("/", "~", ".")) and Path(spec.repo).expanduser().is_dir():
+            _err(f"{spec.repo} is a folder Huske didn't make, so it stays; "
+                 "delete it yourself if you mean to", json_output, id=spec.id, code="not_ours")
+            return 2
+        if json_output:
+            _out({"id": spec.id, "deleted": False, "freed_mb": 0, "error": None})
+        else:
+            print(f"{spec.name} isn't on this Mac.", flush=True)
+        return 0
+    if json_output:
+        _out({"id": spec.id, "deleted": True, "freed_mb": round(freed / 1_000_000), "error": None})
+    else:
+        print(f"Deleted {spec.name} ({_size_text(round(freed / 1_000_000))} freed).", flush=True)
     return 0
 
 
@@ -541,7 +600,7 @@ def run_try(
     text = " ".join(s.text for s in segments).strip()
     payload = {
         "ok": True,
-        "model": model_payload(spec, resolve_model(cfg)),
+        "model": model_payload(spec, resolve_model(cfg), cfg.models_root),
         "audio_seconds": round(seconds_audio, 1),
         "load_seconds": round(loaded, 1),
         "seconds": round(elapsed, 2),
@@ -606,18 +665,20 @@ def _download_into(
     from huggingface_hub import snapshot_download
 
     total = _repo_total_bytes(repo, patterns)
+    fetched = ByteProgress()
     done = threading.Event()
 
     def watch() -> None:
         while not done.wait(0.5):
             got = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
-            report(got, total)
+            report(max(got, fetched.bytes), total or fetched.total or None)
 
     folder.mkdir(parents=True, exist_ok=True)
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        snapshot_download(repo, local_dir=folder, allow_patterns=patterns)
+        snapshot_download(
+            repo, local_dir=folder, allow_patterns=patterns, tqdm_class=fetched.tqdm_class())
     finally:
         done.set()
         watcher.join(timeout=1.0)

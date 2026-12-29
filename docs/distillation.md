@@ -65,7 +65,7 @@ raw_transcript: 093000_8a3f2c19_001.asr.txt
 
 ## Setup
 
-The easiest path is Huske.app → Configuration → **Transcript cleanup**: pick
+The easiest path is Huske.app → Settings → Transcription → **Transcript cleanup**: pick
 where it runs, and the app checks it, stores keys in your Keychain, asks for
 consent before anything leaves your Mac, and has a **Try it** button. The CLI
 does the same:

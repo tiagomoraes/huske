@@ -61,6 +61,28 @@ final class LibraryStore {
         LibraryStore.group(recordings, calendar: calendar)
     }
 
+    /// The sections holding only what `query` finds (see `filter`).
+    func sections(matching query: String, calendar: Calendar = .current) -> [LibrarySection] {
+        LibraryStore.group(LibraryStore.filter(recordings, matching: query), calendar: calendar)
+    }
+
+    /// Recordings whose title or words contain `query`, ignoring case and
+    /// accents. The words are what was said (`TranscriptText.plain`), so a
+    /// search never matches a timecode or a source tag. An empty query keeps
+    /// everything.
+    nonisolated static func filter(_ recordings: [Recording], matching query: String) -> [Recording] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return recordings }
+        return recordings.filter { recording in
+            if recording.title.localizedStandardContains(needle) { return true }
+            if let markdown = recording.transcript?.markdown,
+               TranscriptText.plain(markdown).localizedStandardContains(needle) { return true }
+            if let partial = recording.partialTranscript?.markdown,
+               TranscriptText.plain(partial).localizedStandardContains(needle) { return true }
+            return false
+        }
+    }
+
     nonisolated static func group(_ recordings: [Recording], calendar: Calendar) -> [LibrarySection] {
         let byDay = Dictionary(grouping: recordings) { calendar.startOfDay(for: $0.startedAt) }
         return byDay.keys.sorted(by: >).map { day in

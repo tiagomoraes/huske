@@ -36,8 +36,8 @@ struct RecordingActivityAttributes: ActivityAttributes {
         /// update when this flips (`LiveActivityController.refreshForElapsedTime`).
         var needsHourWidth: Bool { elapsed >= 59 * 60 + 30 }
 
-        /// Width of the compact island timer (Plex Sans Medium 14, tabular).
-        var compactTimerWidth: CGFloat { needsHourWidth ? 54 : 41 }
+        /// Width of the compact island timer (SF Pro Medium 14, tabular).
+        var compactTimerWidth: CGFloat { needsHourWidth ? 60 : 45 }
 
         var timerRange: ClosedRange<Date> {
             // The upper bound only has to be far enough away to never be reached.

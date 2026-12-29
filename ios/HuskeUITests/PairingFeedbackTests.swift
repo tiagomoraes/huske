@@ -33,7 +33,9 @@ final class PairingFeedbackTests: XCTestCase {
         // A pairing link with no key: incomplete.
         let app = launch(paired: true, opening: "huske://pair?v=1&mac=incomplete")
 
-        XCTAssertTrue(app.buttons["Forget this Mac"].waitForExistence(timeout: 15), "the paired Mac screen should open")
+        // The sheet opens at medium height: rows below the fold aren't in
+        // the tree yet, so look for the Mac's name field near the top.
+        XCTAssertTrue(app.textFields["Name for this Mac"].waitForExistence(timeout: 15), "the paired Mac screen should open")
         XCTAssertTrue(
             text(containing: "pairing link is incomplete", in: app).waitForExistence(timeout: 5),
             "a link that didn't work has to say so on the paired Mac screen too")

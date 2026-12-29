@@ -161,4 +161,12 @@ final class SyncBadgeTests: XCTestCase {
         XCTAssertNil(SyncBadge.chunkCounts(in: "working"))
         XCTAssertNil(SyncBadge.chunkCounts(in: nil))
     }
+
+    func testTechnicalFailureReasonsAreSanitized() {
+        let decodeFail = SyncBadge.failed(reason: "afconvert could not decode the audio")
+        XCTAssertEqual(
+            decodeFail.sentence(macName: "Studio", waitingLine: "", engineAvailable: true, fetched: nil),
+            "Studio couldn't transcribe it: the audio couldn't be read")
+        XCTAssertEqual(decodeFail.accessibilityLabel, "Couldn't transcribe: the audio couldn't be read")
+    }
 }

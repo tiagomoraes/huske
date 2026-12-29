@@ -1,169 +1,244 @@
 import HuskeKit
 import SwiftUI
 
+// MARK: - conversations
+
+/// One conversation in the list. The engine writes a file per chunk; a person
+/// reads a conversation: the contiguous chunks of one session that share a
+/// meeting (or none) and an origin. A long ambient session that ran through
+/// two meetings is three conversations, not one.
+struct TranscriptStretch: Identifiable, Equatable {
+    /// Oldest first.
+    let entries: [TranscriptEntry]
+    let day: String
+    let meetingTitle: String?
+    let origin: String?
+
+    /// The oldest chunk: stable while the conversation grows.
+    var id: URL { entries[0].url }
+    var newest: TranscriptEntry { entries[entries.count - 1] }
+    var startTime: String { String(entries[0].timeString.prefix(5)) }
+    var isFromPhone: Bool { origin == "phone" }
+
+    var title: String {
+        if let meetingTitle { return meetingTitle }
+        return isFromPhone ? "iPhone recording \(startTime)" : "Recording \(startTime)"
+    }
+
+    func contains(_ url: URL) -> Bool { entries.contains { $0.url == url } }
+}
+
+enum TranscriptStretches {
+    /// Groups each day's entries (newest first, as the store keeps them) into
+    /// conversations, newest first.
+    static func build(
+        _ sections: [(day: String, entries: [TranscriptEntry])],
+        glance: (URL) -> TranscriptGlance?
+    ) -> [(day: String, stretches: [TranscriptStretch])] {
+        sections.compactMap { section in
+            var stretches: [TranscriptStretch] = []
+            var run: [TranscriptEntry] = []
+            var key: (String, String?, String?)?
+            func flush() {
+                guard !run.isEmpty, let key else { return }
+                stretches.append(
+                    TranscriptStretch(entries: run, day: section.day, meetingTitle: key.1, origin: key.2))
+                run = []
+            }
+            for entry in section.entries.reversed() {
+                let g = glance(entry.url)
+                let next = (entry.sessionId8, g?.meetingTitle, g?.origin)
+                if let key, key.0 == next.0, key.1 == next.1, key.2 == next.2 {
+                    run.append(entry)
+                } else {
+                    flush()
+                    key = next
+                    run = [entry]
+                }
+            }
+            flush()
+            return stretches.isEmpty ? nil : (section.day, stretches.reversed())
+        }
+    }
+}
+
+// MARK: - pane
+
 struct TranscriptsView: View {
     @Environment(AppModel.self) private var model
-    @State private var selection: TranscriptEntry?
+    @Environment(\.screenRendering) private var screenRendering
+
+    /// The list starts at the window's edge (the sidebar is collapsed).
+    @State private var listAtWindowEdge = false
+    @State private var selection: URL?
     @State private var query = ""
     @State private var searchHits: [TranscriptEntry]?
     @State private var searchTask: Task<Void, Never>?
     @State private var visibleLimit = Self.pageSize
-    @FocusState private var searchFocused: Bool
-    @Environment(\.screenRendering) private var screenRendering
+    @State private var glances: [URL: TranscriptGlance] = [:]
+    @State private var reader = TranscriptReader()
 
-    /// The sidebar renders at most this many rows, growing by the same amount
-    /// as the bottom sentinel scrolls into view. The list is already lazy, so
-    /// this is about bounding identity diffing as the folder grows, not draw
-    /// cost.
+    /// The list reads at most this many chunks, growing by the same amount as
+    /// the bottom sentinel scrolls into view. The list is lazy already; this
+    /// bounds identity diffing and header reads as the folder grows.
     private static let pageSize = 150
 
     var body: some View {
-        HStack(spacing: 0) {
-            listPane
-                .frame(width: 302)
-            Rectangle()
-                .fill(Theme.divider)
-                .frame(width: 1)
-            detailPane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        columns
+        .background(Theme.canvas, ignoresSafeAreaEdges: .all)
+        .paneTitle(searchHits == nil ? "Transcripts" : "Results", subtitle: subtitle)
+        // [Copy · More] [search] [Record]: the document's controls, then
+        // search, then Record at the trailing edge.
+        .paneToolbar(
+            search: PaneSearch(text: $query, focusRequest: model.transcriptSearchFocusRequest),
+            showsItems: reader.hasDocument
+        ) {
+            Button {
+                reader.copy()
+            } label: {
+                Label("Copy Transcript", systemImage: reader.copied ? "checkmark" : "doc.on.doc")
+            }
+            .help("Copy the text (⇧⌘C)")
+            moreMenu
         }
-        .background(Theme.bg)
+        .focusedSceneValue(\.transcriptReader, reader)
+        // ⌘C with the list focused copies the selected conversation; text
+        // selected in the document copies itself first.
+        .onCopyCommand {
+            reader.hasDocument ? [NSItemProvider(object: reader.plainText as NSString)] : []
+        }
+        .onChange(of: query) { _, newValue in
+            visibleLimit = Self.pageSize
+            scheduleSearch(newValue)
+        }
         .onAppear {
             model.transcripts.refreshIfStale()
+        }
+        .task(id: windowURLs) {
+            await loadGlances(for: windowURLs)
+        }
+        .onChange(of: allStretches.map(\.id), initial: true) {
             autoSelectIfNeeded()
         }
-        .onChange(of: model.transcripts.days) {
-            autoSelectIfNeeded()
-        }
-        .onChange(of: query) {
-            // New result set — start from the first page again. Deliberately
-            // not reset on `days`: a finished chunk lands at the top and must
-            // not yank a reader back out of a window they scrolled open.
-            visibleLimit = Self.pageSize
-        }
-        .onChange(of: model.transcriptSearchFocusRequest) {
-            searchFocused = true
-        }
-        // ⌘F focuses search while this pane is visible.
-        .background(
-            Button("") { searchFocused = true }
-                .keyboardShortcut("f", modifiers: [.command])
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        )
     }
 
-    /// Keep something selected: newest chunk on first open, and a valid
-    /// neighbor when the selected file disappears from a rescan.
-    private func autoSelectIfNeeded() {
-        let days = model.transcripts.days
-        let stillExists = selection.map { sel in
-            days.contains { $0.entries.contains(sel) }
-        } ?? false
-        guard !stillExists else { return }
-        selection = days.first?.entries.first
-    }
-
-    // MARK: list
-
-    private var listPane: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 2) {
-                Text("Transcripts")
-                    .font(.brandSans(17, .semibold))
-                    .foregroundStyle(Theme.fg)
-                Spacer()
-                IconAction(symbol: "arrow.clockwise", help: "Rescan the transcripts folder") {
-                    model.transcripts.refresh()
-                }
-                IconAction(symbol: "folder", help: "Open the transcripts folder in Finder") {
-                    if let root = model.transcripts.root {
-                        NSWorkspace.shared.open(root)
+    /// The list and the open conversation, side by side in a split the
+    /// person can resize (the window keeps the system's two columns, so Now
+    /// and iPhone don't change shape when you switch panes).
+    @ViewBuilder
+    private var columns: some View {
+        if screenRendering {
+            // ImageRenderer cannot draw an NSSplitView.
+            HStack(spacing: 0) {
+                listColumn.frame(width: 316)
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(width: 1)
+                    .accessibilityHidden(true)
+                document
+            }
+        } else {
+            // HSplitView opens the list at its widest, so the widest is the
+            // width it should open at; it can be narrowed from there.
+            HSplitView {
+                listColumn
+                    // With the sidebar collapsed the list starts at the
+                    // window's edge, while the toolbar's title starts after
+                    // the window buttons and the sidebar toggle: widen the
+                    // list so "Transcripts · 175 recordings" ends inside it.
+                    .frame(minWidth: listAtWindowEdge ? 280 : 220, idealWidth: 300, maxWidth: 300)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        proxy.frame(in: .global).minX < 100
+                    } action: { atEdge in
+                        listAtWindowEdge = atEdge
                     }
-                }
-            }
-            .padding(.top, 30)
-            .padding(.leading, 16)
-            .padding(.trailing, 10)
-            .padding(.bottom, 10)
-
-            searchField
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
-
-            if let hits = searchHits {
-                if hits.isEmpty {
-                    noMatchesState
-                } else {
-                    resultsList(
-                        sections: [("\(hits.count) match\(hits.count == 1 ? "" : "es")", hits)],
-                        showDay: true)
-                }
-            } else if model.transcripts.days.isEmpty {
-                emptyState
-            } else {
-                resultsList(
-                    sections: model.transcripts.days.map { (Self.dayTitle($0.date), $0.entries) },
-                    showDay: false)
+                document
+                    .frame(minWidth: 380, maxWidth: .infinity)
             }
         }
-        .background(Theme.bgSubtle.opacity(0.35))
     }
 
-    private var searchField: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
-                .foregroundStyle(searchFocused ? Theme.amber : Theme.fgMuted)
-            if screenRendering {
-                // ImageRenderer draws AppKit text fields as placeholders;
-                // stand in with the prompt for offscreen renders.
-                Text("Search transcripts  ⌘F")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgFaint)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-            TextField("", text: $query, prompt: Text("Search transcripts  ⌘F").font(.brandSans(12)).foregroundStyle(Theme.fgFaint))
-                .textFieldStyle(.plain)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
-                .focused($searchFocused)
-                .onChange(of: query) { _, newValue in
-                    scheduleSearch(newValue)
-                }
-                .onExitCommand {
-                    query = ""
-                    searchHits = nil
-                    searchFocused = false
+    private var document: some View {
+        TranscriptDocumentPane(stretch: selectedStretch, reader: reader)
+            // A conversation's own state (version shown, Markdown view);
+            // stable while that conversation grows by a chunk.
+            .id(selectedStretch?.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: data
+
+    private func glance(_ url: URL) -> TranscriptGlance? {
+        glances[url] ?? TranscriptGlances.previewSeeds[url.path]
+    }
+
+    /// Day sections within the visible window (store order: newest first).
+    private var windowSections: [(day: String, entries: [TranscriptEntry])] {
+        let source: [(day: String, entries: [TranscriptEntry])]
+        if let hits = searchHits {
+            var byDay: [(day: String, entries: [TranscriptEntry])] = []
+            for hit in hits {
+                let day = hit.url.deletingLastPathComponent().lastPathComponent
+                if let last = byDay.indices.last, byDay[last].day == day {
+                    byDay[last].entries.append(hit)
+                } else {
+                    byDay.append((day, [hit]))
                 }
             }
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                    searchHits = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.fgFaint)
-                }
-                .buttonStyle(.plain)
-                .pointingCursor()
-                .help("Clear the search (Esc)")
+            source = byDay
+        } else {
+            source = model.transcripts.days.map { ($0.date, $0.entries) }
+        }
+        var remaining = visibleLimit
+        var out: [(day: String, entries: [TranscriptEntry])] = []
+        for section in source {
+            guard remaining > 0 else { break }
+            let take = Array(section.entries.prefix(remaining))
+            out.append((section.day, take))
+            remaining -= take.count
+        }
+        return out
+    }
+
+    private var hiddenCount: Int {
+        let total = searchHits?.count ?? model.transcripts.totalCount
+        return max(0, total - visibleLimit)
+    }
+
+    private var windowURLs: [URL] { windowSections.flatMap { $0.entries.map(\.url) } }
+
+    private var groups: [(day: String, stretches: [TranscriptStretch])] {
+        TranscriptStretches.build(windowSections, glance: glance)
+    }
+
+    private var allStretches: [TranscriptStretch] { groups.flatMap(\.stretches) }
+
+    private var selectedStretch: TranscriptStretch? {
+        guard let selection else { return nil }
+        return allStretches.first { $0.id == selection || $0.contains(selection) }
+    }
+
+    private func loadGlances(for urls: [URL]) async {
+        var found: [URL: TranscriptGlance] = [:]
+        for url in urls where glances[url] == nil && TranscriptGlances.previewSeeds[url.path] == nil {
+            guard !Task.isCancelled else { return }
+            if let g = await TranscriptGlances.shared.glance(for: url) { found[url] = g }
+            if found.count >= 24 {
+                glances.merge(found) { $1 }
+                found.removeAll()
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.65))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                .strokeBorder(
-                    searchFocused ? Theme.amber.opacity(0.55) : Theme.divider, lineWidth: 1)
-        )
-        .animation(Theme.easeFast, value: searchFocused)
+        if !found.isEmpty { glances.merge(found) { $1 } }
+    }
+
+    /// Keep something selected: the newest conversation on first open, and
+    /// the conversation that now holds the selected chunk after a rescan.
+    private func autoSelectIfNeeded() {
+        if let selection, let match = allStretches.first(where: { $0.contains(selection) }) {
+            if match.id != selection { self.selection = match.id }
+            return
+        }
+        selection = allStretches.first?.id
     }
 
     private func scheduleSearch(_ text: String) {
@@ -182,170 +257,149 @@ struct TranscriptsView: View {
         }
     }
 
-    private func resultsList(sections: [(String, [TranscriptEntry])], showDay: Bool) -> some View {
-        let flat = sections.flatMap(\.1)
-        let hidden = max(0, flat.count - visibleLimit)
+    // MARK: list
 
+    private var listColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let hits = searchHits, hits.isEmpty {
+                EmptyState(
+                    symbol: "magnifyingglass",
+                    title: "No matches",
+                    message: "Nothing you recorded says “\(query.trimmingCharacters(in: .whitespaces))”.")
+            } else if searchHits == nil && model.transcripts.days.isEmpty {
+                EmptyState(
+                    symbol: "text.document",
+                    title: "No transcripts yet",
+                    message: "Each conversation you record shows up here as a document you can read and search.")
+            } else if screenRendering {
+                staticList
+            } else {
+                list
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The open conversation's files, then the folder's: one More for the
+    /// pane.
+    private var moreMenu: some View {
+        Menu {
+            Toggle("Show Markdown", isOn: $reader.showMarkdown)
+            Divider()
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(reader.urls)
+            }
+            Button("Open in Default Editor") {
+                reader.urls.forEach { NSWorkspace.shared.open($0) }
+            }
+            Divider()
+            Button("Open Transcripts Folder") {
+                if let root = model.transcripts.root { NSWorkspace.shared.open(root) }
+            }
+            .disabled(model.transcripts.root == nil)
+            Button("Rescan Folder") { model.transcripts.refresh() }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .menuIndicator(.hidden)
+        .help("More")
+    }
+
+    /// "12 recordings": the sessions on file, or among the results.
+    private var subtitle: String {
+        let entries = searchHits ?? model.transcripts.days.flatMap(\.entries)
+        let sessions = Set(entries.map { "\($0.url.deletingLastPathComponent().lastPathComponent)/\($0.sessionId8)" })
+        switch sessions.count {
+        case 0: return ""
+        case 1: return "1 recording"
+        default: return "\(sessions.count) recordings"
+        }
+    }
+
+    /// The conversations, a section per day. The selection is a neutral
+    /// wash drawn by the row, never the system's accent fill: like the
+    /// sidebar, the place you're in shows by contrast, not colour. Arrow keys
+    /// move it and the list follows.
+    private var list: some View {
+        let stretches = allStretches
         return ScrollViewReader { proxy in
             PaneScroll {
-                LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
-                    ForEach(Self.window(sections, limit: visibleLimit), id: \.0) { title, entries in
-                        Text(title)
-                            .font(.brandSans(12.5, .medium))
-                            .foregroundStyle(Theme.fgMuted)
-                            .padding(.horizontal, 16)
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(groups, id: \.day) { group in
+                        ListHeader(Self.dayTitle(group.day))
+                            .padding(.horizontal, 22)
                             .padding(.top, 14)
-                            .padding(.bottom, 5)
-                        ForEach(entries) { entry in
-                            TranscriptRowView(
-                                entry: entry,
-                                showDay: showDay,
-                                selected: selection == entry
+                            .padding(.bottom, 4)
+                        ForEach(group.stretches) { stretch in
+                            TranscriptListRow(
+                                stretch: stretch,
+                                glance: glance,
+                                selected: selectedStretch?.id == stretch.id
                             ) {
-                                selection = entry
+                                selection = stretch.id
                             }
-                            .padding(.horizontal, 8)
-                            .id(entry.id)
+                            .padding(.horizontal, 12)
+                            .id(stretch.id)
                         }
                     }
-                    if hidden > 0 {
-                        loadMoreRow(hidden: hidden)
+                    if hiddenCount > 0 {
+                        loadMoreRow
                     }
                 }
-                .padding(.bottom, 14)
+                .padding(.bottom, 16)
             }
+            .scrollEdge(.hard)
             .focusable()
             .focusEffectDisabled()
             .onMoveCommand { direction in
-                guard !flat.isEmpty else { return }
-                let currentIndex = selection.flatMap { flat.firstIndex(of: $0) }
+                guard !stretches.isEmpty else { return }
+                let current = selectedStretch.flatMap { s in stretches.firstIndex { $0.id == s.id } }
                 let next: Int
                 switch direction {
-                case .down: next = currentIndex.map { min($0 + 1, flat.count - 1) } ?? 0
-                case .up: next = currentIndex.map { max($0 - 1, 0) } ?? 0
+                case .down: next = current.map { min($0 + 1, stretches.count - 1) } ?? 0
+                case .up: next = current.map { max($0 - 1, 0) } ?? 0
                 default: return
                 }
-                let target = flat[next]
-                selection = target
-                guard next >= visibleLimit else {
-                    withAnimation(Theme.easeFast) { proxy.scrollTo(target.id, anchor: .center) }
-                    return
-                }
-                // Walked off the end of the window: open enough pages to reach
-                // the row, then scroll once it exists in the hierarchy.
-                visibleLimit = (next / Self.pageSize + 1) * Self.pageSize
-                Task { @MainActor in
-                    withAnimation(Theme.easeFast) { proxy.scrollTo(target.id, anchor: .center) }
-                }
+                selection = stretches[next].id
+                withMotion(Theme.easeFast) { proxy.scrollTo(stretches[next].id, anchor: .center) }
             }
         }
     }
 
-    /// Take the first `limit` entries across sections, dropping sections that
-    /// fall entirely past it.
-    private static func window(
-        _ sections: [(String, [TranscriptEntry])], limit: Int
-    ) -> [(String, [TranscriptEntry])] {
-        var remaining = limit
-        var out: [(String, [TranscriptEntry])] = []
-        for (title, entries) in sections {
-            guard remaining > 0 else { break }
-            out.append((title, entries.count <= remaining ? entries : Array(entries.prefix(remaining))))
-            remaining -= min(entries.count, remaining)
-        }
-        return out
-    }
-
-    /// Bottom sentinel: loads the next page as it scrolls into view, and stays
+    /// Bottom sentinel: opens the next page as it scrolls into view, and stays
     /// clickable so the window can still be opened without a trackpad.
-    private func loadMoreRow(hidden: Int) -> some View {
-        Button {
+    private var loadMoreRow: some View {
+        ShowOlderRow {
             visibleLimit += Self.pageSize
-        } label: {
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                Text("\(hidden) older chunk\(hidden == 1 ? "" : "s")")
-                    .font(.brandMono(10.5))
-                    .foregroundStyle(Theme.fgFaint)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Theme.fgFaint)
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pointingCursor()
-        .help("Show more transcripts")
+        .padding(.horizontal, 12)
+        .help("Show older transcripts")
         // Recreated on each bump so the sentinel re-fires while it stays in
-        // view; skipped under ImageRenderer, where PaneScroll lays every row
-        // out at once and nothing would bound the growth.
+        // view.
         .id(visibleLimit)
-        .onAppear {
-            guard !screenRendering else { return }
-            visibleLimit += Self.pageSize
-        }
+        .onAppear { visibleLimit += Self.pageSize }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Image(systemName: "text.document")
-                .font(.system(size: 26))
-                .foregroundStyle(Theme.fgFaint)
-            Text("No transcripts yet")
-                .font(.brandSans(13, .semibold))
-                .foregroundStyle(Theme.fg)
-            Text("Finished chunks land here as Markdown,\norganized by day.")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var noMatchesState: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 20))
-                .foregroundStyle(Theme.fgFaint)
-            Text("No matches for “\(query.trimmingCharacters(in: .whitespaces))”")
-                .font(.brandSans(12.5, .semibold))
-                .foregroundStyle(Theme.fg)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-            Text("Search is plain text across every transcript.")
-                .font(.brandSans(11.5))
-                .foregroundStyle(Theme.fgMuted)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: detail
-
-    @ViewBuilder
-    private var detailPane: some View {
-        if let selection {
-            TranscriptDetailView(entry: selection)
-                .id(selection.url)
-        } else {
-            VStack(spacing: 8) {
-                Spacer()
-                Image(systemName: "text.line.first.and.arrowtriangle.forward")
-                    .font(.system(size: 22))
-                    .foregroundStyle(Theme.fgFaint)
-                Text("Select a transcript")
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fgFaint)
-                Spacer()
+    /// The list as ImageRenderer can draw it: the same rows and day headers,
+    /// the selection washed in by hand.
+    private var staticList: some View {
+        PaneScroll {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(groups, id: \.day) { group in
+                    ListHeader(Self.dayTitle(group.day))
+                        .padding(.horizontal, 22)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    ForEach(group.stretches) { stretch in
+                        TranscriptRowLabel(stretch: stretch, glance: glance)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .rowWash(selected: selectedStretch?.id == stretch.id, hovering: false)
+                            .padding(.horizontal, 12)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, 16)
         }
     }
 
@@ -353,6 +407,10 @@ struct TranscriptsView: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         guard let date = formatter.date(from: isoDay) else { return isoDay }
+        return dayTitle(date)
+    }
+
+    static func dayTitle(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) { return "Today" }
         if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
         let sameYear = Calendar.current.component(.year, from: date)
@@ -361,458 +419,525 @@ struct TranscriptsView: View {
             ? date.formatted(.dateTime.weekday(.wide).day().month(.wide))
             : date.formatted(.dateTime.day().month(.wide).year())
     }
+
+    /// "14 min", or "40 s" under a minute.
+    static func durationLabel(_ seconds: Int) -> String {
+        guard seconds > 0 else { return "" }
+        if seconds < 60 { return "\(seconds) s" }
+        let minutes = Int((Double(seconds) / 60).rounded())
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60) h \(minutes % 60) min"
+    }
 }
 
-struct TranscriptRowView: View {
-    let entry: TranscriptEntry
-    let showDay: Bool
+// MARK: - row
+
+/// "Show Older" at the foot of the list, washed under the pointer like a
+/// row. Its hover lives here, so the row recreated on each page starts clean.
+private struct ShowOlderRow: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("Show Older")
+                .font(.ui(12))
+                .foregroundStyle(hovering ? Theme.ink2 : Theme.ink3)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .rowWash(selected: false, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .pointingCursor(hovering: $hovering)
+        .motion(Theme.easeFast, value: hovering)
+    }
+}
+
+/// A conversation in the list, as a button with its own neutral wash.
+struct TranscriptListRow: View {
+    let stretch: TranscriptStretch
+    let glance: (URL) -> TranscriptGlance?
     let selected: Bool
     let action: () -> Void
 
     @State private var hovering = false
-    @State private var glance: TranscriptGlance?
-
-    init(entry: TranscriptEntry, showDay: Bool, selected: Bool, action: @escaping () -> Void) {
-        self.entry = entry
-        self.showDay = showDay
-        self.selected = selected
-        self.action = action
-        _glance = State(initialValue: TranscriptGlances.previewSeeds[entry.url.path])
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if showDay { parts.append(TranscriptsView.dayTitle(entry.url.deletingLastPathComponent().lastPathComponent)) }
-        if let glance {
-            if let meeting = glance.meetingTitle {
-                parts.append(meeting)
-            }
-            if glance.durationSeconds > 0 {
-                let minutes = max(1, Int((Double(glance.durationSeconds) / 60).rounded()))
-                parts.append("\(minutes) min")
-            }
-            if glance.origin == "phone" {
-                parts.append("iPhone")
-            } else if Set(glance.audioSources) == ["microphone", "system"] {
-                parts.append("you + remote")
-            } else if glance.audioSources == ["system"] {
-                parts.append("remote only")
-            }
-        }
-        return parts.isEmpty ? "Part \(entry.chunkSeq)" : parts.joined(separator: " · ")
-    }
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(String(entry.timeString.prefix(5)))
-                    .font(.brandMono(11.5, selected ? .medium : .regular))
-                    .foregroundStyle(selected ? Theme.amber : Theme.fgFaint)
-                VStack(alignment: .leading, spacing: 2) {
-                    // What was said is the title; the plumbing (chunk, session)
-                    // stays in the file name and the context menu.
-                    Text(glance?.excerpt ?? "Part \(entry.chunkSeq)")
-                        .font(.brandSerif(13.5))
-                        .foregroundStyle(glance?.excerpt == nil ? Theme.fgMuted : Theme.fg)
-                        .lineLimit(2)
-                    Text(subtitle)
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgFaint)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(
-                        selected
-                            ? Theme.amber.opacity(0.14)
-                            : (hovering ? Theme.divider.opacity(0.6) : Color.clear))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            TranscriptRowLabel(stretch: stretch, glance: glance)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .rowWash(selected: selected, hovering: hovering)
         }
         .buttonStyle(.plain)
         .pointingCursor(hovering: $hovering)
-        .animation(Theme.easeFast, value: hovering)
-        .task(id: entry.url) {
-            glance = await TranscriptGlances.shared.glance(for: entry.url)
-        }
+        .motion(Theme.easeFast, value: hovering)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .contextMenu {
-            Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([entry.url])
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(stretch.entries.map(\.url))
             }
             Button("Open in Default Editor") {
-                NSWorkspace.shared.open(entry.url)
+                stretch.entries.forEach { NSWorkspace.shared.open($0.url) }
             }
             Divider()
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(entry.url.path, forType: .string)
+                NSPasteboard.general.setString(
+                    stretch.entries.map(\.url.path).joined(separator: "\n"), forType: .string)
             }
         }
     }
 }
 
-// MARK: - detail
+/// A conversation's title and length, then the first thing said in the
+/// reading face.
+struct TranscriptRowLabel: View {
+    let stretch: TranscriptStretch
+    let glance: (URL) -> TranscriptGlance?
 
-struct TranscriptDetailView: View {
+    private var duration: Int {
+        stretch.entries.reduce(0) { $0 + (glance($1.url)?.durationSeconds ?? 0) }
+    }
+
+    private var excerpt: String? {
+        stretch.entries.lazy.compactMap { glance($0.url)?.excerpt }.first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(stretch.title)
+                    .font(.ui(13, .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(TranscriptsView.durationLabel(duration))
+                    .font(.figures(11.5))
+                    .foregroundStyle(Theme.ink3)
+            }
+            if let excerpt {
+                Text("“\(excerpt)”")
+                    .font(.reading(13))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text(stretch.startTime)
+                    .font(.figures(12))
+                    .foregroundStyle(Theme.ink3)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - document
+
+/// The conversation as a document: New York for what was said, who said it
+/// and when in the margin, and the few controls floating in glass above.
+struct TranscriptDocumentPane: View {
     @Environment(AppModel.self) private var model
-    let entry: TranscriptEntry
-
-    @State private var document: TranscriptDocument?
-    /// The untouched ASR output beside a cleaned-up transcript, when present.
-    @State private var original: TranscriptDocument?
-    @State private var showOriginal = false
-    @State private var loadFailed = false
-    @State private var showRaw = false
-    @State private var copied = false
-    @State private var copyResetTask: Task<Void, Never>?
     @Environment(\.transcriptPreviewShowsOriginal) private var previewShowsOriginal
     @Environment(\.screenRendering) private var screenRendering
 
-    /// Offscreen renders run no tasks; their detail pane reads these, keyed
-    /// by path (the transcript and its raw sibling).
+    let stretch: TranscriptStretch?
+    @Bindable var reader: TranscriptReader
+
+    /// Offscreen renders run no tasks; their documents come from here, keyed
+    /// by path (each transcript and its raw sibling).
     nonisolated(unsafe) static var previewDocuments: [String: TranscriptDocument] = [:]
 
-    init(entry: TranscriptEntry) {
-        self.entry = entry
-        let seed = Self.previewDocuments[entry.url.path]
-        _document = State(initialValue: seed)
-        if let raw = seed?.meta.rawTranscript,
-           let url = TranscriptParser.rawSiblingURL(for: entry.url, rawName: raw)
-        {
-            _original = State(initialValue: Self.previewDocuments[url.path])
+    @State private var parts: [Part] = []
+    @State private var loadedFor: [URL] = []
+    @State private var loadFailed = false
+
+    struct Part: Equatable {
+        let url: URL
+        let cleaned: TranscriptDocument
+        let original: TranscriptDocument?
+
+        /// What the transcriber heard for a cleaned run: the original run at
+        /// the same position, else the one with the same time and source.
+        func heard(for run: TranscriptRun) -> String? {
+            guard let original else { return nil }
+            if original.runs.count == cleaned.runs.count,
+               let position = cleaned.runs.firstIndex(where: { $0.index == run.index })
+            {
+                return original.runs[position].text
+            }
+            return original.runs.first { $0.time == run.time && $0.source == run.source }?.text
         }
     }
 
-    private var displayingOriginal: Bool {
-        original != nil && (showOriginal || previewShowsOriginal)
+    init(stretch: TranscriptStretch?, reader: TranscriptReader) {
+        self.stretch = stretch
+        self.reader = reader
+        let seeded = Self.seeded(stretch?.entries.map(\.url) ?? [])
+        _parts = State(initialValue: seeded ?? [])
+        _loadedFor = State(initialValue: seeded == nil ? [] : stretch?.entries.map(\.url) ?? [])
     }
 
     var body: some View {
         Group {
-            if let document {
-                loaded(document)
-            } else if loadFailed {
-                VStack {
-                    Spacer()
-                    Text("Could not read this transcript")
-                        .font(.brandSans(13))
-                        .foregroundStyle(Theme.err)
-                    Spacer()
-                }
+            if let stretch {
+                content(stretch)
             } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState(symbol: "text.alignleft", title: "Nothing selected")
             }
         }
-        .task(id: entry.url) {
-            document = nil
-            original = nil
-            showOriginal = false
+        .task(id: stretch?.entries.map(\.url) ?? []) {
+            await load()
+        }
+        // The toolbar, ⌘C and the menu bar act on what is on screen.
+        .onChange(of: ReaderState(parts: parts, original: displayingOriginal), initial: true) { _, state in
+            guard stretch != nil, !state.parts.isEmpty else {
+                reader.clear()
+                return
+            }
+            reader.show(urls: state.parts.map(\.url), hasOriginal: hasOriginals) {
+                TranscriptCopy.plainText(state.parts.flatMap { part in
+                    state.original ? (part.original ?? part.cleaned).runs : part.cleaned.runs
+                })
+            }
+        }
+    }
+
+    private struct ReaderState: Equatable {
+        let parts: [Part]
+        let original: Bool
+    }
+
+    // MARK: loading
+
+    private var urls: [URL] { stretch?.entries.map(\.url) ?? [] }
+
+    private static func seeded(_ urls: [URL]) -> [Part]? {
+        let found = urls.compactMap { url -> Part? in
+            guard let doc = Self.previewDocuments[url.path] else { return nil }
+            let original = doc.meta.rawTranscript
+                .flatMap { TranscriptParser.rawSiblingURL(for: url, rawName: $0) }
+                .flatMap { Self.previewDocuments[$0.path] }
+            return Part(url: url, cleaned: doc, original: original)
+        }
+        return found.isEmpty ? nil : found
+    }
+
+    private func load() async {
+        let wanted = urls
+        guard !wanted.isEmpty else { parts = []; return }
+        if wanted != loadedFor {
+            // A different conversation: start clean. The same one growing
+            // (a chunk landed while reading) keeps what is on screen.
+            if loadedFor.first != wanted.first {
+                parts = []
+                reader.reset()
+            }
             loadFailed = false
-            if let doc = await model.transcripts.loadDocument(at: entry.url) {
-                document = doc
-                original = await loadOriginal(of: doc)
-            } else {
-                loadFailed = true
-            }
         }
+        if let seeded = Self.seeded(wanted) {
+            parts = seeded
+            loadedFor = wanted
+            return
+        }
+        var loaded: [Part] = []
+        for url in wanted {
+            guard !Task.isCancelled else { return }
+            if let existing = parts.first(where: { $0.url == url }) {
+                loaded.append(existing)
+                continue
+            }
+            guard let doc = await model.transcripts.loadDocument(at: url) else { continue }
+            var original: TranscriptDocument?
+            if let raw = doc.meta.rawTranscript,
+               let rawURL = TranscriptParser.rawSiblingURL(for: url, rawName: raw),
+               FileManager.default.fileExists(atPath: rawURL.path)
+            {
+                original = await model.transcripts.loadDocument(at: rawURL)
+            }
+            loaded.append(Part(url: url, cleaned: doc, original: original))
+        }
+        guard !Task.isCancelled else { return }
+        parts = loaded
+        loadedFor = wanted
+        loadFailed = loaded.isEmpty
     }
 
-    /// The raw sibling named by `raw_transcript` — only a plain file next to
-    /// this one; anything else (or nothing on disk) hides "Show original".
-    private func loadOriginal(of doc: TranscriptDocument) async -> TranscriptDocument? {
-        guard let raw = doc.meta.rawTranscript,
-              let url = TranscriptParser.rawSiblingURL(for: entry.url, rawName: raw),
-              FileManager.default.fileExists(atPath: url.path)
-        else { return nil }
-        return await model.transcripts.loadDocument(at: url)
+    // MARK: content
+
+    private var hasOriginals: Bool { parts.contains { $0.original != nil } }
+    private var displayingOriginal: Bool { hasOriginals && (reader.showOriginal || previewShowsOriginal) }
+
+    private func shown(_ part: Part) -> TranscriptDocument {
+        displayingOriginal ? (part.original ?? part.cleaned) : part.cleaned
     }
 
-    private func loaded(_ cleaned: TranscriptDocument) -> some View {
-        let document = displayingOriginal ? (original ?? cleaned) : cleaned
-        return VStack(alignment: .leading, spacing: 0) {
-            detailHeader(cleaned, shown: document)
-            Rectangle().fill(Theme.divider).frame(height: 1)
-            if showRaw {
-                ScrollView {
-                    Text(document.rawBody)
-                        .font(.brandMono(12))
-                        .foregroundStyle(Theme.fg)
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
-                }
-            } else if document.isEmpty {
-                VStack {
-                    Spacer()
-                    Text("(no speech detected in this chunk)")
-                        .font(.brandSans(13))
-                        .foregroundStyle(Theme.fgFaint)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-            } else if screenRendering {
-                // ImageRenderer skips ScrollView content.
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(document.runs) { run in
-                        RunRow(run: run)
-                    }
-                }
-                .padding(20)
-                .frame(maxWidth: 720, alignment: .leading)
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(document.runs) { run in
-                            RunRow(run: run)
+    @ViewBuilder
+    private func content(_ stretch: TranscriptStretch) -> some View {
+        if loadFailed {
+            EmptyState(
+                symbol: "exclamationmark.triangle",
+                title: "Couldn’t read this transcript",
+                message: "The file may have moved. Rescan the folder from the list’s menu.")
+        } else if parts.isEmpty {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ZStack(alignment: .topTrailing) {
+                PaneScroll {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header(stretch)
+                        if reader.showMarkdown {
+                            markdown
+                        } else {
+                            runs
                         }
                     }
-                    .padding(20)
-                    .frame(maxWidth: 720, alignment: .leading)
+                    .frame(maxWidth: 700, alignment: .leading)
+                    .padding(.leading, 34)
+                    .padding(.trailing, 40)
+                    .padding(.top, 14)
+                    .padding(.bottom, 48)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollEdge(.soft)
+                // Offscreen renders draw no toolbar; the controls float here.
+                if screenRendering {
+                    controls
+                        .padding(.top, 14)
+                        .padding(.trailing, 16)
                 }
             }
         }
     }
 
-    private func detailHeader(_ document: TranscriptDocument, shown: TranscriptDocument) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(document.heading ?? entry.filename)
-                    .font(.brandSans(17, .semibold))
-                    .kerning(-0.2)
-                    .foregroundStyle(Theme.fg)
-                Spacer()
-                HStack(spacing: 2) {
-                    IconAction(
-                        symbol: copied ? "checkmark" : "doc.on.doc",
-                        help: "Copy the transcript Markdown",
-                        tint: copied ? Theme.ok : nil
-                    ) { copyTranscript(shown) }
-                    IconAction(
-                        symbol: "chevron.left.forwardslash.chevron.right",
-                        help: "Show the raw Markdown",
-                        active: showRaw
-                    ) { showRaw.toggle() }
-                    IconAction(symbol: "folder", help: "Reveal in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([entry.url])
-                    }
-                    IconAction(symbol: "arrow.up.forward.app", help: "Open in the default editor") {
-                        NSWorkspace.shared.open(entry.url)
-                    }
-                }
-            }
-            if let meeting = document.meta.meetingTitle {
-                meetingLine(meeting, attendees: document.meta.meetingAttendees)
-            }
-            HStack(spacing: 6) {
-                MetaChip(
-                    text: Self.durationText(document.meta.durationActualSeconds),
-                    symbol: "clock")
-                MetaChip(text: document.meta.model, symbol: "cpu")
-                if !document.meta.language.isEmpty {
-                    MetaChip(text: document.meta.language, symbol: "globe")
-                }
-                ForEach(document.meta.audioSources, id: \.self) { source in
-                    MetaChip(
-                        text: source == "microphone" ? "mic" : source,
-                        symbol: source == "microphone" ? "mic" : "speaker.wave.2")
-                }
-                if document.meta.incomplete {
-                    MetaChip(text: "incomplete", symbol: "exclamationmark.triangle")
-                }
-                Spacer()
-            }
-            if let by = document.meta.postprocessedBy {
-                cleanupLine(by)
-            }
-        }
-        .padding(.top, 30)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 14)
-    }
-
-    /// The calendar meeting this transcript belongs to, and who was in it.
-    private func meetingLine(_ title: String, attendees: [String]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "calendar")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.fgFaint)
-            Text(title)
-                .font(.brandSerif(14))
-                .foregroundStyle(Theme.fg)
-                .lineLimit(1)
-            if !attendees.isEmpty {
-                Text("with " + Self.attendeeList(attendees))
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-        }
-        .textSelection(.enabled)
-    }
-
-    /// "Ana, Bruno and Carla"; "Ana, Bruno and 4 others" past three.
-    static func attendeeList(_ names: [String]) -> String {
-        switch names.count {
-        case 0: return ""
-        case 1: return names[0]
-        case 2, 3: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
-        default: return names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) others"
-        }
-    }
-
-    /// One quiet line: who cleaned this up, and the way back to what was
-    /// actually heard.
-    private func cleanupLine(_ postprocessedBy: String) -> some View {
-        HStack(spacing: 10) {
-            Text(
-                displayingOriginal
-                    ? "Showing the original, before cleanup"
-                    : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: postprocessedBy))"
-            )
-            .font(.brandSans(12))
-            .foregroundStyle(Theme.fgMuted)
-            if original != nil {
-                Button(displayingOriginal ? "Show cleaned up" : "Show original") {
-                    showOriginal = !displayingOriginal
-                }
-                .buttonStyle(LinkButtonStyle(fontSize: 12, tint: Theme.fgMuted, hoverTint: Theme.fg))
-                .help(
-                    displayingOriginal
-                        ? "Back to the cleaned-up transcript"
-                        : "What the transcriber wrote, before the language model cleaned it up")
-            }
-        }
-    }
-
-    private func copyTranscript(_ document: TranscriptDocument) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(document.rawBody, forType: .string)
-        copied = true
-        copyResetTask?.cancel()
-        copyResetTask = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard !Task.isCancelled else { return }
-            copied = false
-        }
-    }
-
-    static func durationText(_ seconds: Double) -> String {
-        let total = Int(seconds.rounded())
-        if total < 60 { return "\(total)s" }
-        return "\(total / 60)m \(total % 60)s"
-    }
-}
-
-struct IconAction: View {
-    let symbol: String
-    let help: String
-    var active = false
-    var tint: Color?
-    let action: () -> Void
-
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint ?? (active ? Theme.amber : Theme.fgMuted))
-                .frame(width: 27, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                        .fill(
-                            active
-                                ? Theme.amber.opacity(0.13)
-                                : (hovering ? Theme.divider.opacity(0.7) : Color.clear))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSM))
-        }
-        .buttonStyle(.plain)
-        .pointingCursor(hovering: $hovering)
-        .animation(Theme.easeFast, value: hovering)
-        .help(help)
-    }
-}
-
-struct MetaChip: View {
-    let text: String
-    let symbol: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol)
-                .font(.system(size: 8.5))
-            Text(text)
-                .font(.brandMono(10.5))
-        }
-        .foregroundStyle(Theme.fgMuted)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                .fill(Theme.bgSunken.opacity(0.65))
-        )
-    }
-}
-
-struct RunRow: View {
-    let run: TranscriptRun
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(run.time)
-                    .font(.brandMono(11))
-                    .foregroundStyle(Theme.fgFaint)
-                sourceBadge
-            }
-            .frame(width: 74, alignment: .trailing)
-            Text(run.text)
-                .font(.brandSerif(15))
-                .foregroundStyle(run.source == .micEcho ? Theme.fgMuted : Theme.fg)
-                .lineSpacing(5)
+    private func header(_ stretch: TranscriptStretch) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(stretch.title)
+                .font(.ui(24, .semibold))
+                .kerning(-0.35)
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, screenRendering ? 170 : 0) // clear of the floating controls
+            Text(metaLine(stretch))
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink2)
+            if let note = provenance {
+                // The switch between the two texts lives where the cleanup
+                // is named, not in the toolbar (and in View › Show Original).
+                // The link follows the sentence, or goes under it when the
+                // column is too narrow for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        provenanceNote(note)
+                        originalLink
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        provenanceNote(note)
+                        originalLink
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(.bottom, 26)
+    }
+
+    private func provenanceNote(_ note: String) -> some View {
+        Text(note)
+            .font(.ui(12))
+            .foregroundStyle(Theme.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var originalLink: some View {
+        Button(displayingOriginal ? "Show Cleaned" : "Show Original") {
+            reader.toggleOriginal()
+        }
+        .buttonStyle(LinkButtonStyle(fontSize: 12))
+        .help(displayingOriginal
+            ? "Show the cleaned-up text"
+            : "Show what the transcriber heard, before cleanup")
+    }
+
+    /// "Today, 10:02 · 14 min · Ana, Marta and you".
+    private func metaLine(_ stretch: TranscriptStretch) -> String {
+        var parts: [String] = []
+        parts.append("\(TranscriptsView.dayTitle(stretch.day)), \(stretch.startTime)")
+        let seconds = self.parts.reduce(0.0) { total, part in
+            let meta = part.cleaned.meta
+            return total + (meta.durationActualSeconds > 0 ? meta.durationActualSeconds : Double(meta.durationSeconds))
+        }
+        let duration = TranscriptsView.durationLabel(Int(seconds.rounded()))
+        if !duration.isEmpty { parts.append(duration) }
+        if stretch.isFromPhone { parts.append("iPhone") }
+        let people = Self.people(in: self.parts.map(\.cleaned))
+        if !people.isEmpty { parts.append(people) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Who spoke, from the call names and the invite list, with "you" last.
+    static func people(in documents: [TranscriptDocument]) -> String {
+        var names: [String] = []
+        var heardYou = false
+        for doc in documents {
+            for run in doc.runs {
+                if run.source == .mic { heardYou = true }
+                if let speaker = run.speaker, !names.contains(speaker) { names.append(speaker) }
+            }
+        }
+        if names.isEmpty, let attendees = documents.first?.meta.meetingAttendees {
+            names = attendees
+        }
+        let firstNames = names.map { $0.split(separator: " ").first.map(String.init) ?? $0 }
+        var all = firstNames
+        if heardYou && !all.isEmpty { all.append("you") }
+        switch all.count {
+        case 0: return ""
+        case 1: return all[0]
+        case 2...4: return all.dropLast().joined(separator: ", ") + " and " + all[all.count - 1]
+        default: return all.prefix(3).joined(separator: ", ") + " and \(all.count - 3) others"
         }
     }
 
-    /// Who spoke, as a word in the margin: "you" for the microphone, the
-    /// name the call app showed, or "remote" for other system audio. No chip.
-    private var sourceBadge: some View {
-        Text(label)
-            .font(.brandSans(11, .medium))
-            .foregroundStyle(color)
-            .lineLimit(2)
-            .multilineTextAlignment(.trailing)
-            .truncationMode(.tail)
-            .help(run.speaker ?? "")
+    /// Who cleaned the text up, or that this is what was actually heard.
+    private var provenance: String? {
+        guard let by = parts.lazy.compactMap({ $0.cleaned.meta.postprocessedBy }).first else { return nil }
+        return displayingOriginal
+            ? "What the transcriber heard, before cleanup."
+            : "Cleaned up with \(CleanupWords.provenance(postprocessedBy: by))."
     }
 
-    private var label: String {
-        if let speaker = run.speaker { return speaker }
-        switch run.source {
-        case .mic: return "you"
-        case .system: return "remote"
-        case .micEcho: return "echo"
-        case .unknown: return ""
+    private var startSeconds: Int? {
+        parts.lazy.compactMap { shown($0).runs.first.flatMap { Self.seconds($0.time) } }.first
+    }
+
+    private var runs: some View {
+        let origin = startSeconds
+        let marking = !displayingOriginal
+        let all = parts.flatMap { part in
+            shown(part).runs.map { (part.url, $0, marking ? part.heard(for: $0) : nil) }
+        }
+        return LazyVStack(alignment: .leading, spacing: 22) {
+            if all.isEmpty {
+                Text("No speech in this recording.")
+                    .font(.reading(16))
+                    .foregroundStyle(Theme.ink3)
+            }
+            ForEach(Array(all.enumerated()), id: \.offset) { _, item in
+                TranscriptRunView(run: item.1, origin: origin, heard: item.2)
+            }
         }
     }
 
-    private var color: Color {
-        switch run.source {
-        case .mic: return Theme.fgMuted
-        case .system: return Theme.info
-        case .micEcho: return Theme.fgFaint
-        case .unknown: return Theme.fgFaint
+    private var markdown: some View {
+        Text(parts.map { shown($0).rawBody }.joined(separator: "\n\n"))
+            .font(.code(12))
+            .foregroundStyle(Theme.ink)
+            .lineSpacing(3)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: controls
+
+    private var controls: some View {
+        GlassGroup(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    IconButton(
+                        symbol: reader.copied ? "checkmark" : "doc.on.doc",
+                        help: "Copy the text"
+                    ) { reader.copy() }
+                    EllipsisStandIn()
+                }
+                .padding(.horizontal, 3)
+                .glassCapsule()
+            }
         }
+    }
+
+    /// "HH:MM:SS" → seconds since midnight.
+    static func seconds(_ hms: String) -> Int? {
+        let parts = hms.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    }
+}
+
+/// One turn: when (from the start of the conversation) in the margin, who
+/// above, what was said in New York.
+struct TranscriptRunView: View {
+    let run: TranscriptRun
+    /// Seconds since midnight of the conversation's first line.
+    let origin: Int?
+    /// What the transcriber heard, when this is cleaned-up text: the words
+    /// the cleanup changed get a thin underline, and hovering shows this.
+    var heard: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Text(timecode)
+                .font(.figures(11.5))
+                .foregroundStyle(Theme.ink3)
+                .frame(width: 42, alignment: .trailing)
+                .help(run.time)
+            VStack(alignment: .leading, spacing: 4) {
+                let who = TranscriptCopy.speakerLabel(run)
+                if !who.isEmpty {
+                    Text(who)
+                        .font(.ui(12, .semibold))
+                        .foregroundStyle(run.source == .micEcho ? Theme.ink3 : Theme.ink2)
+                }
+                let marked = markedText
+                Text(marked.text)
+                    .font(.reading(16))
+                    .foregroundStyle(run.source == .micEcho ? Theme.ink3 : Theme.ink)
+                    .lineSpacing(6)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(marked.changed ? "Heard: \(heard ?? "")" : "")
+            }
+        }
+    }
+
+    /// The run's text with the cleanup's changes underlined.
+    private var markedText: (text: AttributedString, changed: Bool) {
+        var text = AttributedString(run.text)
+        guard let heard else { return (text, false) }
+        let spans = CleanupDiff.changedSpans(cleaned: run.text, heard: heard)
+        guard !spans.isEmpty else { return (text, false) }
+        for span in spans {
+            guard let lower = AttributedString.Index(span.lowerBound, within: text),
+                  let upper = AttributedString.Index(span.upperBound, within: text)
+            else { continue }
+            text[lower..<upper].underlineStyle = Text.LineStyle(pattern: .dot, color: Theme.ink3)
+        }
+        return (text, true)
+    }
+
+    private var timecode: String {
+        guard let origin, let at = TranscriptDocumentPane.seconds(run.time) else {
+            return String(run.time.prefix(5))
+        }
+        var delta = at - origin
+        if delta < 0 { delta += 86_400 } // past midnight
+        let h = delta / 3600, m = (delta % 3600) / 60, s = delta % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+    }
+
+}
+
+/// An ellipsis menu as ImageRenderer can draw it (menus are AppKit).
+struct EllipsisStandIn: View {
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Theme.ink2)
+            .frame(width: 28, height: 28)
     }
 }
 

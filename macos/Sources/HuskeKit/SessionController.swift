@@ -31,6 +31,9 @@ public final class SessionController {
     /// Local stops use the click time; externally initiated stops use the
     /// first stopping snapshot received from the engine.
     public internal(set) var stopRequestedAt: Date?
+    /// The live level's recent past, kept here so the Now screen's trace
+    /// carries on across navigation instead of restarting flat.
+    @ObservationIgnored public let levelTrace = LevelTrace()
 
     @ObservationIgnored private var engine: EngineProcess?
     @ObservationIgnored private var client: LineSocketClient?
@@ -166,6 +169,8 @@ public final class SessionController {
                 stopRequestedAt = Date()
             }
             snapshot = snap
+            let moving = snap.recording && !snap.paused && !snap.stopping
+            levelTrace.record(db: moving ? max(snap.peakMicDb, snap.peakSystemDb) : -120, at: Date())
             mergeEvents(snap.events)
         case .devices(let list):
             devices = list

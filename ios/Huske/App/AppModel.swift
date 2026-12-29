@@ -106,6 +106,14 @@ final class AppModel {
     // MARK: URLs
 
     func handle(url: URL) {
+        if url.scheme?.lowercased() == SyncConstants.urlScheme,
+           url.host?.lowercased() == "recording" {
+            // Tapping the Live Activity or Dynamic Island returns straight to
+            // the live recorder on the home screen.
+            showingMac = false
+            path.removeAll()
+            return
+        }
         guard PairingLink.isPairingURL(url) else { return }
         receive(PairingLink.parse(url: url))
     }

@@ -8,7 +8,6 @@ struct HuskeApp: App {
     @State private var model: AppModel
 
     init() {
-        BrandFonts.registerAll()
         if ScreenRenderer.runIfRequested() {
             exit(0)
         }
@@ -24,8 +23,8 @@ struct HuskeApp: App {
         // one main window, and a closed one must come back on Dock click.
         Window("Huske", id: "main") {
             RootView()
+                .capsuleButtons()
                 .environment(model)
-                .tint(Theme.amber)
                 .frame(minWidth: 880, minHeight: 580)
                 .task {
                     delegate.model = model
@@ -34,7 +33,9 @@ struct HuskeApp: App {
                     await model.bootstrapFromWindow()
                 }
         }
-        .windowStyle(.hiddenTitleBar)
+        // A unified toolbar: the pane's title and subtitle at its leading
+        // edge, the pane's controls and Record at its trailing one.
+        .windowToolbarStyle(.unified)
         .defaultSize(width: 1080, height: 720)
         .commands {
             // Where macOS users look for it, right under About.
@@ -50,11 +51,26 @@ struct HuskeApp: App {
                 Button("Start Recording") { model.startRecording() }
                     .keyboardShortcut("r", modifiers: [.command])
                     .disabled(model.session.isBusy || !model.engineReady)
+                Button(model.session.snapshot?.paused == true ? "Resume Recording" : "Pause Recording") {
+                    model.session.pauseResume()
+                }
+                .disabled(!model.session.isBusy || model.session.snapshot == nil
+                    || model.session.snapshot?.stopping == true)
                 Button("Stop Recording") { model.session.requestStop() }
                     .keyboardShortcut(".", modifiers: [.command])
                     .disabled(!model.session.isBusy)
             }
+            TranscriptMenuCommands()
             CommandGroup(after: .sidebar) {
+                ForEach(Pane.allCases) { pane in
+                    Button(pane.title) {
+                        model.pane = pane
+                        model.windowOpener?()
+                    }
+                    .keyboardShortcut(pane.shortcut, modifiers: [.command])
+                    .disabled(model.binaryMissing)
+                }
+                Divider()
                 Button("Command Palette…") { model.paletteVisible.toggle() }
                     .keyboardShortcut("k", modifiers: [.command])
                     .disabled(model.binaryMissing)
@@ -62,18 +78,24 @@ struct HuskeApp: App {
             }
         }
 
+        // A small glass window rather than a menu: the session's time, what
+        // is being recorded, the last line written down, and its controls.
         MenuBarExtra {
-            MenuBarContent()
+            MenuBarPopover()
+                .capsuleButtons()
                 .environment(model)
         } label: {
             menuBarLabel
         }
+        .menuBarExtraStyle(.window)
 
         Settings {
-            AppSettingsView()
+            SettingsView()
+                .capsuleButtons()
                 .environment(model)
-                .tint(Theme.amber)
         }
+        // Fixed width, free height: the window follows the view's limits.
+        .windowResizability(.contentSize)
     }
 
     /// One compact brand signature whose trailing rune reflects session state,
@@ -93,6 +115,14 @@ struct HuskeApp: App {
                 if model.windowOpener == nil {
                     model.windowOpener = { openWindow(id: "main") }
                 }
+            }
+            // The Dock's recording light follows the session from here, the
+            // one view that lives as long as the app does.
+            .onChange(
+                of: RecordingLight(busy: model.session.isBusy, snapshot: model.session.snapshot),
+                initial: true
+            ) { _, light in
+                DockTile.show(light)
             }
     }
 

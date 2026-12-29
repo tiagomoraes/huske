@@ -25,10 +25,11 @@ enum ScreenRenderer {
         let outDir = URL(fileURLWithPath: args[flagIndex + 1], isDirectory: true)
         // A render must not open the Accessibility guide on its own.
         AccessibilityAccess.offersOnItsOwn = false
+        // Fixtures only: no view's task may call the installed engine.
+        CLIRunner.offline = true
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        // `scripts/smoke-launch.sh` checks this line: a packaged app that
-        // can't find its resource bundle renders with system fonts instead.
-        print("brand fonts registered: \(BrandFonts.registered)")
+        // `scripts/smoke-launch.sh` checks this line: the renderer started.
+        print("render-screens: started")
         render(into: outDir)
         return true
     }
@@ -36,9 +37,19 @@ enum ScreenRenderer {
     private static func render(into outDir: URL) {
         let model = makeActiveModel()
         let idleModel = makeIdleModel()
+        LiveSaid.preview = demoSaid(now: Date())
+        let pausedModel = makeActiveModel()
+        var pausedNow = demoSnapshot(now: Date())
+        pausedNow.paused = true
+        pausedModel.session.ingest(message: .state(pausedNow))
 
         var screens: [(String, AnyView)] = [
             ("root-record-active", AnyView(RootView().environment(model))),
+            ("root-record-stop-armed",
+             AnyView(RootView().environment(makeActiveModel()).environment(\.recordControlPreviewStopArmed, true))),
+            ("root-record-details",
+             AnyView(RootView().environment(makeActiveModel()).environment(\.nowPreviewShowsDetails, true))),
+            ("root-record-paused", AnyView(RootView().environment(pausedModel))),
             ("root-record-idle", AnyView(RootView().environment(idleModel))),
             ("onboarding", AnyView(OnboardingView().environment(idleModel))),
             ("engine-outdated", AnyView(EngineOutdatedView().environment(makeOutdatedModel()))),
@@ -55,8 +66,8 @@ enum ScreenRenderer {
         screens.append(
             ("root-transcripts-original",
              AnyView(RootView().environment(originalModel).environment(\.transcriptPreviewShowsOriginal, true))))
-        // The transport dock is the reason this one exists: recording state and
-        // its controls must be present on a pane that isn't Record.
+        // The toolbar record control is the reason this one exists: recording
+        // state and its controls must be present on a pane that isn't Now.
         let recordingElsewhere = makeTranscriptsModel()
         recordingElsewhere.pane = .transcripts
         recordingElsewhere.session.setPhaseForDemo(.active(attached: false))
@@ -71,21 +82,6 @@ enum ScreenRenderer {
         pausedElsewhere.session.ingest(message: .state(paused))
         screens.append(
             ("root-transcripts-paused", AnyView(RootView().environment(pausedElsewhere))))
-        let doctorModel = makeDoctorModel()
-        doctorModel.pane = .doctor
-        screens.append(("root-doctor", AnyView(RootView().environment(doctorModel))))
-        let configModel = makeConfigModel()
-        configModel.pane = .configuration
-        screens.append(("root-config", AnyView(RootView().environment(configModel))))
-        // Cloud sync owns the whole ADR 0009 publish story, so it stays under
-        // the same headless design review as every other pane.
-        let syncModel = makeConfigModel()
-        syncModel.pane = .connect
-        screens.append(("root-cloud-sync", AnyView(RootView().environment(syncModel))))
-        for (suffix, githubModel) in makeGitHubSyncModels() {
-            githubModel.pane = .connect
-            screens.append(("root-cloud-sync-\(suffix)", AnyView(RootView().environment(githubModel))))
-        }
         let paletteModel = makeActiveModel()
         paletteModel.paletteVisible = true
         screens.append(("root-palette", AnyView(RootView().environment(paletteModel))))
@@ -105,6 +101,31 @@ enum ScreenRenderer {
         screens.append(("root-iphone-empty", AnyView(RootView().environment(emptyPhoneModel))))
 
         var sized: [(String, AnyView, CGSize)] = screens.map { ($0.0, $0.1, CGSize(width: 1080, height: 720)) }
+
+        // The Settings window, one tab per screen at the window's own size.
+        // Pages are rendered directly: the tab strip is the system's.
+        let settings = SettingsView.size
+        func settingsPage(_ tab: SettingsTab, _ model: AppModel, height: CGFloat? = nil) -> (AnyView, CGSize) {
+            (AnyView(SettingsPage(tab: tab).environment(model)),
+             CGSize(width: settings.width, height: height ?? settings.height))
+        }
+        let generalModel = makeIdleModel()
+        let (general, generalSize) = settingsPage(.general, generalModel)
+        sized.append(("settings-general", general, generalSize))
+        let (recording, recordingSize) = settingsPage(.recording, makeConfigModel(), height: 1500)
+        sized.append(("settings-recording", recording, recordingSize))
+        let (transcription, transcriptionSize) = settingsPage(.transcription, makeConfigModel(), height: 1500)
+        sized.append(("settings-transcription", transcription, transcriptionSize))
+        // Cloud sync owns the whole ADR 0009 publish story, so it stays under
+        // the same headless design review as every other screen.
+        let (sync, syncSize) = settingsPage(.sync, makeConfigModel(), height: 900)
+        sized.append(("settings-sync", sync, syncSize))
+        for (suffix, githubModel) in makeGitHubSyncModels() {
+            let (page, size) = settingsPage(.sync, githubModel, height: 900)
+            sized.append(("settings-sync-\(suffix)", page, size))
+        }
+        let (engine, engineSize) = settingsPage(.engine, makeDoctorModel(), height: 1100)
+        sized.append(("settings-engine", engine, engineSize))
         // The whole Configuration pane, tall enough that nothing is cut: the
         // dictionary and transcript cleanup in the states that matter —
         // Apple Intelligence ready, a cloud provider waiting for consent, and
@@ -114,17 +135,15 @@ enum ScreenRenderer {
             ("config-cleanup-cloud-consent", CleanupFixture.cloudAwaitingConsent),
             ("config-cleanup-cloud-key", CleanupFixture.cloudNeedsKey),
         ] {
-            let cleanupModel = makeCleanupConfigModel(fixture)
-            cleanupModel.pane = .configuration
-            sized.append((name, AnyView(RootView().environment(cleanupModel)), CGSize(width: 1080, height: 2440)))
+            let (page, size) = settingsPage(.transcription, makeCleanupConfigModel(fixture), height: 1900)
+            sized.append((name, page, size))
         }
         // Transcription models (`huske models`): the Model row on the
         // Configuration pane, and the picker sheet — one model in use, one
         // downloading, two that don't transcribe the configured language, a
         // Try result — plus an ad-hoc repo in use with a refused entry.
-        let modelsConfig = makeCleanupConfigModel(.modelCatalog)
-        modelsConfig.pane = .configuration
-        sized.append(("config-models", AnyView(RootView().environment(modelsConfig)), CGSize(width: 1080, height: 2440)))
+        let (modelsPage, modelsSize) = settingsPage(.transcription, makeCleanupConfigModel(.modelCatalog), height: 1900)
+        sized.append(("config-models", modelsPage, modelsSize))
         sized.append(
             ("models-sheet", AnyView(ModelPickerSheet().environment(makeModelsSheetModel(adhoc: false))),
              CGSize(width: 680, height: 2000)))
@@ -167,12 +186,97 @@ enum ScreenRenderer {
         // Settings → Calendar (ADR 0016), before and after connecting.
         let calendarIdle = makeConfigModel()
         calendarIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: false)
-        sized.append(("settings-calendar-connect", AnyView(AppSettingsView().environment(calendarIdle)),
-                      CGSize(width: 520, height: 760)))
+        let (calendarConnect, calendarConnectSize) = settingsPage(.calendar, calendarIdle)
+        sized.append(("settings-calendar-connect", calendarConnect, calendarConnectSize))
         let calendarOn = makeConfigModel()
         calendarOn.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
-        sized.append(("settings-calendar", AnyView(AppSettingsView().environment(calendarOn)),
-                      CGSize(width: 520, height: 1240)))
+        let (calendarPage, calendarSize) = settingsPage(.calendar, calendarOn, height: 900)
+        sized.append(("settings-calendar", calendarPage, calendarSize))
+
+        // MARK: iPhone/sheets track renders
+        // The iPhone pane on its own (the static renderer cannot draw the
+        // split view around it), at the width the detail column gets.
+        let phonePaneModel = makePhoneModel()
+        sized.append(("phone-pane", AnyView(PhoneView().environment(phonePaneModel)), CGSize(width: 820, height: 1000)))
+        let phonePaneEmpty = makeIdleModel()
+        phonePaneEmpty._previewInject(
+            capabilities: EngineCapabilities(
+                version: "0.13.0", controlSocket: true, configCLI: true, devicesCLI: true),
+            binary: URL(fileURLWithPath: "/opt/homebrew/bin/huske"), version: "0.13.0")
+        phonePaneEmpty.phoneSync._previewInject(devices: [], recordings: [], listening: true)
+        sized.append(
+            ("phone-pane-empty", AnyView(PhoneView().environment(phonePaneEmpty)), CGSize(width: 820, height: 720)))
+        // The command palette over a plain canvas (borderless when live, so
+        // the glass panel is the only chrome).
+        let palettePanelModel = makeActiveModel()
+        palettePanelModel.paletteVisible = true
+        sized.append(
+            ("palette-panel", AnyView(CommandPaletteOverlay().environment(palettePanelModel)),
+             CGSize(width: 900, height: 720)))
+        // Recovering audio, while it runs and once it is done.
+        let recoverLines = [
+            "scanning ~/huske/audio for orphaned chunks",
+            "found 2 orphaned chunks in session 20260721T093000",
+            "chunk 004 (mic, 4m 12s) queued for transcription",
+            "chunk 005 (mic, 0m 48s) queued for transcription",
+            "chunk 004 -> 101210_8a3f2c19_004.md",
+        ]
+        sized.append(
+            ("recover-sheet", AnyView(
+                RecoverSheet(preview: .init(log: recoverLines, running: true, exitCode: nil))
+                    .environment(makeIdleModel())), CGSize(width: 540, height: 420)))
+        sized.append(
+            ("recover-sheet-done", AnyView(
+                RecoverSheet(preview: .init(
+                    log: recoverLines + ["chunk 005 -> 101210_8a3f2c19_005.md", "recovered 2 chunks"],
+                    running: false, exitCode: 0))
+                    .environment(makeIdleModel())), CGSize(width: 540, height: 420)))
+        // The menu bar popover: recording (with the last transcribed line
+        // and a meeting still to come), and idle with the day's meetings.
+        let popoverRecording = makeActiveModel()
+        popoverRecording.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        let popoverIdle = makeIdleModel()
+        popoverIdle.calendar._previewInject(source: StaticCalendarSource.demo(), connected: true)
+        let popoverIdlePlain = makeIdleModel()
+        // The recording one is titled by the meeting its transcript names.
+        for (name, popoverModel, line, title, height) in [
+            ("menubar-popover-recording", popoverRecording,
+             "So the decision is to ship the mobile build on Friday and keep the retention review for next week.",
+             "Weekly product sync", CGFloat(515)),
+            ("menubar-popover-idle", popoverIdle, nil, nil, CGFloat(455)),
+            ("menubar-popover-idle-clean", popoverIdlePlain, nil, nil, CGFloat(285)),
+        ] {
+            sized.append(
+                (name, AnyView(
+                    VStack(spacing: 0) {
+                        MenuBarPopover(
+                            previewLine: line, previewTitle: title,
+                            previewSources: "MacBook Pro Microphone & Mac audio"
+                        ).environment(popoverModel)
+                        Spacer(minLength: 0)
+                    }
+                    .background(Theme.raised)),
+                 CGSize(width: MenuBarPopover.width, height: height)))
+        }
+
+        // The idle record control in each phase, at the popover's width.
+        sized.append(
+            ("menubar-record-control", AnyView(
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(
+                        [PopoverRecordControl.Phase.ready, .starting, .unavailable], id: \.self
+                    ) { phase in
+                        PopoverRecordControl(
+                            phase: phase,
+                            detail: phase == .unavailable
+                                ? "Install the recording engine to start"
+                                : "MacBook Pro Microphone & Mac audio") {}
+                    }
+                }
+                .padding(12)
+                .frame(width: MenuBarPopover.width)
+                .background(Theme.raised)),
+             CGSize(width: MenuBarPopover.width, height: 210)))
 
         let args = CommandLine.arguments
         let live = args.contains("--live")
@@ -187,19 +291,21 @@ enum ScreenRenderer {
                     named: dark ? .darkAqua : .aqua)
                 if live {
                     let url = outDir.appendingPathComponent("\(name)\(dark ? "-dark" : "").png")
-                    if captureLive(view, size: size, dark: dark, to: url) {
+                    if captureLive(view, size: size, dark: dark, windowed: name.hasPrefix("root-"), to: url) {
                         print("wrote \(url.path)")
                     } else {
                         FileHandle.standardError.write(Data("live capture failed: \(name)\n".utf8))
                     }
                     continue
                 }
+                // Main-window screens draw their own grounds (StaticShell);
+                // sheets, pages and popovers sit on the window background.
                 let framed = view
-                    .tint(Theme.amber)
                     .environment(\.screenRendering, true)
                     .environment(\.colorScheme, dark ? .dark : .light)
                     .frame(width: size.width, height: size.height)
-                    .background(Theme.bg)
+                    .background(
+                        name.hasPrefix("root-") ? Theme.canvas : Color(nsColor: .windowBackgroundColor))
                 let renderer = ImageRenderer(content: framed)
                 renderer.scale = 2.0
                 guard let image = renderer.nsImage,
@@ -218,19 +324,42 @@ enum ScreenRenderer {
         NSApplication.shared.appearance = nil
     }
 
-    /// One screen in a real borderless window, captured by the window server.
-    private static func captureLive(_ view: AnyView, size: CGSize, dark: Bool, to url: URL) -> Bool {
-        let window = NSWindow(
+    /// One screen in a real window, captured by the window server. Main-window
+    /// screens (`windowed`) get the real chrome: a titled, full-size-content
+    /// window whose hosting view bridges SwiftUI toolbars, so the record
+    /// control and the sidebar's glass render as they do in the app.
+    private static func captureLive(
+        _ view: AnyView, size: CGSize, dark: Bool, windowed: Bool, to url: URL
+    ) -> Bool {
+        let style: NSWindow.StyleMask =
+            windowed ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
+        let window = RenderWindow(
             contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
-            styleMask: [.borderless], backing: .buffered, defer: false)
+            styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = NSHostingView(
-            rootView: view
-                .tint(Theme.amber)
-                .environment(\.colorScheme, dark ? .dark : .light)
-                .frame(width: size.width, height: size.height)
-                .background(Theme.bg))
+        // Main-window screens bring their own grounds (the system's sidebar
+        // and title bar, the canvas under the content); everything else is
+        // a sheet, a page or a popover on the system's window background.
+        let framed = view
+            .capsuleButtons()
+            .environment(\.colorScheme, dark ? .dark : .light)
+            // Drawn as in the window in front, without taking focus from
+            // the app that has it (AppKit's own chrome stays inactive).
+            .modifier(DrawnAsKeyWindow())
+            .frame(width: size.width, height: size.height)
+        let host = NSHostingView(
+            rootView: windowed
+                ? AnyView(framed)
+                : AnyView(framed.background(Color(nsColor: .windowBackgroundColor))))
+        if windowed {
+            // The window's own chrome, as the app's `Window` scene gets it:
+            // titles and toolbars bridged from SwiftUI, nothing painted.
+            host.sceneBridgingOptions = [.toolbars, .title]
+            window.toolbarStyle = .unified
+            window.toolbar = NSToolbar(identifier: "render")
+        }
+        window.contentView = host
         window.setFrame(NSRect(origin: NSPoint(x: 40, y: 40), size: size), display: true)
         window.orderFrontRegardless()
         // Let SwiftUI lay out, AppKit draw, and any first-appearance task run.
@@ -287,8 +416,31 @@ enum ScreenRenderer {
         )
     }
 
+    /// What the Now stage shows as said: the last three lines of a call.
+    private static func demoSaid(now: Date) -> LiveSaid {
+        var said = LiveSaid()
+        said.title = "Weekly product sync"
+        said.attendees = ["Ana Ruiz", "Marta Alves"]
+        said.chunks[2] = [
+            TranscriptRun(
+                index: 0, time: "09:54:40", source: .system,
+                text: "…and retention has been flat since October, which is why I’d rather wait a week.",
+                speaker: "Marta Alves"),
+            TranscriptRun(
+                index: 1, time: "09:54:52", source: .system,
+                text: "So we ship the mobile build on Friday and keep the retention review for next week.",
+                speaker: "Ana Ruiz"),
+            TranscriptRun(
+                index: 2, time: "09:55:01", source: .mic,
+                text: "Agreed. I’ll move the Kubernetes upgrade to Monday so it doesn’t collide with the release."),
+        ]
+        // The demo session started 25:20 ago; the text reaches 25:02.
+        said.transcribedUntil = now.addingTimeInterval(-18)
+        return said
+    }
+
     private static func makeActiveModel() -> AppModel {
-        let model = AppModel()
+        let model = makeIdleModel()
         model.session.setPhaseForDemo(.active(attached: false))
         model.session.ingest(message: .state(demoSnapshot(now: Date())))
         model.session.ingest(
@@ -405,8 +557,21 @@ enum ScreenRenderer {
         return model
     }
 
+    /// Today and yesterday as the store names its folders, so renders show
+    /// "Today" and "Yesterday" whenever they run.
+    private static func fixtureDays() -> (today: String, yesterday: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let now = Date()
+        return (formatter.string(from: now),
+                formatter.string(from: now.addingTimeInterval(-86_400)))
+    }
+
+    /// Synthetic conversations: a meeting in two chunks (cleaned up, with its
+    /// original), a voice note from the iPhone, a call, and yesterday's two.
     private static func makeTranscriptsModel() -> AppModel {
         let model = makeIdleModel()
+        let (today, yesterday) = fixtureDays()
         func entry(_ day: String, _ time: String, _ seq: Int, _ sid: String) -> TranscriptEntry {
             let name = "\(time)_\(sid)_\(String(format: "%03d", seq)).md"
             return TranscriptEntry(
@@ -417,39 +582,35 @@ enum ScreenRenderer {
                 chunkSeq: seq
             )
         }
-        let meetings = [
-            "2026-07-21/101210_8a3f2c19_003.md": "Mobile release sync",
-            "2026-07-21/093000_8a3f2c19_002.md": "Planeamento do trimestre",
+        // (day, time, seq, session, meeting, origin, seconds, first words)
+        let rows: [(String, String, Int, String, String?, String?, Int, String)] = [
+            (today, "100930", 2, "a1c4e7f2", "Weekly product sync", nil, 420,
+             "So we ship the mobile build on Friday and keep the retention review for next week."),
+            (today, "100200", 1, "a1c4e7f2", "Weekly product sync", nil, 450,
+             "Okay, I think everyone’s here. Two things today: the mobile release and retention."),
+            (today, "091500", 1, "b8d20a6e", nil, "phone", 64,
+             "Okay, quick idea before I forget it: the inbox should sort by who is waiting on me."),
+            (today, "083000", 2, "c3e91f04", "Supplier call", nil, 600,
+             "If the second batch slips, we move the launch, not the quality bar."),
+            (today, "082000", 1, "c3e91f04", "Supplier call", nil, 720,
+             "Thanks for making time. We wanted to go over the delivery dates for March."),
+            (yesterday, "160500", 1, "d5f17b33", "Hiring loop debrief", nil, 1860,
+             "I think the take-home told us more than the whiteboard round did."),
+            (yesterday, "093000", 1, "e7a20c58", "Standup", nil, 540,
+             "Nothing blocking on my side, the export job is running on staging."),
         ]
-        let glances: [(String, String, Int, String, [String])] = [
-            ("2026-07-21/101210_8a3f2c19_003.md", "So the decision is to ship the mobile build on Friday and keep the retention review for next week.", 840, "", ["microphone", "system"]),
-            ("2026-07-21/093000_8a3f2c19_002.md", "Bom dia a todos, obrigado por entrarem na chamada. Hoje vamos rever o planeamento do trimestre.", 900, "", ["microphone", "system"]),
-            ("2026-07-21/091500_8a3f2c19_001.md", "Okay, quick idea before I forget it: the inbox should sort by who is waiting on me.", 312, "phone", ["microphone"]),
-            ("2026-07-18/112000_b71e0440_002.md", "The second part is pricing. We said three tiers, but I think two is cleaner for launch.", 600, "", ["microphone", "system"]),
-            ("2026-07-18/084500_b71e0440_001.md", "Morning. Yesterday I finished the export job; it's running on staging now.", 180, "", ["microphone"]),
-        ]
-        for (path, text, seconds, origin, sources) in glances {
-            TranscriptGlances.previewSeeds["/tmp/huske-preview/" + path] = TranscriptGlance(
-                excerpt: text, durationSeconds: seconds, audioSources: sources,
-                origin: origin.isEmpty ? nil : origin, meetingTitle: meetings[path])
+        var days: [String: [TranscriptEntry]] = [:]
+        for (day, time, seq, sid, meeting, origin, seconds, words) in rows {
+            let e = entry(day, time, seq, sid)
+            days[day, default: []].append(e)
+            TranscriptGlances.previewSeeds[e.url.path] = TranscriptGlance(
+                excerpt: words, durationSeconds: seconds,
+                audioSources: origin == "phone" ? ["microphone"] : ["microphone", "system"],
+                origin: origin, meetingTitle: meeting)
         }
         model.transcripts._previewInject(
             root: URL(fileURLWithPath: "/tmp/huske-preview"),
-            days: [
-                TranscriptDay(
-                    date: "2026-07-21",
-                    entries: [
-                        entry("2026-07-21", "101210", 3, "8a3f2c19"),
-                        entry("2026-07-21", "093000", 2, "8a3f2c19"),
-                        entry("2026-07-21", "091500", 1, "8a3f2c19"),
-                    ]),
-                TranscriptDay(
-                    date: "2026-07-18",
-                    entries: [
-                        entry("2026-07-18", "112000", 2, "b71e0440"),
-                        entry("2026-07-18", "084500", 1, "b71e0440"),
-                    ]),
-            ]
+            days: [today, yesterday].map { TranscriptDay(date: $0, entries: days[$0] ?? []) }
         )
         return model
     }
@@ -762,18 +923,18 @@ enum ScreenRenderer {
     /// `huske models --json` from a real run (Portuguese configured), with
     /// Whisper large-v3 turbo in use and a mix of models on disk.
     private static let catalogModelsJSON = """
-        [{"id": "parakeet-tdt-0.6b-v3", "name": "Parakeet v3", "family": "parakeet", "family_label": "Parakeet", "repo": "mlx-community/parakeet-tdt-0.6b-v3", "label": "parakeet:tdt-0.6b-v3", "summary": "Fast and quiet on silence; 25 European languages, recognised automatically.", "note": "Can't be told the language: mixed Portuguese and English can slip into English.", "languages": ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"], "language_count": 25, "pins_language": false, "dictionary": "boost", "size_mb": 2508, "speed": "fastest", "accuracy": "very good", "measured": "51x real time on an M3 Pro; 5 of 10 jargon terms right in Portuguese, 9 in English", "default": true, "recommended": true, "in_catalog": true, "downloaded": true, "in_use": false, "runtime_available": true},
-         {"id": "whisper-large-v3-turbo", "name": "Whisper large-v3 turbo", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-turbo", "label": "mlx-whisper:large-v3-turbo", "summary": "Locks the language you choose and spells jargon well; the pick for mixed-language meetings.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 1614, "speed": "fast", "accuracy": "very good", "measured": "24x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese, 10 in English", "default": false, "recommended": true, "in_catalog": true, "downloaded": true, "in_use": true, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-large-v3-turbo-q4"},
-         {"id": "whisper-large-v3-turbo-q4", "name": "Whisper large-v3 turbo, compact", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-turbo-q4", "label": "mlx-whisper:large-v3-turbo-q4", "summary": "Same accuracy as turbo in a third of the memory (4-bit), slightly slower.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 464, "speed": "fast", "accuracy": "very good", "measured": "20x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "in_use": false, "runtime_available": true, "bits": 4, "quantizable": false, "compact_id": null},
+        [{"id": "parakeet-tdt-0.6b-v3", "name": "Parakeet v3", "family": "parakeet", "family_label": "Parakeet", "repo": "mlx-community/parakeet-tdt-0.6b-v3", "label": "parakeet:tdt-0.6b-v3", "summary": "Fast and quiet on silence; 25 European languages, recognised automatically.", "note": "Can't be told the language: mixed Portuguese and English can slip into English.", "languages": ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"], "language_count": 25, "pins_language": false, "dictionary": "boost", "size_mb": 2508, "speed": "fastest", "accuracy": "very good", "measured": "51x real time on an M3 Pro; 5 of 10 jargon terms right in Portuguese, 9 in English", "default": true, "recommended": true, "in_catalog": true, "downloaded": true, "removable": true, "disk_mb": 2508, "in_use": false, "runtime_available": true},
+         {"id": "whisper-large-v3-turbo", "name": "Whisper large-v3 turbo", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-turbo", "label": "mlx-whisper:large-v3-turbo", "summary": "Locks the language you choose and spells jargon well; the pick for mixed-language meetings.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 1614, "speed": "fast", "accuracy": "very good", "measured": "24x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese, 10 in English", "default": false, "recommended": true, "in_catalog": true, "downloaded": true, "removable": true, "disk_mb": 1614, "in_use": true, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-large-v3-turbo-q4"},
+         {"id": "whisper-large-v3-turbo-q4", "name": "Whisper large-v3 turbo, compact", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-turbo-q4", "label": "mlx-whisper:large-v3-turbo-q4", "summary": "Same accuracy as turbo in a third of the memory (4-bit), slightly slower.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 464, "speed": "fast", "accuracy": "very good", "measured": "20x real time on an M3 Pro; 7 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "removable": true, "disk_mb": 464, "in_use": false, "runtime_available": true, "bits": 4, "quantizable": false, "compact_id": null},
          {"id": "whisper-large-v3", "name": "Whisper large-v3", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-mlx", "label": "mlx-whisper:large-v3", "summary": "The most accurate, and the slowest and heaviest.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 3084, "speed": "slow", "accuracy": "best", "measured": "8x real time on an M3 Pro; 9 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-large-v3-q4"},
          {"id": "whisper-large-v3-q4", "name": "Whisper large-v3, compact", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-large-v3-mlx-4bit", "label": "mlx-whisper:large-v3-mlx-4bit", "summary": "Large-v3's accuracy in a third of the memory (4-bit), and a little faster.", "note": "Checked on synthetic speech: if names slip on your meetings, the 8-bit or full model is the fallback.", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 974, "speed": "moderate", "accuracy": "best", "measured": "13x real time on an M3 Pro (full large-v3: 9x on the same sample); 9 of 10 jargon terms right in Portuguese, like full large-v3; peaks at 2.6 GB, not 4.6 GB", "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": 4, "quantizable": false, "compact_id": null},
          {"id": "whisper-medium", "name": "Whisper medium", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-medium-mlx", "label": "mlx-whisper:medium", "summary": "Older middle ground; turbo is faster and more accurate.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 1525, "speed": "moderate", "accuracy": "good", "measured": null, "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": null},
-         {"id": "whisper-small", "name": "Whisper small", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-small-mlx", "label": "mlx-whisper:small", "summary": "Light and quick; misses more names and jargon.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 481, "speed": "fast", "accuracy": "good", "measured": "34x real time on an M3 Pro; 3 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-small-q4"},
+         {"id": "whisper-small", "name": "Whisper small", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-small-mlx", "label": "mlx-whisper:small", "summary": "Light and quick; misses more names and jargon.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 481, "speed": "fast", "accuracy": "good", "measured": "34x real time on an M3 Pro; 3 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "removable": true, "disk_mb": 481, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": "whisper-small-q4"},
          {"id": "whisper-small-q4", "name": "Whisper small, compact", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-small-mlx-q4", "label": "mlx-whisper:small-mlx-q4", "summary": "The smallest useful Whisper (4-bit): quick, but rough on jargon.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 197, "speed": "fastest", "accuracy": "good", "measured": "46x real time on an M3 Pro; 3 of 10 jargon terms right in Portuguese", "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": 4, "quantizable": false, "compact_id": null},
          {"id": "whisper-base", "name": "Whisper base", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-base-mlx", "label": "mlx-whisper:base", "summary": "Tiny download for quick tests; not for real meetings.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 144, "speed": "fastest", "accuracy": "basic", "measured": null, "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": null},
          {"id": "whisper-tiny", "name": "Whisper tiny", "family": "whisper", "family_label": "Whisper", "repo": "mlx-community/whisper-tiny-mlx", "label": "mlx-whisper:tiny", "summary": "The smallest Whisper; for trying Huske out, not for keeping.", "note": "", "languages": null, "language_count": 100, "pins_language": true, "dictionary": "prompt", "size_mb": 74, "speed": "fastest", "accuracy": "basic", "measured": null, "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true, "bits": null, "quantizable": true, "compact_id": null},
          {"id": "parakeet-tdt-0.6b-v2", "name": "Parakeet v2, English", "family": "parakeet", "family_label": "Parakeet", "repo": "mlx-community/parakeet-tdt-0.6b-v2", "label": "parakeet:tdt-0.6b-v2", "summary": "English only; the previous Parakeet, still excellent for English.", "note": "English only.", "languages": ["en"], "language_count": 1, "pins_language": false, "dictionary": "boost", "size_mb": 2472, "speed": "fastest", "accuracy": "very good", "measured": null, "default": false, "recommended": false, "in_catalog": true, "downloaded": false, "in_use": false, "runtime_available": true},
-         {"id": "parakeet-tdt_ctc-110m", "name": "Parakeet 110M, English", "family": "parakeet", "family_label": "Parakeet", "repo": "mlx-community/parakeet-tdt_ctc-110m", "label": "parakeet:tdt_ctc-110m", "summary": "English only and very light: the fastest model here.", "note": "English only.", "languages": ["en"], "language_count": 1, "pins_language": false, "dictionary": "boost", "size_mb": 459, "speed": "fastest", "accuracy": "good", "measured": "81x real time on an M3 Pro; 6 of 10 jargon terms right in English", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "in_use": false, "runtime_available": true}]
+         {"id": "parakeet-tdt_ctc-110m", "name": "Parakeet 110M, English", "family": "parakeet", "family_label": "Parakeet", "repo": "mlx-community/parakeet-tdt_ctc-110m", "label": "parakeet:tdt_ctc-110m", "summary": "English only and very light: the fastest model here.", "note": "English only.", "languages": ["en"], "language_count": 1, "pins_language": false, "dictionary": "boost", "size_mb": 459, "speed": "fastest", "accuracy": "good", "measured": "81x real time on an M3 Pro; 6 of 10 jargon terms right in English", "default": false, "recommended": false, "in_catalog": true, "downloaded": true, "removable": true, "disk_mb": 459, "in_use": false, "runtime_available": true}]
         """
     private static let catalogFamiliesJSON = """
         [{"name": "parakeet", "label": "Parakeet", "pins_language": false, "dictionary": "boost", "available": true}, {"name": "whisper", "label": "Whisper", "pins_language": true, "dictionary": "prompt", "available": true}]
@@ -828,7 +989,9 @@ enum ScreenRenderer {
             downloads: ["whisper-medium": .init(bytes: 640_500_000, total: 1_525_000_000)],
             tries: ["whisper-large-v3-turbo-q4": sample],
             compaction: .init(
-                id: "whisper-base", download: .init(bytes: 61_000_000, total: 144_000_000)))
+                id: "whisper-base", download: .init(bytes: 61_000_000, total: 144_000_000)),
+            // Download and Use: the choice waits for the weights.
+            fetching: .init(id: "whisper-medium", custom: false))
         // Recording right now: the sheet says the choice waits for the next one.
         model.session.setPhaseForDemo(.active(attached: false))
         model.session.ingest(message: .state(demoSnapshot(now: Date())))
@@ -837,66 +1000,98 @@ enum ScreenRenderer {
 
     /// The newest transcript in the transcripts fixture, cleaned up with
     /// Apple Intelligence, and the raw ASR output beside it. Synthetic text.
+    /// The two chunks of "Weekly product sync": the second one cleaned up by
+    /// Apple Intelligence with the transcriber's original beside it.
     private static func seedCleanedTranscript() {
-        let dir = "/tmp/huske-preview/2026-07-21/"
-        let front = """
+        let (today, _) = fixtureDays()
+        let dir = "/tmp/huske-preview/\(today)/"
+        func front(_ seq: Int, _ start: String, _ end: String, _ seconds: Int) -> String {
+            """
             ---
-            session_id: 20260721T093000_8a3f2c19
-            chunk_seq: 3
-            date: 2026-07-21
-            start_time: 2026-07-21T10:12:10-03:00
-            end_time: 2026-07-21T10:26:10-03:00
-            duration_seconds: 840
-            duration_actual_seconds: 840.0
+            session_id: 20260721T100200_a1c4e7f2
+            chunk_seq: \(seq)
+            date: \(today)
+            start_time: \(today)T\(start):00-03:00
+            end_time: \(today)T\(end):00-03:00
+            duration_seconds: \(seconds)
+            duration_actual_seconds: \(seconds).0
             gap_seconds: 0.0
             audio_sources:
               - microphone
               - system
-            model: parakeet:tdt-0.6b-v3
+            model: cohere:transcribe-2-nano
             language: en
             incomplete: false
-            huske_version: 0.15.0
-            meeting_title: Mobile release sync
+            huske_version: 0.18.0
+            meeting_title: Weekly product sync
             meeting_id: 5C1A9E2B-demo
-            meeting_start: '2026-07-21T10:00:00-03:00'
-            meeting_end: '2026-07-21T10:30:00-03:00'
             meeting_attendees:
+              - Ana Ruiz
               - Marta Alves
-              - João Pires
-              - Rui Costa
             """
-        let cleaned = front + """
+        }
+        let first = front(1, "10:02", "10:09", 450) + """
+
+            ---
+
+            # 10:02 – 10:09
+
+            [10:02:12 · system · Ana Ruiz] Okay, I think everyone’s here. Two things today: the mobile release and the retention numbers Marta pulled on Monday.
+
+            [10:02:31 · system · Marta Alves] Retention has been flat since October. Nothing alarming, but I’d rather understand it before we change onboarding again.
+
+            [10:03:04 · mic] Then let’s not tie the two together. The build is ready; the review can wait a week without costing us anything.
+            """
+        let cleanedFront = front(2, "10:09", "10:16", 420) + """
 
             postprocessed_by: apple:apple-on-device
-            postprocessed_at: 2026-07-21T10:26:31-03:00
-            raw_transcript: 101210_8a3f2c19_003.asr.txt
+            postprocessed_at: \(today)T10:16:31-03:00
+            raw_transcript: 100930_a1c4e7f2_002.asr.txt
             ---
 
-            # 10:12 – 10:26 (Tue 2026-07-21)
+            # 10:09 – 10:16
 
-            [10:12:10 · system] So the decision is to ship the mobile build on Friday and keep the retention review for next week.
-
-            [10:12:24 · mic] Agreed. I'll move the Kubernetes upgrade to Monday so it doesn't collide with the release.
-
-            [10:12:41 · system] Can you post the OKR dashboard link in Slack after the call?
-
-            [10:12:50 · mic] Sure, right after. And I'll ask Marta to review the pricing page.
             """
-        let raw = front + """
+        let cleaned = cleanedFront + """
+            [10:09:30 · system · Ana Ruiz] So we ship the mobile build on Friday and keep the retention review for next week.
+
+            [10:09:48 · mic] Agreed. I’ll move the Kubernetes upgrade to Monday so it doesn’t collide with the release.
+
+            [10:10:05 · system · Marta Alves] Can you post the OKR dashboard link in Slack after the call?
+            """
+        let raw = front(2, "10:09", "10:16", 420) + """
 
             ---
 
-            # 10:12 – 10:26 (Tue 2026-07-21)
+            # 10:09 – 10:16
 
-            [10:12:10 · system] so the decision is to ship the mobile build on friday and keep the retention review for next week
+            [10:09:30 · system · Ana Ruiz] so we ship the mobile build on friday and keep the retention review for next week
 
-            [10:12:24 · mic] agreed i'll move the cube ernetes upgrade to monday so it doesn't collide with the release
+            [10:09:48 · mic] agreed i'll move the cube ernetes upgrade to monday so it doesn't collide with the release
 
-            [10:12:41 · system] can you post the okay are dash board link in slack after the call
-
-            [10:12:50 · mic] sure right after and i'll ask marta to review the pricing page
+            [10:10:05 · system · Marta Alves] can you post the okay are dash board link in slack after the call
             """
-        TranscriptDetailView.previewDocuments[dir + "101210_8a3f2c19_003.md"] = TranscriptParser.parse(cleaned)
-        TranscriptDetailView.previewDocuments[dir + "101210_8a3f2c19_003.asr.txt"] = TranscriptParser.parse(raw)
+        TranscriptDocumentPane.previewDocuments[dir + "100200_a1c4e7f2_001.md"] = TranscriptParser.parse(first)
+        TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.md"] = TranscriptParser.parse(cleaned)
+        TranscriptDocumentPane.previewDocuments[dir + "100930_a1c4e7f2_002.asr.txt"] = TranscriptParser.parse(raw)
     }
+}
+
+/// SwiftUI's side of drawing as the window in front (see `WindowActive`).
+private struct DrawnAsKeyWindow: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)
+        content.environment(\.appearsActive, true)
+        #else
+        content.environment(\.controlActiveState, .key)
+        #endif
+    }
+}
+
+/// A capture window that draws as the one in front (title bar, toolbar and
+/// its edge as in the key window) without taking focus from the app that has
+/// it: the harness never activates.
+private final class RenderWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }

@@ -242,6 +242,20 @@ final class ModelsBridgeTests: XCTestCase {
         XCTAssertEqual(
             ModelsBridge.parseDownloadLine(#"{"error": "'nope' is not a model Huske knows"}"#),
             .failed("'nope' is not a model Huske knows"), "a refusal before any event")
+        let refusal = ModelsBridge.parseDownloadLine(
+            #"{"error": "someone/whisper-pt is a transformers checkpoint; convert it first", "#
+                + #""event": "error", "id": "someone/whisper-pt", "code": "needs_conversion", "#
+                + #""repo": "someone/whisper-pt"}"#)
+        XCTAssertEqual(
+            refusal,
+            .failed(
+                "someone/whisper-pt is a transformers checkpoint; convert it first",
+                code: "needs_conversion", repo: "someone/whisper-pt"))
+        XCTAssertEqual(refusal?.needsConversion, true, "the app offers Convert and Use from it")
+        XCTAssertEqual(
+            ModelsBridge.finalEvent(refusal, status: 2, stderr: "").needsConversion, true,
+            "the reason survives to the final event")
+        XCTAssertFalse(ModelDownloadEvent.failed("download failed: timeout").needsConversion)
         XCTAssertNil(ModelsBridge.parseDownloadLine("Fetching 4 files:  25%|██▌       | 1/4"))
         XCTAssertNil(ModelsBridge.parseDownloadLine(#"{"event": "something-new"}"#))
     }
@@ -514,6 +528,49 @@ final class ModelsBridgeTests: XCTestCase {
         XCTAssertFalse(older.quantizable)
         XCTAssertNil(older.bits)
         XCTAssertNil(older.compactID)
+    }
+
+    // MARK: delete
+
+    func testRemovableFieldsDecodeAndDefaultForOlderEngines() throws {
+        let cached = try Self.model(Self.turbo.replacingOccurrences(
+            of: #""runtime_available": true}"#,
+            with: #""runtime_available": true, "removable": true, "disk_mb": 1614}"#))
+        XCTAssertTrue(cached.removable)
+        XCTAssertEqual(cached.diskMB, 1614)
+        // An engine from before `models delete` says nothing: no Delete.
+        let older = try Self.model(Self.turbo)
+        XCTAssertFalse(older.removable)
+        XCTAssertNil(older.diskMB)
+    }
+
+    func testDeleteResultsDecode() throws {
+        XCTAssertEqual(
+            try ModelsBridge.parseDelete(
+                #"{"id": "whisper-base", "deleted": true, "freed_mb": 145, "error": null}"#),
+            ModelDeleteResult(deleted: true, freedMB: 145))
+        XCTAssertEqual(
+            try ModelsBridge.parseDelete(
+                #"{"id": "whisper-base", "deleted": false, "freed_mb": 0, "error": null}"#),
+            ModelDeleteResult(), "nothing left to delete is not an error")
+        let refusal = try ModelsBridge.parseDelete(
+            #"{"error": "Whisper base is the model in use; choose another one before deleting it", "#
+                + #""id": "whisper-base", "code": "in_use"}"#)
+        XCTAssertFalse(refusal.deleted)
+        XCTAssertEqual(refusal.code, "in_use")
+        XCTAssertEqual(
+            refusal.error, "Whisper base is the model in use; choose another one before deleting it")
+    }
+
+    func testDeleteMessageSaysWhatItFreesAndHowToGetItBack() {
+        let download = TranscriptionModel(id: "whisper-base", repo: "mlx-community/whisper-base-mlx", diskMB: 145)
+        XCTAssertEqual(
+            ModelWords.deleteMessage(download),
+            "This frees 145 MB. You can download it again whenever you want.")
+        let copy = TranscriptionModel(
+            id: "/Users/x/huske/models/whisper-small-q4", repo: "/Users/x/huske/models/whisper-small-q4")
+        XCTAssertEqual(
+            ModelWords.deleteMessage(copy), "Huske can make the copy again from the original model.")
     }
 
     func testConvertStageComesFromProgressLines() {

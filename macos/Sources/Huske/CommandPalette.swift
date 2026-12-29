@@ -14,7 +14,7 @@ import SwiftUI
 struct CommandPaletteOverlay: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.screenRendering) private var screenRendering
 
     @State private var query = ""
@@ -33,16 +33,11 @@ struct CommandPaletteOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
-        .animation(Theme.easeFast, value: model.paletteVisible)
+        .motion(Theme.easeFast, value: model.paletteVisible)
         .onChange(of: model.paletteVisible) { _, visible in
             if visible {
                 query = ""
                 selectedIndex = 0
-            }
-        }
-        .onChange(of: searchFocused) { _, focused in
-            // Keep the keyboard anchored to the search field while open.
-            if !focused, model.paletteVisible {
                 searchFocused = true
             }
         }
@@ -51,7 +46,10 @@ struct CommandPaletteOverlay: View {
     // MARK: chrome
 
     private var scrim: some View {
-        Color.black.opacity(0.20)
+        // Just enough to say "the window is waiting on this"; with Reduce
+        // Transparency the glass goes frosted, so the window behind steps
+        // further back instead.
+        Color.black.opacity(reduceTransparency ? 0.28 : 0.12)
             .onTapGesture { close() }
             .transition(.opacity)
             .accessibilityHidden(true)
@@ -60,10 +58,10 @@ struct CommandPaletteOverlay: View {
     private var panelColumn: some View {
         VStack(spacing: 0) {
             panel
-                .frame(width: 560)
+                .frame(width: 580)
             Spacer(minLength: 0)
         }
-        .padding(.top, 90)
+        .padding(.top, 84)
         .transition(
             reduceMotion
                 ? .opacity
@@ -85,50 +83,51 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .fill(Theme.bgElevated)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous)
-                .strokeBorder(Theme.cardBorder, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
+        // Rows inside take their corners from the panel's (Concentric).
+        .containerShape(Self.panelShape)
+        .clipShape(Self.panelShape)
+        // A control floating over content: the one place the main window
+        // gets a glass panel of its own (DESIGN.md). Applied after clipShape
+        // so the glass specular rim is never clipped.
+        .modifier(PalettePanelSurface(shape: Self.panelShape, rendering: screenRendering))
+        .shadow(color: .black.opacity(0.14), radius: 28, y: 12)
         .onExitCommand { handleEscape() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Command palette")
     }
 
+    private static let panelShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
     private var hairline: some View {
         Rectangle()
-            .fill(Theme.divider)
+            .fill(Color.primary.opacity(0.08))
             .frame(height: 1)
+            .padding(.horizontal, 14)
     }
 
     private func searchRow(proxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.fgMuted)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Theme.ink3)
             if screenRendering {
                 // ImageRenderer draws AppKit text fields as placeholders;
                 // stand in with the same prompt for offscreen renders.
                 Text("Type a command…")
-                    .font(.brandSans(14))
-                    .foregroundStyle(Theme.fgMuted)
+                    .font(.ui(15))
+                    .foregroundStyle(Theme.ink3)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField(
                     "",
                     text: $query,
                     prompt: Text("Type a command…")
-                        .font(.brandSans(14))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.ui(15))
+                        .foregroundStyle(Theme.ink3)
                 )
                 .textFieldStyle(.plain)
-                .font(.brandSans(14))
-                .foregroundStyle(Theme.fg)
+                .font(.ui(15))
+                .foregroundStyle(Theme.ink)
                 .focused($searchFocused)
                 .onAppear { searchFocused = true }
                 .onSubmit { runSelected() }
@@ -150,20 +149,16 @@ struct CommandPaletteOverlay: View {
             }
             escChip
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 
+    /// The way out, as plain text like the shortcuts in the rows.
     private var escChip: some View {
         Text("esc")
-            .font(.brandMono(10))
-            .foregroundStyle(Theme.fgMuted)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusSM, style: .continuous)
-                    .fill(Theme.bgSunken.opacity(0.65))
-            )
+            .font(.figures(12))
+            .foregroundStyle(Theme.ink3)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -172,8 +167,8 @@ struct CommandPaletteOverlay: View {
         let rows = filtered.enumerated().map { PaletteRow(index: $0.offset, command: $0.element) }
         if rows.isEmpty {
             Text("No matching command")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fgFaint)
+                .font(.ui(13))
+                .foregroundStyle(Theme.ink3)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 26)
         } else if screenRendering {
@@ -207,7 +202,8 @@ struct CommandPaletteOverlay: View {
                 }
             }
         }
-        .padding(6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -222,22 +218,31 @@ struct CommandPaletteOverlay: View {
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.brandMono(10, .medium))
-            .kerning(1.0)
-            .foregroundStyle(Theme.fgMuted)
+        Text(title)
+            .font(.ui(12, .semibold))
+            .foregroundStyle(Theme.ink3)
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var footer: some View {
-        Text("↑↓ navigate · ↩ run · esc dismiss")
-            .font(.brandMono(10.5))
-            .foregroundStyle(Theme.fgFaint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+        HStack(spacing: 14) {
+            footerKey("↑↓", "to move")
+            footerKey("↩", "to run")
+            footerKey("esc", "to close")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+    }
+
+    private func footerKey(_ key: String, _ meaning: String) -> some View {
+        HStack(spacing: 4) {
+            Text(key).font(.figures(11, .medium)).foregroundStyle(Theme.ink2)
+            Text(meaning).font(.ui(11.5)).foregroundStyle(Theme.ink3)
+        }
     }
 
     // MARK: selection + dispatch
@@ -248,7 +253,7 @@ struct CommandPaletteOverlay: View {
         let target = min(max(selectedIndex + delta, 0), commands.count - 1)
         guard target != selectedIndex else { return }
         selectedIndex = target
-        withAnimation(Theme.easeFast) {
+        withMotion(Theme.easeFast) {
             proxy.scrollTo(commands[target].id, anchor: nil)
         }
     }
@@ -348,7 +353,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "session.screenshots",
-                    title: snapshot.screenshotsEnabled ? "Disable Screenshots" : "Enable Screenshots",
+                    title: snapshot.screenshotsEnabled ? "Turn Screenshots Off" : "Turn Screenshots On",
                     symbol: "camera",
                     section: .session,
                     action: { session.toggleScreenshots() }))
@@ -356,8 +361,8 @@ struct CommandPaletteOverlay: View {
                 PaletteCommand(
                     id: "session.distill",
                     title: snapshot.distillEnabled
-                        ? "Turn Off Transcript Cleanup" : "Turn On Transcript Cleanup",
-                    symbol: "sparkles",
+                        ? "Turn Transcript Cleanup Off" : "Turn Transcript Cleanup On",
+                    symbol: "pencil.line",
                     section: .session,
                     action: { session.toggleDistill() }))
         }
@@ -386,11 +391,11 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.doctor",
-                    title: "Run Doctor Checks",
+                    title: "Check Setup",
                     symbol: "stethoscope",
                     section: .tools,
                     action: { [model] in
-                        model.pane = .doctor
+                        model.showSettings(.engine)
                         model.runDoctor()
                     }))
         }
@@ -398,7 +403,7 @@ struct CommandPaletteOverlay: View {
             commands.append(
                 PaletteCommand(
                     id: "tools.recover",
-                    title: "Recover Orphaned Audio",
+                    title: "Recover Audio",
                     symbol: "bandage",
                     section: .tools,
                     action: { [model] in model.runRecover() }))
@@ -419,11 +424,20 @@ struct CommandPaletteOverlay: View {
         commands.append(
             PaletteCommand(
                 id: "tools.settings",
-                title: "Open App Settings",
+                title: "Open Settings",
                 symbol: "gearshape",
                 section: .tools,
                 shortcut: "⌘,",
-                action: { [openSettings] in openSettings() }))
+                action: { [model] in model.showSettings(model.settingsTab) }))
+        for tab in SettingsTab.allCases where tab != .general {
+            commands.append(
+                PaletteCommand(
+                    id: "settings.\(tab.rawValue)",
+                    title: "\(tab.title) Settings",
+                    symbol: tab.symbol,
+                    section: .tools,
+                    action: { [model] in model.showSettings(tab) }))
+        }
         return commands
     }
 
@@ -438,6 +452,21 @@ struct CommandPaletteOverlay: View {
             }
         }
         return groups
+    }
+}
+
+/// Glass in the app; a solid raised fill for the offscreen renderer, which
+/// draws neither glass nor materials.
+private struct PalettePanelSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let rendering: Bool
+
+    func body(content: Content) -> some View {
+        if rendering {
+            content.background(shape.fill(Theme.raised))
+        } else {
+            content.glassSurface(in: shape)
+        }
     }
 }
 
@@ -540,41 +569,40 @@ private struct PaletteRowView: View {
 
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 10) {
+            HStack(spacing: 11) {
                 Image(systemName: command.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? Theme.amber : Theme.fgMuted)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(selected ? Theme.ink : Theme.ink2)
                     .frame(width: 20)
                 Text(command.title)
-                    .font(.brandSans(13))
-                    .foregroundStyle(Theme.fg)
+                    .font(.ui(13))
+                    .foregroundStyle(Theme.ink)
                 if let subtitle = command.subtitle {
                     Text(subtitle)
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgFaint)
+                        .font(.ui(11))
+                        .foregroundStyle(Theme.ink3)
                 }
                 Spacer(minLength: 12)
                 if let shortcut = command.shortcut {
                     Text(shortcut)
-                        .font(.brandMono(10))
-                        .foregroundStyle(Theme.fgMuted)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: Theme.radiusXS, style: .continuous)
-                                .fill(Theme.bgSunken.opacity(0.5))
-                        )
+                        .font(.figures(12))
+                        .foregroundStyle(Theme.ink3)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-                    .fill(selected ? Theme.amber.opacity(0.14) : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+            // The neutral wash, never the accent: selection here is "this
+            // one", not "on". A fill on the glass, its corners concentric
+            // with the panel's.
+            .background {
+                if selected {
+                    Color.clear.glassFill(Theme.selection, in: Concentric.rect(minimum: 8))
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Hover moves the selection, so the wash follows the pointer.
         .pointingCursor(hovering: $hovering)
         .onChange(of: hovering) { _, isOver in
             if isOver { select() }

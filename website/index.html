@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>huske | record on your Mac and iPhone, transcribe on your Mac</title>
-  <meta name="description" content="Huske records your microphone and your Mac's system audio, takes recordings from your iPhone without a cloud, and transcribes everything on your Mac into Markdown files you own."/>
-  <meta property="og:title" content="huske | record on your Mac and iPhone, transcribe on your Mac"/>
-  <meta property="og:description" content="Mac and iPhone recording, on-device transcription, echo cancellation, a dictionary for your words, and an optional private GitHub copy your AI tools can read."/>
+  <title>Huske · everything said, quietly kept</title>
+  <meta name="description" content="Huske records your microphone and what your Mac plays, takes recordings from your iPhone without a cloud, and transcribes everything on your Mac into Markdown files you own."/>
+  <meta property="og:title" content="Huske · everything said, quietly kept"/>
+  <meta property="og:description" content="Mac and iPhone recording, transcribed on your Mac: names from your calls, no echo on speakers, a dictionary for your words, and plain Markdown files you own."/>
   <meta property="og:type" content="website"/>
   <meta name="twitter:card" content="summary"/>
-  <meta name="color-scheme" content="dark light"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="theme-color" content="#FCFCFD" media="(prefers-color-scheme: light)"/>
+  <meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)"/>
   <meta name="apple-itunes-app" content="app-id=6838172707"/>
   <link rel="icon" href="assets/logo-favicon.svg"/>
+  <link rel="preload" href="fonts/SchibstedGrotesk-latin.woff2" as="font" type="font/woff2" crossorigin/>
   <link rel="stylesheet" href="site.css"/>
   <script>
     // An explicit choice wins; otherwise follow the system appearance.
@@ -37,24 +40,23 @@
   <script type="text/babel">
     function App() {
       const [theme, setTheme] = useTheme();
+      useMovedAnchors();
+      useScrollToHash();
       return (
         <React.Fragment>
           <a className="skip" href="#main">Skip to content</a>
-          <Nav theme={theme} setTheme={setTheme}/>
+          <Nav theme={theme} setTheme={setTheme} watch="hero-get get-actions"/>
           <main id="main">
             <Hero/>
-            <IPhone/>
-            <HowItWorks/>
-            <Quality/>
-            <Output/>
-            <Sync/>
-            <Privacy/>
-            <GetStarted/>
-            <Releases/>
-            <FAQ/>
-            <OpenSource/>
+            <Hears/>
+            <Words/>
+            <Ready/>
+            <Walk theme={theme}/>
+            <Files/>
+            <Stays/>
+            <Closing/>
           </main>
-          <Footer/>
+          <Footer gloss={false}/>
         </React.Fragment>
       );
     }

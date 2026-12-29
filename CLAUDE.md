@@ -123,7 +123,7 @@ ADR 0009 replaces the in-app MCP/search server and custom HTTP ingest path.
   only. Huske.app's Connect GitHub renders those commands' `--json`. Tests
   must use `MemoryTokenStore` or a throwaway keychain, never the login
   keychain.
-- The recording CLI exposes `huske sync`; Huske.app's Cloud sync pane owns the
+- The recording CLI exposes `huske sync`; Huske.app's Settings → Sync tab owns the
   everyday configuration. There is no `huske mcp`, `huske serve`, `huske
   index`, `huske setup`, or `huske connect` command.
 - `services/huske_mcp/` is a separate Python distribution for Linux/VPS. It

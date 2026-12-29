@@ -46,6 +46,12 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
     public var recommended: Bool
     public var inCatalog: Bool
     public var downloaded: Bool
+    /// `huske models delete` can free it: files Huske put on this Mac itself
+    /// (its download, or a copy it wrote), never a folder someone pointed it
+    /// at. False from older engines, which have no delete.
+    public var removable: Bool
+    /// What deleting it frees, in MB; nil when there is nothing of Huske's.
+    public var diskMB: Int?
     public var inUse: Bool
     /// The engine has the runtime this family needs.
     public var runtimeAvailable: Bool
@@ -64,6 +70,7 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
         dictionary: String = "none", sizeMB: Int? = nil, speed: String? = nil,
         accuracy: String? = nil, measured: String? = nil, isDefault: Bool = false,
         recommended: Bool = false, inCatalog: Bool = true, downloaded: Bool = false,
+        removable: Bool = false, diskMB: Int? = nil,
         inUse: Bool = false, runtimeAvailable: Bool = true, bits: Int? = nil,
         quantizable: Bool = false, compactID: String? = nil
     ) {
@@ -87,6 +94,8 @@ public struct TranscriptionModel: Equatable, Sendable, Identifiable {
         self.recommended = recommended
         self.inCatalog = inCatalog
         self.downloaded = downloaded
+        self.removable = removable
+        self.diskMB = diskMB
         self.inUse = inUse
         self.runtimeAvailable = runtimeAvailable
         self.bits = bits
@@ -194,6 +203,24 @@ public struct ModelUseResult: Equatable, Sendable {
     public var needsConversion: Bool { code == "needs_conversion" }
 }
 
+/// `huske models delete … --json`.
+public struct ModelDeleteResult: Equatable, Sendable {
+    /// False when there was nothing on this Mac to delete.
+    public var deleted = false
+    public var freedMB = 0
+    public var error: String?
+    /// Machine reason for a refusal: `in_use` (choose another model first)
+    /// or `not_ours` (a folder Huske didn't make).
+    public var code: String?
+
+    public init(deleted: Bool = false, freedMB: Int = 0, error: String? = nil, code: String? = nil) {
+        self.deleted = deleted
+        self.freedMB = freedMB
+        self.error = error
+        self.code = code
+    }
+}
+
 /// `huske models try … --json` — a synthetic `say` sample, never a recording.
 public struct ModelTryResult: Equatable, Sendable {
     public var ok = false
@@ -215,7 +242,17 @@ public struct ModelTryResult: Equatable, Sendable {
 public enum ModelDownloadEvent: Equatable, Sendable {
     case progress(bytes: Int64, total: Int64?)
     case done(already: Bool)
-    case failed(String)
+    /// The engine's words; `code` is its machine reason for a refusal
+    /// (`needs_conversion`, `unloadable`, as `models use` gives them) and
+    /// `repo` the repo it is about. Both nil from older engines.
+    case failed(String, code: String? = nil, repo: String? = nil)
+
+    /// A transformers Whisper fine-tune: `huske models convert` makes it
+    /// loadable.
+    public var needsConversion: Bool {
+        if case .failed(_, "needs_conversion"?, _) = self { return true }
+        return false
+    }
 
     /// 0…1 when the total is known.
     public var fraction: Double? {
@@ -276,6 +313,15 @@ public enum ModelsBridge {
             repo: string(obj["repo"]))
     }
 
+    public static func parseDelete(_ text: String) throws -> ModelDeleteResult {
+        let obj = try LLMBridge.object(from: text)
+        return ModelDeleteResult(
+            deleted: bool(obj["deleted"]) ?? false,
+            freedMB: int(obj["freed_mb"]) ?? 0,
+            error: string(obj["error"]),
+            code: string(obj["code"]))
+    }
+
     /// The step a `models convert --json` progress line is on: `download`
     /// (bytes arriving) or `quantize` (making the compact copy). Nil for
     /// other lines and for older engines, whose lines carry no stage.
@@ -325,6 +371,8 @@ public enum ModelsBridge {
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return nil }
         let error = string(obj["error"])
+        let code = string(obj["code"])
+        let repo = string(obj["repo"])
         switch string(obj["event"]) {
         case "progress":
             return .progress(
@@ -334,10 +382,10 @@ public enum ModelsBridge {
             if let error { return .failed(error) }
             return .done(already: bool(obj["already"]) ?? false)
         case "error":
-            return .failed(error ?? "the download failed")
+            return .failed(error ?? "the download failed", code: code, repo: repo)
         default:
             // Refused before it started (unknown id): `{"error": …}`, no event.
-            return error.map { .failed($0) }
+            return error.map { .failed($0, code: code, repo: repo) }
         }
     }
 
@@ -356,6 +404,13 @@ public enum ModelsBridge {
     /// `ModelUseResult.error` in its own words.
     public static func use(binary: URL, id: String) async throws -> ModelUseResult {
         try parseUse(try await output(binary, ["models", "use", id, "--json"], timeout: 60))
+    }
+
+    /// Delete what Huske downloaded or wrote for `id`. A refusal (the model
+    /// in use, a folder Huske didn't make) comes back as
+    /// `ModelDeleteResult.error` in the engine's words.
+    public static func delete(binary: URL, id: String) async throws -> ModelDeleteResult {
+        try parseDelete(try await output(binary, ["models", "delete", id, "--json"], timeout: 120))
     }
 
     /// Transcribe the engine's synthetic sample with `id`. May download the
@@ -433,7 +488,9 @@ public enum ModelsBridge {
         }
         try Task.checkCancellation()
         if let folder = path.value { return folder }
-        if case .failed(let message) = finalEvent(last.value, status: result.status, stderr: result.stderr) {
+        if case .failed(let message, _, _) = finalEvent(
+            last.value, status: result.status, stderr: result.stderr
+        ) {
             throw ModelsBridgeError.failed(message)
         }
         throw ModelsBridgeError.failed("the conversion stopped without a result")
@@ -446,8 +503,8 @@ public enum ModelsBridge {
         switch last {
         case .done(let already)?:
             return .done(already: already)
-        case .failed(let error)?:
-            return .failed(error)
+        case .failed(let error, let code, let repo)?:
+            return .failed(error, code: code, repo: repo)
         case .progress?, nil:
             if status == 0 { return .done(already: false) }
             let said = stderr.split(separator: "\n")
@@ -501,6 +558,8 @@ public enum ModelsBridge {
             recommended: bool(obj["recommended"]) ?? false,
             inCatalog: bool(obj["in_catalog"]) ?? true,
             downloaded: bool(obj["downloaded"]) ?? false,
+            removable: bool(obj["removable"]) ?? false,
+            diskMB: int(obj["disk_mb"]),
             inUse: bool(obj["in_use"]) ?? false,
             runtimeAvailable: bool(obj["runtime_available"]) ?? true,
             bits: int(obj["bits"]),
@@ -657,6 +716,16 @@ public enum ModelWords {
         let bare = note.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
         let facts = rowFactParts(model, names: names).map { $0.lowercased() }
         return facts.contains(bare) ? nil : note
+    }
+
+    /// The confirmation under "Delete … from this Mac?": what it frees, and
+    /// how to get it back (a download, or a copy Huske makes again).
+    public static func deleteMessage(_ model: TranscriptionModel) -> String {
+        let frees = model.diskMB.map { "This frees \(size(mb: $0)). " } ?? ""
+        let local = model.repo.hasPrefix("/") || model.repo.hasPrefix("~")
+        return frees + (local
+            ? "Huske can make the copy again from the original model."
+            : "You can download it again whenever you want.")
     }
 
     /// "Doesn't transcribe Portuguese"; nil when `code` is covered.
