@@ -99,11 +99,13 @@ jobs:
         run: ./macos/scripts/select-xcode.sh 26
 
       # HUSKE_REQUIRE_APPLE_LLM fails the build if the helper came out without
-      # FoundationModels, instead of shipping an app that can't offer it.
+      # FoundationModels, instead of shipping an app that can't offer it;
+      # HUSKE_REQUIRE_ICON, if the Icon Composer icon didn't compile.
       - name: Build and package Huske.app
         run: ./macos/scripts/build-app.sh
         env:
           HUSKE_REQUIRE_APPLE_LLM: "1"
+          HUSKE_REQUIRE_ICON: "1"
 
       # Never attach an app that only launches on this runner: v0.15.0's
       # crashed everywhere else (Bundle.module fell back to this .build path).

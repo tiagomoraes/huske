@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- Huske app icon, layer 2 (front): the recording spine in signal red.
+       Exact LogoMark geometry on its 64-unit grid, full 1024 canvas, no background,
+       no mask, no effects. Flat solid fill: the system draws the edge light and shadow. -->
+  <rect x="13.25" y="9.5" width="5.5" height="44.5" rx="2.75" fill="#E0452B"/>
+</svg>

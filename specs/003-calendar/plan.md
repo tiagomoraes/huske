@@ -20,7 +20,9 @@ them in three places:
 1. **The menu bar agenda.** The next meeting, a countdown, and the rest of
    today's meetings, with Join / Join and record / Record.
 2. **Reminders.** A user notification N minutes before an eligible meeting (3
-   by default), with actions to join and record.
+   by default), with actions to join and record. Since the ADR's 2026-12-21
+   amendment: at the start by default, with Join and record / Record only /
+   Join only when idle and Join when recording.
 3. **Meeting names in transcripts.** The app writes a privacy-minimal calendar
    snapshot. The engine's worker matches each transcript's time window against
    it and adds `meeting_*` frontmatter. The MCP service makes meeting titles
@@ -158,6 +160,8 @@ engine.
 - **Floating reminder panel → not built.**
   - Reminders show their one button directly. macOS folds two or more into a
     hover-only menu, so "Join" was dropped; a plain click already joins.
+    (Revisited in the ADR's 2026-12-21 amendment: three choices, Join and
+    record first in the Options menu.)
   - When Huske's notifications are banners, Settings suggests the Persistent
     alert style and links to it.
   - Build a panel only if reminders still get missed with Persistent.

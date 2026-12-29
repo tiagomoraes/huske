@@ -27,6 +27,9 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(catalog, "layout_problem", lambda spec, files=None: None)
     # ...and a repo whose name says nothing has a config.json of no known family.
     monkeypatch.setattr(catalog, "probe_family", lambda repo: None)
+    # The Hugging Face cache lives in the test's folder, never the real one.
+    monkeypatch.setattr(catalog, "hub_cache_root", lambda: tmp_path / "hub")
+    catalog._scan_hub.cache_clear()
     config = tmp_path / "config.toml"
     config.write_text('language = "pt"\n', encoding="utf-8")
     return {"runner": CliRunner(), "config": config}
@@ -224,6 +227,21 @@ def test_use_of_a_transformers_whisper_says_it_needs_conversion(
     assert payload["code"] == "needs_conversion" and payload["repo"] == "someone/whisper-large-v3-pt"
 
 
+def test_download_of_a_transformers_whisper_says_it_needs_conversion(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Huske.app downloads before it chooses, so the refusal carries the same
+    # code `use` gives: the app offers Convert and Use from it.
+    monkeypatch.setattr(
+        catalog, "layout_problem",
+        lambda spec, files=None: f"{spec.repo} is a transformers checkpoint; convert it first: "
+        f"huske models convert {spec.repo}",
+    )
+    code, payload = _run(env, "models", "download", "someone/whisper-large-v3-pt", "--json")
+    assert code == 2 and payload["event"] == "error"
+    assert payload["code"] == "needs_conversion" and payload["repo"] == "someone/whisper-large-v3-pt"
+
+
 def test_use_takes_a_pasted_link(env: dict[str, Any]) -> None:
     link = "https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/main"
     code, payload = _run(env, "models", "use", link, "--json")
@@ -329,3 +347,69 @@ def test_payload_says_what_can_be_made_compact(env: dict[str, Any]) -> None:
     assert rows["whisper-large-v3-q4"]["bits"] == 4
     assert rows["whisper-large-v3-q4"]["quantizable"] is False
     assert rows["parakeet-tdt-0.6b-v3"]["quantizable"] is False
+
+
+# -- delete ----------------------------------------------------------------------
+
+
+def _cache(tmp_path: Path, repo: str, size: int = 2_000_000) -> Path:
+    """A Hugging Face cache entry: one blob, linked from a snapshot that
+    `refs/main` names, as huggingface_hub writes it."""
+    folder = tmp_path / "hub" / f"models--{repo.replace('/', '--')}"
+    revision = "0" * 40
+    (folder / "blobs").mkdir(parents=True)
+    (folder / "blobs" / ("a" * 64)).write_bytes(b"0" * size)
+    (folder / "refs").mkdir()
+    (folder / "refs" / "main").write_text(revision, encoding="utf-8")
+    (folder / "snapshots" / revision).mkdir(parents=True)
+    (folder / "snapshots" / revision / "weights.npz").symlink_to(
+        Path("..") / ".." / "blobs" / ("a" * 64))
+    (tmp_path / "hub" / ".locks" / folder.name).mkdir(parents=True)
+    return folder
+
+
+def test_delete_removes_a_cached_model_and_reports_what_it_freed(
+    env: dict[str, Any], tmp_path: Path
+) -> None:
+    folder = _cache(tmp_path, "mlx-community/whisper-base-mlx")
+    code, payload = _run(env, "models", "--json")
+    row = next(m for m in payload["models"] if m["id"] == "whisper-base")
+    assert row["removable"] is True and row["disk_mb"] == 2
+    assert next(m for m in payload["models"] if m["id"] == "whisper-small")["removable"] is False
+
+    code, payload = _run(env, "models", "delete", "whisper-base", "--json")
+    assert code == 0 and payload == {
+        "id": "whisper-base", "deleted": True, "freed_mb": 2, "error": None}
+    assert not folder.exists()
+    assert not (tmp_path / "hub" / ".locks" / folder.name).exists()
+
+    code, payload = _run(env, "models", "delete", "whisper-base", "--json")
+    assert code == 0 and payload["deleted"] is False, "nothing left is not an error"
+
+
+def test_delete_refuses_the_model_in_use(env: dict[str, Any], tmp_path: Path) -> None:
+    folder = _cache(tmp_path, catalog.resolve_model(load_config(config_path=env["config"])).repo)
+    code, payload = _run(env, "models", "delete", "cohere-transcribe-2-nano", "--json")
+    assert code == 2 and payload["code"] == "in_use"
+    assert folder.exists()
+
+
+def test_delete_takes_a_copy_in_models_root_but_never_a_folder_of_yours(
+    env: dict[str, Any], tmp_path: Path
+) -> None:
+    from huske.config import update_user_config
+
+    root = tmp_path / "models"
+    update_user_config({"models_root": str(root)}, config_path=env["config"])
+    for folder in (root / "whisper-tiny-q4", tmp_path / "mine" / "whisper-tiny-q4"):
+        folder.mkdir(parents=True)
+        (folder / "config.json").write_text('{"model_type": "whisper"}', encoding="utf-8")
+        (folder / "weights.safetensors").write_bytes(b"0" * 10)
+
+    code, payload = _run(env, "models", "delete", str(tmp_path / "mine" / "whisper-tiny-q4"), "--json")
+    assert code == 2 and payload["code"] == "not_ours"
+    assert (tmp_path / "mine" / "whisper-tiny-q4").exists()
+
+    code, payload = _run(env, "models", "delete", str(root / "whisper-tiny-q4"), "--json")
+    assert code == 0 and payload["deleted"] is True
+    assert not (root / "whisper-tiny-q4").exists() and root.exists()

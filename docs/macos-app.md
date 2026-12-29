@@ -8,28 +8,45 @@ it never re-implements recording or transcription logic (see
 
 ## What it does
 
-- **Record** — start/stop/pause sessions with live microphone + system-audio
-  level meters (peak hold), current chunk and elapsed time, transcription
-  queue state, warnings, and a live activity feed. Toggle periodic
-  screenshots and transcript cleanup mid-session, and switch the microphone
-  without restarting.
+The main window has three places in its sidebar (**Now**, **Transcripts**,
+**iPhone**, ⌘1–3). Everything that is a setting lives in the Settings window
+(⌘, or **Settings** at the foot of the sidebar), in six tabs: **General**,
+**Recording**, **Transcription**, **Sync**, **Calendar**, and **Engine**.
+
+- **Record control** — the window's toolbar carries it on every page: a red
+  **Record** button when idle; while recording, the Huske mark moving with
+  the levels, the elapsed time, pause, and a two-step stop (click once to
+  arm, again to stop). Clicking the time opens Now.
+- **Now** — the live session as one quiet page: the meeting's name and who
+  is in it, the elapsed time, the live level drawn as a single line, and the
+  last few lines transcribed (in New York, with who said them and "Transcribed
+  up to 25:02"). Switch the microphone from the menu beside the title without
+  restarting. The **ⓘ** button opens the session details: per-source levels,
+  the current piece and transcription queue, memory, the activity log, and the
+  mid-session switches for periodic screenshots and transcript cleanup.
+  Engine warnings show as notices with the fix beside them.
 - **Attach** — if a session is already recording (started by `huske run` in a
   terminal or by the login LaunchAgent), the app finds its control socket and
   becomes a remote control for it.
-- **Transcripts** — a day-grouped browser over `~/huske/transcripts` with
-  per-run rendering (mic / system / echo badges and timestamps), full-text
-  search, raw-Markdown view, Reveal in Finder, and open-in-editor. A
-  cleaned-up transcript says which model cleaned it ("Cleaned up with Apple
-  Intelligence") and has a "Show original" switch that shows the untouched
-  transcript from the sibling `.asr.txt`.
-- **Cloud sync** — configures a private Git repository, branch, and automatic
+- **Transcripts** — your conversations, grouped by day: the chunks of one
+  recording (same session, meeting and source) read as one document, with its
+  title, length and first words in the list. The document is set in New York
+  with who spoke and when (counted from the start of the conversation).
+  Search, **Copy Text** and the **⋯** menu live in the window toolbar; a
+  raw-Markdown view, Show in Finder, and open-in-editor are in the **⋯** menu
+  and each row's context menu. A cleaned-up transcript says which model
+  cleaned it ("Cleaned up with Apple Intelligence"), marks each word cleanup
+  changed with a dotted underline (hover it to see what was heard), and offers
+  **Show Original** beside that note, which shows the untouched transcript from
+  the sibling `.asr.txt`.
+- **Sync** (Settings → Sync) — configures a private Git repository, branch, and automatic
   transcript publishing without requiring a terminal. **Connect GitHub** signs
   in with the Huske Sync GitHub App (a code entered on GitHub, no SSH), lists
   the private repositories shared with it, and publishes to the one chosen;
   "Use an SSH key instead" keeps the manual repository URL. “Sync now” invokes the
   same `huske sync` path used by the recording engine. A background sync
-  problem stays visible in the pane (and as a session warning) until a clean
-  run clears it. The pane explains how AI tools read the repository through
+  problem stays visible in the tab (and as a session warning) until a clean
+  run clears it. The tab explains how AI tools read the repository through
   their own GitHub integration and links to the separate `huske-mcp` VPS
   deployment guide; the app never starts an MCP server itself.
 - **iPhone** — pairs an iPhone with a QR code, receives its recordings and
@@ -37,8 +54,10 @@ it never re-implements recording or transcription logic (see
   The pane answers "why isn't it syncing": whether your iPhone can reach this
   Mac right now (and what to do when it can't, e.g. turn on Local Network
   access), when each paired iPhone was last in contact, and what looks like
-  an earlier pairing left behind by an iPhone that paired again. **Copy details** copies that
-  state with the recent log; **Show log** reveals
+  an earlier pairing left behind by an iPhone that paired again. A recording
+  that couldn't be transcribed says why in a sentence, with **Try Again**.
+  The **⋯** menu on the reachability row has **Copy Details**, which copies
+  that state with the recent log, and **Show Log**, which reveals
   `~/Library/Application Support/Huske/PhoneSync/sync.log` — a small rotating
   log (under 400 KB) of states, recording IDs, sizes and errors, never titles,
   audio or transcript text. An iPhone can only reach the Mac while Huske runs,
@@ -46,16 +65,21 @@ it never re-implements recording or transcription logic (see
   by itself), and it keeps the Mac from idle-sleeping only while a recording is
   arriving, being handed to the transcriber, or being transcribed by the app's
   own `huske inbox process` pass.
-- **Doctor** — runs `huske doctor --json` and renders every check with its
+- **Engine** (Settings → Engine) — which `huske` engine the app drives (see
+  [Which engine the app drives](#which-engine-the-app-drives)), and **Check
+  setup**, which runs `huske doctor --json` and renders every check with its
   fix-it hint, plus the input-device inventory.
-- **Configuration** — edits `~/.config/huske/config.toml` through
-  `huske config set`, so every change is validated by the engine itself.
-  Explicitly-set keys are marked with an amber dot. Three sections serve
-  transcript quality (see [Transcript quality](#transcript-quality)):
+- **Recording** and **Transcription** (Settings) — edit
+  `~/.config/huske/config.toml` through `huske config set`, so every change is
+  validated by the engine itself. Explicitly-set keys are marked with a dot.
+  Recording covers audio, calls, chunking, storage and extras; Transcription
+  serves transcript quality (see [Transcript quality](#transcript-quality)):
   **Language**, **Dictionary**, and **Transcript cleanup**.
-- **Menu bar extra** — recording state at a glance with quick actions; the
+- **Menu bar extra** — a small glass window: while recording, the meeting's
+  title, the elapsed time, the last line transcribed, Pause and Stop,
+  and the screenshot and cleanup switches; when idle, **Record**. The main
   window can be closed while recording continues. With a calendar connected it
-  also lists the meeting happening now (or next) and the rest of today, each
+  also shows the meeting happening now (or next) and the rest of today, each
   with **Join and Record**, **Join** and **Record**.
 - **Calendar** (Settings → Calendar, ADR 0016) — reads the calendars already on
   this Mac through EventKit: iCloud, Google, Exchange, anything in System
@@ -64,10 +88,15 @@ it never re-implements recording or transcription logic (see
   calendar shared only as an ICS link works too: subscribe to it in Calendar
   (File → New Calendar Subscription, location **On My Mac**, auto-refresh
   every 5 minutes) and it shows up like any other.
-  - **Reminders**, 1–10 minutes before a meeting (3 by default), are
-    notifications with at most one button, so macOS shows it directly:
-    **Join and record** (or **Record** when there is no call link). Only a
-    button that says record starts a recording. Clicking the notification
+  - **Reminders** are notifications at the start of a meeting (the default)
+    or 1–10 minutes before it. A meeting Huske finds just after it started,
+    because the Mac woke or Huske launched, gets its reminder at once. When
+    Huske isn't recording, a reminder for a call offers **Join and Record**,
+    **Record Only** and **Join Only**. macOS gathers them in the
+    notification's **Options** menu, shown on hover, with Join and Record
+    first. When Huske is already recording, it offers just **Join**. Without
+    a call link it offers **Record**, or nothing while recording. Only an
+    action that says record starts a recording. Clicking the notification
     itself joins the call, or opens Huske when there is no link. If Huske's
     notifications are banners, which leave the screen after a few seconds,
     Settings suggests the **Persistent** alert style.
@@ -87,7 +116,7 @@ transcriptions drain before the process exits.
 
 ## Transcript quality
 
-All of these live in Configuration and write ordinary config keys; the app
+All of these live in Settings → Transcription and write ordinary config keys; the app
 adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
 
 - **Model** — the Transcription card shows the model in use, what it's good
@@ -111,10 +140,11 @@ adds no logic of its own (ADR 0006, ADR 0013, ADR 0014).
   can't be told the language, so Huske uses it to catch stretches that slip
   into English, and the app suggests Whisper large-v3-turbo when the language
   must be locked.
-- **Dictionary** — "Words" (one per line, most important first → `vocabulary`)
-  and "Corrections" (heard as → write as → `vocabulary_replacements`).
-  Corrections apply to every transcript. With Parakeet, a switch lets it
-  listen for the words while transcribing (`parakeet_word_boost`; slower).
+- **Dictionary** — "Words" (reorderable pills, most important first →
+  `vocabulary`) and "Corrections" (heard as → write as →
+  `vocabulary_replacements`). Corrections apply to every transcript. With
+  Parakeet, a switch lets it listen for the words while transcribing
+  (`parakeet_word_boost`; slower).
 - **Calls** (engines with `call_names`): "Name who's talking" in Google Meet,
   Microsoft Teams and Discord calls (ADR 0015), the Accessibility permission
   it needs, and "Your names", how call apps show you. While names are on and
@@ -159,7 +189,7 @@ virtualenv — and they upgrade on different days. The app drives exactly one:
 - **Auto-detect (default)** — the *newest* engine among `~/.local/bin`,
   `/opt/homebrew/bin`, `/usr/local/bin`, and `PATH`. Newest by parsed version,
   never by string: `0.9.0` does not sort above `0.11.0`.
-- **Pinned** — Settings (⌘,) → *huske engine* → **Choose…**, or **Use** beside
+- **Pinned** — Settings (⌘,) → **Engine** → **Choose…**, or **Use** beside
   any engine the app found. A pin is never second-guessed; **Auto-detect**
   drops it.
 

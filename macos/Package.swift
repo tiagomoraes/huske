@@ -37,10 +37,7 @@ let package = Package(
         .executableTarget(
             name: "Huske",
             dependencies: ["HuskeKit", "HuskeSync"],
-            path: "Sources/Huske",
-            resources: [
-                .copy("Resources/Fonts")
-            ]
+            path: "Sources/Huske"
         ),
         .target(
             name: "HuskeAppleLLMCore",

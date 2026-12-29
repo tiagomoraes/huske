@@ -154,4 +154,47 @@ final class LibraryStoreTests: XCTestCase {
         inProgress.capture = .damaged
         XCTAssertFalse(inProgress.needsUpload(to: "mac"))
     }
+
+    // MARK: search
+
+    private func transcribed(_ id: String, title: String, said: String) -> Recording {
+        var entry = recording(id, Date(timeIntervalSince1970: 1_000_000), title: title)
+        entry.transcript = TranscriptRecord(markdown: "[10:00:00 · mic] \(said)", fetchedAt: Date())
+        return entry
+    }
+
+    func testSearchMatchesTitlesAndWhatWasSaidIgnoringCaseAndAccents() {
+        let all = [
+            transcribed("a", title: "Café with Ana", said: "We talked about the roadmap."),
+            transcribed("b", title: "Standup", said: "The export job runs on staging."),
+            transcribed("c", title: "Interview", said: "Nothing relevant here."),
+        ]
+        XCTAssertEqual(LibraryStore.filter(all, matching: "cafe").map(\.id), ["a"], "accents and case don't matter")
+        XCTAssertEqual(LibraryStore.filter(all, matching: "STAGING").map(\.id), ["b"], "the words are searched")
+        XCTAssertEqual(LibraryStore.filter(all, matching: "  ").map(\.id), ["a", "b", "c"], "a blank query keeps all")
+        XCTAssertTrue(LibraryStore.filter(all, matching: "budget").isEmpty)
+    }
+
+    func testSearchNeverMatchesTimecodesOrSources() {
+        let all = [transcribed("a", title: "Standup", said: "Morning.")]
+        XCTAssertTrue(LibraryStore.filter(all, matching: "10:00").isEmpty)
+        XCTAssertTrue(LibraryStore.filter(all, matching: "mic").isEmpty)
+    }
+
+    func testSearchReadsAPartialTranscript() {
+        var entry = recording("a", Date(), title: "Long call")
+        entry.partialTranscript = PartialTranscript(
+            markdown: "[10:00:00 · mic] The first part made it.", partsDone: 1, partsTotal: 2, fetchedAt: Date())
+        XCTAssertEqual(LibraryStore.filter([entry], matching: "first part").map(\.id), ["a"])
+    }
+
+    func testSectionsMatchingGroupOnlyWhatWasFound() {
+        let store = LibraryStore(rootDirectory: directory)
+        let day = Date(timeIntervalSince1970: 1_000_000)
+        store.insert(recording("a", day, title: "Budget review"))
+        store.insert(recording("b", day.addingTimeInterval(-86_400 * 2), title: "Standup"))
+        let sections = store.sections(matching: "budget")
+        XCTAssertEqual(sections.count, 1)
+        XCTAssertEqual(sections.first?.recordings.map(\.id), ["a"])
+    }
 }

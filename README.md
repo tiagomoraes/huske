@@ -52,7 +52,7 @@ it about your day.
   word boosting) and transcript cleanup.
 - **Calendar (Huske.app)** — reads the calendars already on your Mac (iCloud,
   Google, Exchange — no sign-in). The menu bar shows your next meeting, a
-  notification a few minutes before offers **Join and record**, and each
+  notification when it starts offers **Join and Record**, and each
   transcript names the meeting it belongs to (`meeting_title`, optionally
   `meeting_attendees`), so search finds "the weekly with Ana".
 - **Transcript cleanup (opt-in)** — a language model fixes punctuation and
@@ -77,9 +77,10 @@ it about your day.
   drop|annotate|off`). See `docs/adr/0012-webrtc-aec3-and-single-clock-capture.md`.
 - **Resilient** — graceful stop finalizes the partial chunk; SIGKILL + restart
   auto-recovers orphaned audio.
-- **Native macOS app** — huske's face: live level meters, start/stop/pause,
-  a ⌘K command palette, mid-session toggles, a transcript browser with search,
-  a Doctor pane, an engine-validated settings editor, and open-at-login +
+- **Native macOS app** — huske's face: a live view of what is being recorded
+  and the last lines transcribed, start/stop/pause in the toolbar, a ⌘K
+  command palette, mid-session toggles, a transcript reader with search,
+  a setup check, an engine-validated Settings window, and open-at-login +
   record-on-open switches, plus a menu bar extra. It also attaches to sessions
   started from the terminal or at login. Built from source in `macos/`; see
   [docs/macos-app.md](docs/macos-app.md).
@@ -190,14 +191,14 @@ session-only — set `distill_enabled` in config to make it the default.
 For prerelease builds or exact GitHub tags, install directly from the repository:
 
 ```bash
-uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.18.0"
+uv tool install "git+https://github.com/tiagomoraes/huske.git@v0.19.0"
 ```
 
 See [quickstart.md](specs/001-huske-recorder/quickstart.md) for the full setup.
 
 ### Run on login (macOS)
 
-The easiest way is in **Huske.app → Configuration → This app**: switch on
+The easiest way is in **Huske.app → Settings → General**: switch on
 *Open Huske at login* and *Start recording when Huske opens* — your Mac
 records from the moment you sign in, with the app as the UI.
 

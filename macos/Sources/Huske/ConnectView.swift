@@ -12,6 +12,7 @@ import SwiftUI
 struct ConnectView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.screenRendering) private var rendering
+    @Environment(\.openURL) private var openURL
     /// The user asked for the manual (SSH / own Git sign-in) setup.
     @State private var manualRequested = false
     /// Picking a different repository while already publishing.
@@ -19,84 +20,43 @@ struct ConnectView: View {
 
     var body: some View {
         let config = model.config
-        PaneScroll {
-            VStack(alignment: .leading, spacing: 14) {
-                PaneHeader(
-                    "Cloud sync",
-                    subtitle:
-                        "Keep a private copy of your transcripts on GitHub, where your AI tools can read them."
-                )
-                .padding(.top, 30)
-
-                Card {
-                    VStack(alignment: .leading, spacing: 13) {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "lock.shield")
-                                .foregroundStyle(Theme.amber)
-                            Text(
-                                "Only transcript Markdown is synced. Audio, screenshots, "
-                                    + "logs, configuration, and credentials stay on this Mac."
-                            )
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fgMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        if showsManualSetup {
-                            manualSetup
-                        } else {
-                            githubSetup
-                        }
-
-                        if let message = model.github.message {
-                            notice(message, color: Theme.err)
-                        }
-
-                        if hasRemote {
-                            Divider().padding(.vertical, 2)
-                            publishControls
-                        }
-                    }
+        SettingsForm {
+            Section {
+                if showsManualSetup {
+                    manualSetup
+                } else {
+                    githubSetup
                 }
-
-                if let error = config.writeError {
-                    Card {
-                        Label {
-                            Text(error)
-                                .font(.brandSans(12))
-                                .textSelection(.enabled)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                        }
-                        .foregroundStyle(Theme.err)
-                    }
+                if let message = model.github.message {
+                    SettingsNoticeRow(kind: .error, text: message)
                 }
-
-                if let message = model.syncMessage {
-                    Card {
-                        HStack(alignment: .top, spacing: 9) {
-                            Image(
-                                systemName:
-                                    model.syncSucceeded == true
-                                    ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                            )
-                            .foregroundStyle(model.syncSucceeded == true ? Theme.ok : Theme.err)
-                            Text(message)
-                                .font(.brandMono(11))
-                                .foregroundStyle(Theme.fgMuted)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-
-                agentsCard
+            } header: {
+                SettingsSectionHeader(
+                    title: "GitHub",
+                    detail: "Keep a private copy of your transcripts on GitHub, where your AI tools can read them.")
+            } footer: {
+                FormNote(
+                    "Only transcript Markdown is synced. Audio, screenshots, logs, settings and "
+                        + "credentials stay on this Mac.")
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 780)
-            .frame(maxWidth: .infinity)
+
+            if hasRemote || config.writeError != nil {
+                Section {
+                    if hasRemote {
+                        publishControls
+                    }
+                    if let error = config.writeError {
+                        SettingsNoticeRow(kind: .error, text: error, actionTitle: "Dismiss") {
+                            config.clearWriteError()
+                        }
+                    }
+                } header: {
+                    Text("Publishing")
+                }
+            }
+
+            agentsSection
         }
-        .background(Theme.bg)
         .task {
             guard !rendering else { return }
             if model.config.snapshot == nil, model.capabilities?.configCLI == true {
@@ -143,12 +103,7 @@ struct ConnectView: View {
         let github = model.github
         switch github.login {
         case .starting:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Asking GitHub for a sign-in code…")
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fgMuted)
-            }
+            SettingsProgressRow(text: "Asking GitHub for a sign-in code…")
         case .waiting(let code):
             waitingForApproval(code)
         case .idle:
@@ -160,104 +115,93 @@ struct ConnectView: View {
         }
     }
 
+    @ViewBuilder
     private var connectPrompt: some View {
         let expired = model.github.status?.usesGitHubApp == true
-        return VStack(alignment: .leading, spacing: 10) {
+        LabeledContent {
+            Button("Connect GitHub") {
+                model.github.connect(binary: model.binaryURL)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.binaryURL == nil)
+        } label: {
+            Text(expired ? "Sign-in expired" : "Huske Sync")
             Text(
                 expired
                     ? "The GitHub sign-in expired or was revoked. Connect again to keep publishing."
-                    : "Connect your GitHub account. Huske Sync can only read and write the one "
-                        + "private repository you share with it. It can't see, create, or delete "
-                        + "anything else."
-            )
-            .font(.brandSans(12.5))
-            .foregroundStyle(Theme.fg)
-            .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 14) {
-                Button("Connect GitHub") {
-                    model.github.connect(binary: model.binaryURL)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.binaryURL == nil)
-                Button("Use an SSH key instead") {
-                    manualRequested = true
-                }
-                .buttonStyle(LinkButtonStyle())
+                    : "Reads and writes only the one private repository you share with it. It "
+                        + "can't see, create or delete anything else.")
+        }
+        HStack {
+            Spacer()
+            Button("Use an SSH Key Instead") {
+                manualRequested = true
             }
+            .buttonStyle(.pointingLink)
         }
     }
 
+    @ViewBuilder
     private func waitingForApproval(_ code: GitHubDeviceCode) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Enter this code on GitHub, then approve Huske Sync.")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+        LabeledContent {
             Text(code.userCode)
-                .font(.brandSans(26, .semibold))
-                .monospacedDigit()
+                .font(.figures(22, .semibold))
                 .tracking(2)
-                .foregroundStyle(Theme.fg)
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
-            HStack(spacing: 14) {
-                Button("Copy code and open GitHub") {
-                    model.github.copyCodeAndOpenGitHub(code)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                Button("Cancel") {
-                    model.github.cancelLogin()
-                }
-                .buttonStyle(LinkButtonStyle())
+        } label: {
+            Text("Sign-in code")
+            Text("Enter it on GitHub, then approve Huske Sync.")
+        }
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Waiting for your approval…")
+                .foregroundStyle(Theme.ink2)
+            Spacer(minLength: 8)
+            Button("Cancel") {
+                model.github.cancelLogin()
             }
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Waiting for your approval on GitHub…")
-                    .font(.brandSans(11))
-                    .foregroundStyle(Theme.fgMuted)
+            Button("Copy Code and Open GitHub") {
+                model.github.copyCodeAndOpenGitHub(code)
             }
+            .buttonStyle(.borderedProminent)
         }
     }
 
     @ViewBuilder
     private var connectedSetup: some View {
         let github = model.github
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.ok)
-                Text("Connected to GitHub as @\(github.status?.login ?? "")")
-                    .font(.brandSans(12.5))
-                    .foregroundStyle(Theme.fg)
-                Spacer()
-                Button("Disconnect") {
-                    choosingRepository = false
-                    model.disconnectGitHub()
-                }
-                .buttonStyle(LinkButtonStyle())
-                .disabled(github.working)
+        LabeledContent {
+            Button("Disconnect") {
+                choosingRepository = false
+                model.disconnectGitHub()
             }
+            .disabled(github.working)
+        } label: {
+            Text("Account")
+            Text("Connected as @\(github.status?.login ?? "")")
+        }
 
-            if let repository = github.status?.repository, github.status?.usesGitHubApp == true,
-                !choosingRepository
-            {
-                HStack(spacing: 10) {
-                    Text("Publishing to \(repository)")
-                        .font(.brandSans(12.5, .medium))
-                        .foregroundStyle(Theme.fg)
+        if let repository = github.status?.repository, github.status?.usesGitHubApp == true,
+            !choosingRepository
+        {
+            LabeledContent {
+                HStack(spacing: 8) {
                     if let url = URL(string: "https://github.com/\(repository)") {
-                        Link("Open on GitHub", destination: url)
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.amber)
+                        Button("Open on GitHub") { openURL(url) }
                     }
-                    Spacer()
-                    Button("Change") {
+                    Button("Change…") {
                         choosingRepository = true
                         Task { await model.github.loadShared(binary: model.binaryURL) }
                     }
-                    .buttonStyle(LinkButtonStyle())
                 }
-            } else {
-                repositoryPicker
+            } label: {
+                Text("Publishing to")
+                Text(repository)
+                    .textSelection(.enabled)
             }
+        } else {
+            repositoryPicker
         }
     }
 
@@ -265,106 +209,72 @@ struct ConnectView: View {
     private var repositoryPicker: some View {
         let github = model.github
         let shared = github.shared
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Choose where your transcripts go:")
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
+        step(
+            "1. Create a private repository",
+            detail: "Your transcripts go there, and nowhere else.",
+            action: "Create on GitHub…",
+            url: URL(string: shared?.newRepositoryUrl ?? github.status?.newRepositoryUrl ?? ""))
+        step(
+            "2. Share it with Huske Sync",
+            detail: "Choose “Only select repositories” and pick it.",
+            action: "Share on GitHub…",
+            url: URL(
+                string: shared?.installationSettingsUrl ?? shared?.installUrl
+                    ?? github.status?.installUrl ?? ""))
 
-            step(
-                1, "Create a private repository for them.",
-                link: "Create on GitHub…",
-                url: URL(string: shared?.newRepositoryUrl ?? github.status?.newRepositoryUrl ?? ""))
-            step(
-                2, "Share it with Huske Sync: choose “Only select repositories” and pick it.",
-                link: "Share on GitHub…",
-                url: URL(
-                    string: shared?.installationSettingsUrl ?? shared?.installUrl
-                        ?? github.status?.installUrl ?? ""))
-
-            if let shared, !shared.usable.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(shared.usable) { repo in
-                        HStack(spacing: 10) {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Theme.fgMuted)
-                            Text(repo.fullName)
-                                .font(.brandSans(12.5))
-                                .foregroundStyle(Theme.fg)
-                            Spacer()
-                            Button("Publish here") {
-                                choosingRepository = false
-                                model.useGitHubRepository(repo.fullName)
-                            }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(github.working || model.syncRunning)
-                        }
+        if let shared {
+            ForEach(shared.usable) { repo in
+                LabeledContent {
+                    Button("Publish Here") {
+                        choosingRepository = false
+                        model.useGitHubRepository(repo.fullName)
                     }
+                    .disabled(github.working || model.syncRunning)
+                } label: {
+                    Text(repo.fullName)
+                    Text("Private")
                 }
-                .padding(.top, 2)
             }
+            ForEach(shared.publicOnes) { repo in
+                Text("\(repo.fullName) is public, so Huske won't publish there.")
+                    .foregroundStyle(Theme.ink2)
+            }
+            if shared.sharesEverything, let settings = shared.installationSettingsUrl,
+                let url = URL(string: settings)
+            {
+                SettingsNoticeRow(
+                    kind: .warning,
+                    text: "Huske Sync can see all your repositories. It only needs the one with "
+                        + "your transcripts.",
+                    actionTitle: "Limit Access…"
+                ) { openURL(url) }
+            }
+        }
 
-            if let shared {
-                ForEach(shared.publicOnes) { repo in
-                    Text("\(repo.fullName) is public, so Huske won't publish there.")
-                        .font(.brandSans(11))
-                        .foregroundStyle(Theme.fgMuted)
-                }
-                if shared.sharesEverything, let settings = shared.installationSettingsUrl,
-                    let url = URL(string: settings)
-                {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.warn)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(
-                                "Huske Sync can see all your repositories. It only needs the "
-                                    + "one with your transcripts."
-                            )
-                            .font(.brandSans(12))
-                            .foregroundStyle(Theme.fg)
-                            .fixedSize(horizontal: false, vertical: true)
-                            Link("Limit access on GitHub…", destination: url)
-                                .font(.brandSans(12))
-                                .foregroundStyle(Theme.amber)
-                        }
-                    }
-                }
+        HStack(spacing: 8) {
+            if choosingRepository {
+                Button("Keep the Current Repository") { choosingRepository = false }
+                    .buttonStyle(.pointingLink)
             }
-
-            HStack(spacing: 10) {
-                Button("Check again") {
-                    Task { await model.github.loadShared(binary: model.binaryURL) }
-                }
-                .buttonStyle(LinkButtonStyle())
-                .disabled(github.loadingShared)
-                if github.loadingShared || github.working {
-                    ProgressView().controlSize(.small)
-                }
-                if choosingRepository {
-                    Button("Keep the current repository") { choosingRepository = false }
-                        .buttonStyle(LinkButtonStyle())
-                }
+            Spacer()
+            if github.loadingShared || github.working {
+                ProgressView().controlSize(.small)
             }
+            Button("Check Again") {
+                Task { await model.github.loadShared(binary: model.binaryURL) }
+            }
+            .disabled(github.loadingShared)
         }
     }
 
-    private func step(_ number: Int, _ text: String, link: String, url: URL?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number).")
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(text)
-                    .font(.brandSans(12))
-                    .foregroundStyle(Theme.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let url {
-                    Link(link, destination: url)
-                        .font(.brandSans(12))
-                        .foregroundStyle(Theme.amber)
-                }
+    private func step(_ title: String, detail: String, action: String, url: URL?) -> some View {
+        LabeledContent {
+            if let url {
+                Button(action) { openURL(url) }
             }
+        } label: {
+            Text(title)
+            Text(detail)
         }
     }
 
@@ -373,48 +283,40 @@ struct ConnectView: View {
     @ViewBuilder
     private var manualSetup: some View {
         let config = model.config
-        LabeledRow("Repository", explicit: config.isExplicit("sync_remote")) {
-            CommittingTextField(
-                value: config.string("sync_remote"),
-                prompt: "git@github.com:you/huske-transcripts.git"
-            ) { value in
-                if value.isEmpty {
-                    config.unset("sync_remote")
-                } else {
-                    config.set("sync_remote", to: .string(value))
-                }
+        CommittingTextField(
+            title: "Repository",
+            explicit: config.isExplicit("sync_remote"),
+            detail: "Uses this Mac's Git sign-in: an SSH key on your GitHub account, or the "
+                + "HTTPS URL after `gh auth login`.",
+            value: config.string("sync_remote"),
+            prompt: "git@github.com:you/huske-transcripts.git",
+            monospaced: true,
+            width: 290
+        ) { value in
+            if value.isEmpty {
+                config.unset("sync_remote")
+            } else {
+                config.set("sync_remote", to: .string(value))
             }
-            .frame(maxWidth: 430)
         }
-
-        Text(
-            .init(
-                "Uses this Mac's Git sign-in: an SSH key added to your GitHub "
-                    + "account, or the HTTPS URL after `gh auth login`.")
-        )
-        .font(.brandSans(11))
-        .foregroundStyle(Theme.fgMuted)
-        .fixedSize(horizontal: false, vertical: true)
-
-        LabeledRow("Branch", explicit: config.isExplicit("sync_branch")) {
-            CommittingTextField(
-                value: config.string("sync_branch", default: "main"),
-                prompt: "main"
-            ) { config.set("sync_branch", to: .string($0)) }
-            .frame(maxWidth: 180)
-        }
-
-        HStack(spacing: 14) {
-            Link("Create a private repository…", destination: Self.newRepositoryURL)
-                .font(.brandSans(12, .medium))
-                .foregroundStyle(Theme.amber)
+        CommittingTextField(
+            title: "Branch",
+            explicit: config.isExplicit("sync_branch"),
+            value: config.string("sync_branch", default: "main"),
+            prompt: "main",
+            monospaced: true,
+            width: 140
+        ) { config.set("sync_branch", to: .string($0)) }
+        HStack(spacing: 8) {
             if model.github.supported != false {
-                Button("Connect GitHub instead") {
+                Button("Connect GitHub Instead") {
                     manualRequested = false
                     model.github.connect(binary: model.binaryURL)
                 }
-                .buttonStyle(LinkButtonStyle())
+                .buttonStyle(.pointingLink)
             }
+            Spacer()
+            Button("Create a Private Repository…") { openURL(Self.newRepositoryURL) }
         }
     }
 
@@ -424,87 +326,74 @@ struct ConnectView: View {
     private var publishControls: some View {
         let config = model.config
         Toggle(isOn: config.boolBinding("sync_enabled")) {
-            settingLabel(
-                "Sync new transcripts automatically",
+            SettingTitle("Sync automatically", explicit: config.isExplicit("sync_enabled"))
+            Text(
                 model.session.isBusy
-                    ? "Starts with the next recording session. Until then, use Sync now."
-                    : "Pulls first, then commits and pushes after every finalized transcript.")
+                    ? "Starts with the next recording. Until then, use Sync now."
+                    : "Pulls first, then commits and pushes after every finished transcript.")
         }
-        .toggleStyle(.trailingSwitch)
 
-        HStack {
-            Spacer()
-            Button {
-                model.syncNow()
-            } label: {
+        LabeledContent {
+            HStack(spacing: 8) {
                 if model.syncRunning {
                     ProgressView().controlSize(.small)
-                } else {
-                    Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
                 }
+                Button("Sync Now") { model.syncNow() }
+                    .disabled(model.syncRunning)
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(model.syncRunning)
+        } label: {
+            if let message = model.syncMessage {
+                HStack(spacing: 5) {
+                    Image(
+                        systemName: model.syncSucceeded == true
+                            ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(model.syncSucceeded == true ? Theme.ok : Theme.err)
+                    .accessibilityHidden(true)
+                    Text(model.syncSucceeded == true ? "Last sync worked" : "Last sync failed")
+                }
+                Text(message)
+                    .font(.code(11))
+                    .textSelection(.enabled)
+            } else {
+                Text("Sync now")
+                Text("Publishes anything new without waiting.")
+            }
         }
 
         // The recording engine's own sync runs in the background; its last
         // problem stays here until a clean run clears it.
         if let warning = model.session.snapshot?.warnings["sync"] {
-            notice(warning, color: Theme.warn)
-        }
-    }
-
-    private func notice(_ text: String, color: Color) -> some View {
-        Label {
-            Text(text)
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fg)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(color)
+            SettingsNoticeRow(kind: .warning, text: warning)
         }
     }
 
     // MARK: agents
 
-    private var agentsCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 7) {
-                SectionLabel("Read it from your AI tools")
-                Text(
-                    "Claude, ChatGPT, Codex, Cursor, and GitHub Copilot can read this "
-                        + "repository through their own GitHub integration, with no server "
-                        + "to run. When one asks which repositories to allow, choose only "
-                        + "this one, and turn off any setting that lets the vendor train "
-                        + "on your content."
-                )
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
-                .fixedSize(horizontal: false, vertical: true)
+    private var agentsSection: some View {
+        Section {
+            Text(
+                "Claude, ChatGPT, Codex, Cursor and GitHub Copilot can read this repository "
+                    + "through their own GitHub integration, with no server to run. When one "
+                    + "asks which repositories to allow, choose only this one, and turn off any "
+                    + "setting that lets the vendor train on your content."
+            )
+            .foregroundStyle(Theme.ink2)
+            .fixedSize(horizontal: false, vertical: true)
+            LabeledContent {
+                Button("Deployment Guide") { openURL(Self.serviceGuideURL) }
+            } label: {
+                Text("Search over MCP")
                 // `.init` picks the LocalizedStringKey overload so the
                 // Markdown code spans render as code, not as backticks.
                 Text(
                     .init(
-                        "For always-on search over MCP, run the separate `huske-mcp` "
-                            + "service on a VPS. It pulls this repository, maintains a "
-                            + "small SQLite index, and exposes `search`, `fetch`, `recap`, "
-                            + "`overview`, and `sync_status`.")
-                )
-                .font(.brandSans(12))
-                .foregroundStyle(Theme.fgMuted)
-                .fixedSize(horizontal: false, vertical: true)
-                Link(
-                    "VPS deployment guide →",
-                    destination: URL(
-                        string:
-                            "https://github.com/tiagomoraes/huske/tree/develop/services/huske_mcp"
-                    )!
-                )
-                .font(.brandSans(12, .medium))
-                .foregroundStyle(Theme.amber)
+                        "Run the separate `huske-mcp` service on a VPS. It pulls this repository, "
+                            + "keeps a small SQLite index, and offers `search`, `fetch`, `recap`, "
+                            + "`overview` and `sync_status`."))
             }
+        } header: {
+            Text("Read it from your AI tools")
         }
     }
 
@@ -514,14 +403,6 @@ struct ConnectView: View {
         string: "https://github.com/new?name=huske-transcripts&visibility=private"
             + "&description=Private%20meeting%20transcripts%20published%20by%20Huske")!
 
-    private func settingLabel(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title)
-                .font(.brandSans(12.5))
-                .foregroundStyle(Theme.fg)
-            Text(subtitle)
-                .font(.brandSans(11))
-                .foregroundStyle(Theme.fgMuted)
-        }
-    }
+    static let serviceGuideURL = URL(
+        string: "https://github.com/tiagomoraes/huske/tree/develop/services/huske_mcp")!
 }

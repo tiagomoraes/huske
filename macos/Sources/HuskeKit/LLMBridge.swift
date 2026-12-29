@@ -512,6 +512,84 @@ public enum CleanupWords {
         return out
     }
 
+    /// Normalize one dictionary entry the same way the engine does: collapse
+    /// runs of whitespace and trim ends.
+    public static func normalizedEntry(_ raw: String) -> String {
+        raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Parse words from free text — one word, comma-separated, or pasted lines.
+    /// Whitespace is collapsed, empties and case-insensitive repeats dropped,
+    /// order kept.
+    public static func parseWords(_ text: String) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for piece in text.components(separatedBy: CharacterSet.newlines.union(CharacterSet(charactersIn: ","))) {
+            let word = normalizedEntry(piece)
+            let folded = word.lowercased()
+            guard !word.isEmpty, !seen.contains(folded) else { continue }
+            seen.insert(folded)
+            out.append(word)
+        }
+        return out
+    }
+
+    /// Add one or more words to the existing priority-ordered list. A word
+    /// already present (case-insensitively) keeps its position; if the casing
+    /// changed, its spelling is updated in place and returned as `highlighted`
+    /// so the UI can draw the eye to it.
+    public static func addingWords(
+        _ raw: String, to existing: [String]
+    ) -> (words: [String], highlighted: String?) {
+        let incoming = parseWords(raw)
+        guard !incoming.isEmpty else { return (existing, nil) }
+        var out = existing
+        var highlighted: String?
+        for word in incoming {
+            if let index = out.firstIndex(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
+                if out[index] != word {
+                    out[index] = word
+                }
+                highlighted = out[index]
+            } else {
+                out.append(word)
+            }
+        }
+        return (out, highlighted)
+    }
+
+    /// Replace the word at `index` with `raw`. An empty result removes the
+    /// entry; a case-insensitive collision with another entry drops the other
+    /// copy so the edited position stays unique.
+    public static func replacingWord(at index: Int, with raw: String, in existing: [String]) -> [String] {
+        guard existing.indices.contains(index) else { return existing }
+        let word = normalizedEntry(raw)
+        var out = existing
+        guard !word.isEmpty else {
+            out.remove(at: index)
+            return out
+        }
+        out[index] = word
+        // Drop any other slot with the same case-insensitive spelling.
+        var filtered: [String] = []
+        for (i, item) in out.enumerated() {
+            if i != index, item.caseInsensitiveCompare(word) == .orderedSame { continue }
+            filtered.append(item)
+        }
+        return filtered
+    }
+
+    /// Move a word from `source` to `destination` (priority reordering).
+    public static func movingWord(from source: Int, to destination: Int, in existing: [String]) -> [String] {
+        guard existing.indices.contains(source), existing.indices.contains(destination),
+              source != destination
+        else { return existing }
+        var out = existing
+        let item = out.remove(at: source)
+        out.insert(item, at: destination)
+        return out
+    }
+
     /// Corrections from editor rows: both sides trimmed, half-filled rows
     /// skipped (they are still being typed).
     public static func replacements(fromRows rows: [(heard: String, written: String)]) -> [String: String] {
@@ -522,6 +600,40 @@ public enum CleanupWords {
             guard !heard.isEmpty, !written.isEmpty else { continue }
             out[heard] = written
         }
+        return out
+    }
+
+    /// Insert or update one correction (`heard → written`), matching the
+    /// engine's case-insensitive key uniqueness. Returns nil if either side is
+    /// empty.
+    public static func upsertingCorrection(
+        heard rawHeard: String, written rawWritten: String, in table: [String: String]
+    ) -> (table: [String: String], key: String)? {
+        let heard = normalizedEntry(rawHeard)
+        let written = normalizedEntry(rawWritten)
+        guard !heard.isEmpty, !written.isEmpty else { return nil }
+        var out = table
+        for existingKey in table.keys where existingKey.caseInsensitiveCompare(heard) == .orderedSame {
+            out.removeValue(forKey: existingKey)
+        }
+        out[heard] = written
+        return (out, heard)
+    }
+
+    /// Edit an existing correction in place (may rename its `heard` key).
+    /// Returns nil if either side is empty.
+    public static func updatingCorrection(
+        oldKey: String, heard rawHeard: String, written rawWritten: String, in table: [String: String]
+    ) -> (table: [String: String], key: String)? {
+        var withoutOld = table
+        withoutOld.removeValue(forKey: oldKey)
+        return upsertingCorrection(heard: rawHeard, written: rawWritten, in: withoutOld)
+    }
+
+    /// Remove one correction by its key.
+    public static func removingCorrection(key: String, from table: [String: String]) -> [String: String] {
+        var out = table
+        out.removeValue(forKey: key)
         return out
     }
 

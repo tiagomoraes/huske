@@ -18,32 +18,31 @@ enum HuskeMenuBarState {
 }
 
 extension NSImage {
-    /// A compact, monochrome menu-bar signature whose session state is played
-    /// by the logo itself rather than appended beside it.
+    /// A compact, monochrome menu-bar signature built on the exact 48-unit
+    /// Still Water pill grid (scaled 1/3 onto a 14×16 logical frame) so the
+    /// menu bar matches ``LogoMark`` and the App Icon: full pill strokes with
+    /// the three receding transcript lines bottom-aligned flush with the spine.
     ///
-    /// The mark is a tall spine plus three descending transcript lines. The
-    /// transcript lines never change — the spine is the performer:
+    /// The transcript lines never change — the spine is the performer:
     ///
-    /// - **idle**: the plain mark.
+    /// - **idle**: the plain Still Water mark.
     /// - **recording**: the spine lights a record lamp — a dot floats above a
-    ///   shortened spine, like a live indicator on a mast.
-    /// - **paused**: the spine splits into twin full-height bars — the pause
-    ///   symbol built from the logo's own stroke.
+    ///   shortened pill spine, like a live indicator on a mast.
+    /// - **paused**: the spine splits into twin full-height pill bars — the
+    ///   pause symbol built from the logo's own stroke.
     /// - **stopping**: the spine dissolves into three descending dots while
     ///   the last words are written out.
     ///
-    /// Every state shares one 12-unit-wide silhouette, so the status item
-    /// never changes width and neighbouring menu extras never shift. Unlike
-    /// ``LogoMark`` — the full-colour brand mark on its dark rounded tile —
-    /// this is a single-colour glyph with `isTemplate = true`, so macOS
-    /// inverts and highlights it for light/dark appearance exactly the way an
-    /// SF Symbol behaves.
+    /// Every state shares one 14-unit-wide silhouette, so the status item
+    /// never changes width and neighbouring menu extras never shift. This is a
+    /// single-colour template glyph (`isTemplate = true`), so macOS inverts and
+    /// highlights it for light/dark wallpapers exactly like an SF Symbol.
     static func huskeMenuBarGlyph(
         for state: HuskeMenuBarState,
         pointSize: CGFloat = 15
     ) -> NSImage {
         let logicalHeight: CGFloat = 16
-        let logicalWidth: CGFloat = 12
+        let logicalWidth: CGFloat = 14
         let unit = pointSize / logicalHeight
         let image = NSImage(
             size: NSSize(width: logicalWidth * unit, height: pointSize), flipped: true
@@ -60,14 +59,14 @@ extension NSImage {
                     height: height * scale)
             }
 
-            func bar(
-                _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat,
-                radius: CGFloat = 0.65
-            ) {
+            /// Full capsule pill (`radius = min(width, height) / 2`), matching
+            /// the 48-unit Still Water `LogoMark` pill bars.
+            func pill(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
+                let r = min(width, height) * 0.5 * scale
                 NSBezierPath(
                     roundedRect: scaledRect(x, y, width, height),
-                    xRadius: radius * scale,
-                    yRadius: radius * scale
+                    xRadius: r,
+                    yRadius: r
                 ).fill()
             }
 
@@ -77,35 +76,35 @@ extension NSImage {
                 ).fill()
             }
 
-            // The transcript lines, constant across every state. Paused shifts
-            // them right to make room for the twin spines.
-            func transcriptLines(x: CGFloat = 4.1, trim: CGFloat = 0) {
-                bar(x, 4.3, 6.9 - trim, 1.6)
-                bar(x, 7.4, 5.4 - trim, 1.6)
-                bar(x, 10.5, 3.9 - trim, 1.6)
+            // Three receding pill lines bottom-aligned flush with the spine
+            // (bottom = 15.40), mirroring LogoMark (y = 19.5 / 30.0 / 40.5 on 48u).
+            func transcriptLines(x: CGFloat = 4.5, trim: CGFloat = 0) {
+                pill(x, 6.55, 8.9 - trim, 1.85)
+                pill(x, 10.05, 6.3 - trim * 0.65, 1.85)
+                pill(x, 13.55, 3.7 - trim * 0.35, 1.85)
             }
 
             NSColor.black.setFill()
 
             switch state {
             case .idle:
-                bar(1.0, 1.4, 1.8, 13.2, radius: 0.75)
+                pill(1.0, 0.6, 1.85, 14.8)
                 transcriptLines()
             case .recording:
-                // Record lamp lit above the mast.
-                dot(0.5, 1.0, diameter: 2.8)
-                bar(1.0, 4.8, 1.8, 9.8, radius: 0.75)
+                // Record lamp lit above the shortened mast.
+                dot(0.525, 0.6, diameter: 2.8)
+                pill(1.0, 4.6, 1.85, 10.8)
                 transcriptLines()
             case .paused:
-                // The spine splits into the pause bars.
-                bar(0.6, 1.4, 1.6, 13.2, radius: 0.7)
-                bar(3.0, 1.4, 1.6, 13.2, radius: 0.7)
-                transcriptLines(x: 6.0, trim: 1.0)
+                // The spine splits into twin full-height pause pills.
+                pill(0.5, 0.6, 1.65, 14.8)
+                pill(2.95, 0.6, 1.65, 14.8)
+                transcriptLines(x: 6.1, trim: 1.6)
             case .stopping:
-                // The spine dissolves while the last words are written out.
-                dot(0.95, 2.0, diameter: 1.9)
-                dot(0.95, 7.0, diameter: 1.9)
-                dot(0.95, 12.0, diameter: 1.9)
+                // The spine dissolves into three dots while finishing.
+                dot(0.925, 1.4, diameter: 2.0)
+                dot(0.925, 7.0, diameter: 2.0)
+                dot(0.925, 12.6, diameter: 2.0)
                 transcriptLines()
             }
 

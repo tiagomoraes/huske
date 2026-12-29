@@ -308,3 +308,48 @@ def test_mic_callback_discards_audio_while_paused() -> None:
 
     assert coord._mic_buf.available == 0
     assert coord.peak_levels_db() == (-120.0, -120.0)
+
+
+def test_per_source_vad_hears_quiet_system_speech_over_noisy_mic() -> None:
+    """A noisy microphone must not mask a quiet remote speaker on the system channel."""
+    from pathlib import Path
+
+    from huske.capture.coordinator import CaptureCoordinator
+    from huske.config import RuntimeConfig
+
+    verdicts: list[bool] = []
+
+    class _FakeSink:
+        def write_block(self, block, source="microphone", now=None, is_speech=True):
+            if source == "microphone":
+                verdicts.append(bool(is_speech))
+
+    sr = 16000
+    cfg = RuntimeConfig(
+        output_root=Path("/tmp/_huske_test_unused"),
+        audio_root=Path("/tmp/_huske_test_unused"),
+        logs_root=Path("/tmp/_huske_test_unused"),
+        sample_rate=sr,
+        speech_gated=True,
+    )
+    coord = CaptureCoordinator(cfg=cfg, mic_device_index=None, sink=_FakeSink())
+    coord._sys_active = True
+
+    rng = np.random.default_rng(19)
+    blk = round(sr * 0.05)  # 800 samples (50 ms)
+    # 1 s of noisy mic (-30 dBFS white noise) + silent system -> must stay False.
+    for _ in range(20):
+        mic = (rng.standard_normal(blk) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+        coord._emit_aligned_pair(mic, np.zeros(blk, dtype=np.float32))
+    assert not any(verdicts)
+
+    # Now quiet remote voice (-45 dBFS) arrives on system while mic stays noisy.
+    verdicts.clear()
+    for i in range(20):
+        mic = (rng.standard_normal(blk) * 10 ** (-30.0 / 20.0)).astype(np.float32)
+        t = (np.arange(blk, dtype=np.float64) + i * blk) / sr
+        sys_voice = (10 ** (-45.0 / 20.0) * np.sqrt(2.0) * np.sin(2 * np.pi * 220.0 * t)).astype(
+            np.float32
+        )
+        coord._emit_aligned_pair(mic, sys_voice)
+    assert sum(verdicts) >= 15

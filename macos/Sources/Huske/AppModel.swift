@@ -30,6 +30,21 @@ final class AppModel {
         transcriptSearchFocusRequest += 1
     }
 
+    /// The Settings window's selected tab.
+    var settingsTab: SettingsTab = .general
+
+    /// Opens the Settings scene. SwiftUI only hands `openSettings` to views,
+    /// so RootView installs it here for code paths (palette, menus) that
+    /// are not views.
+    @ObservationIgnored var settingsOpener: (() -> Void)?
+
+    /// Opens Settings on a specific tab, e.g. the Engine tab from a failure.
+    func showSettings(_ tab: SettingsTab) {
+        settingsTab = tab
+        NSApp.activate()
+        settingsOpener?()
+    }
+
     // MARK: login + autostart
 
     /// Start recording as soon as the app opens. Paired with "Open at login",
@@ -242,6 +257,12 @@ final class AppModel {
     // MARK: binary management
 
     func refreshBinary() {
+        // The screen renderer's models are fixtures: a stand-in engine, never
+        // one of this Mac's (CLIRunner refuses to run it anyway).
+        guard !CLIRunner.offline else {
+            binaryURL = URL(fileURLWithPath: "/opt/homebrew/bin/huske")
+            return
+        }
         let override = UserDefaults.standard.string(forKey: Self.binaryOverrideKey)
         // Enumerate once and derive both the choice and the shadow list — each
         // candidate costs a `huske --version` subprocess, so don't probe twice.

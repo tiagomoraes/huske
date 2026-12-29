@@ -177,6 +177,8 @@ public final class TranscriptStore {
         stopWatching()
         self.root = root
         self.days = days
+        // A render's rows are fixtures: a scan of `root` must not replace them.
+        lastScanAt = .distantFuture
     }
 
     public func setRoot(_ url: URL?) {

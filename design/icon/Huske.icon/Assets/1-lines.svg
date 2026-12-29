@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- Huske app icon, layer 1 (back): the three transcript lines.
+       Exact LogoMark geometry (macos/Sources/Huske/RootView.swift) on its 64-unit grid,
+       full 1024 canvas, no background, no mask, no effects. Icon Composer scales it
+       (position.scale in icon.json) and sets the fill per appearance. -->
+  <rect x="23.75" y="27.5" width="27" height="5.5" rx="2.75" fill="#F2F3F5"/>
+  <rect x="23.75" y="38" width="19" height="5.5" rx="2.75" fill="#F2F3F5"/>
+  <rect x="23.75" y="48.5" width="11" height="5.5" rx="2.75" fill="#F2F3F5"/>
+</svg>

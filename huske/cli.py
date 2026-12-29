@@ -652,6 +652,18 @@ def models_download(
     raise typer.Exit(run_download(model, json_output=json_output, config_path=config_path))
 
 
+@models_app.command("delete")
+def models_delete(
+    model: str = typer.Argument(..., help="Model id, Hugging Face repo or link, or local folder."),
+    json_output: bool = typer.Option(False, "--json"),
+    config_path: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Delete a downloaded model from this Mac (not the one in use)."""
+    from huske.transcribe.models_cli import run_delete
+
+    raise typer.Exit(run_delete(model, json_output=json_output, config_path=config_path))
+
+
 @models_app.command("convert")
 def models_convert(
     repo: str = typer.Argument(
