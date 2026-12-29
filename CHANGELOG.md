@@ -6,6 +6,8 @@ This project uses semantic versioning after the first public release.
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-29
+
 ### Added
 
 - **Meeting reminders when the meeting starts.** With a calendar connected,

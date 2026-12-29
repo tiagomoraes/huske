@@ -364,7 +364,28 @@ const Closing = ({ docsHref = "docs/" }) => {
 
 const RELEASES = [
   {
-    ver: "0.18.0", date: "2026-12-14", tag: "latest",
+    ver: "0.19.0", date: "2026-12-29", tag: "latest",
+    items: [
+      { kind: "added", text: <><strong>Meeting reminders when the meeting starts.</strong> With a calendar connected, Huske.app reminds you as a meeting begins (a lead of 1–10 minutes you chose before is kept). When Huske isn't recording, the reminder's Options offer <strong>Join and Record</strong>, <strong>Record Only</strong> and <strong>Join Only</strong>; while recording it offers <strong>Join</strong>. A meeting found just after it began still gets its reminder, and none shows twice.</> },
+      { kind: "added", text: <><strong>Delete a transcription model from this Mac.</strong> A downloaded model's row offers <strong>Delete</strong>, with the space it frees, except for the model in use and during a recording. On the command line: <code>huske models delete MODEL</code>. Huske deletes only what it downloaded or converted itself, never a folder you pointed it at.</> },
+      { kind: "added", text: <><strong>Search on the iPhone</strong> finds recordings by title and by what was said.</> },
+      { kind: "added", text: <><strong>Dictionary as word pills.</strong> Settings shows your words as pills, and you add or fix a correction in place.</> },
+      { kind: "changed", text: <><strong>One button shape.</strong> Every button on Mac, iPhone and the website is a capsule, like the toolbar's.</> },
+      { kind: "changed", text: <><strong>A new design for Huske.app: quieter, and native to macOS 26.</strong> System type replaces IBM Plex (SF Pro, with New York for transcripts), the sidebar, toolbar and buttons are the system's own, so they pick up Liquid Glass, and red is kept for recording. Switches and links take a muted brick accent instead of the system blue; an accent colour you picked yourself still wins.</> },
+      { kind: "changed", text: <><strong>Three places and one Settings window.</strong> The sidebar holds Now, Transcripts and iPhone (⌘1–3), with Settings at its foot (⌘,) in six tabs. Doctor is now <strong>Settings → Engine → Check setup</strong>.</> },
+      { kind: "changed", text: <><strong>Record lives in the toolbar.</strong> While recording it becomes the transport: the Huske mark moving with the levels, the time, pause and a two-step stop. The Dock icon shows a red dot.</> },
+      { kind: "changed", text: <><strong>Now is one quiet page</strong>: the meeting and who is in it, the elapsed time, the live level as one line (it keeps going while you're on another page) and the last lines transcribed. Levels in dB, chunks, memory and the activity log are behind <strong>ⓘ</strong>.</> },
+      { kind: "changed", text: <><strong>Transcripts lists conversations, not chunks.</strong> The pieces of a recording read as one document with speaker names. <strong>Show Original</strong> reveals the version before cleanup, and dotted underlines mark each word it changed.</> },
+      { kind: "changed", text: <><strong>A lighter menu bar window</strong>, leading with the record button and today's meetings.</> },
+      { kind: "changed", text: <><strong>Pointer and hover on what you can click</strong>, and settings that depend on a switch that is off are shown dimmed instead of hidden.</> },
+      { kind: "changed", text: <><strong>Huske for iPhone and the Live Activity</strong> share the same design: system navigation, a recorder that folds like a mini player, the transcript with its actions in the bar and the player on glass, and a solid red record button.</> },
+      { kind: "changed", text: <><strong>New app icon</strong> on the Mac and the iPhone, made with Liquid Glass.</> },
+      { kind: "changed", text: <><strong>Less work spent on silence and steady noise.</strong> The speech detector checks the voice band for the microphone and the system audio separately, keeps half a second before speech starts, and doesn't wake the transcription model for a piece with no speech. Audio inside a piece always stays on disk.</> },
+      { kind: "fixed", text: <><strong>Choosing a model that isn't on this Mac downloads it first.</strong> Its row offers <strong>Download and Use</strong>, shows the progress, and switches only when the download finishes, so the next recording no longer stalls fetching it.</> },
+    ],
+  },
+  {
+    ver: "0.18.0", date: "2026-12-14",
     items: [
       { kind: "added", text: <><strong>Cohere Transcribe 2 and 2 Nano</strong> (<code>mlx-audio</code>, Apple Silicon / MLX). Six builds join the transcription model catalog (<code>huske models</code> and Huske.app): <code>cohere-transcribe-2-nano</code> (bf16, 941 MB — <strong>the new default</strong>), <code>cohere-transcribe-2-nano-q8</code> (567 MB), <code>cohere-transcribe-2-nano-q6</code> (467 MB), <code>cohere-transcribe-2-q8</code> (2.6 GB, recommended 2B flagship), <code>cohere-transcribe-2-q6</code> (2.1 GB), and <code>cohere-transcribe-2</code> (bf16, 4.3 GB). Cohere Transcribe 2 pins the language you choose (or auto-detects) across 14 languages (including Portuguese, English, Spanish, French, German, Italian, Japanese, Korean, Chinese, Dutch, Polish, Greek, Arabic, and Vietnamese) and uses native word-level timestamps to emit sentence-level segments. Measured on an M3 Pro: 56× real time in Portuguese with English jargon, 64× in English, 0.4 s warm load, and silent on background noise.</> },
       { kind: "added", text: <><strong>Clean vs. verbatim output for Cohere (<code>cohere_transcript_mode</code>).</strong> Defaults to <code>"clean"</code> (strips filler words and repetitions for readable meeting notes); set <code>"verbatim"</code> in config or <strong>Configuration → Transcription → Style</strong> in Huske.app to keep speech as spoken.</> },
